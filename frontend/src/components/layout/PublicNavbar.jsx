@@ -228,7 +228,7 @@ export function PublicNavbar() {
               {/* 1. TENTANG (with chevron) */}
               {(() => {
                 const isSelected = isItemActive('tentang') || activeDropdown === 'tentang';
-                const isExpanded = isSelected || hoveredTab === 'tentang';
+                const isExpanded = true;
                 return (
                   <div
                     className="relative"
@@ -343,7 +343,7 @@ export function PublicNavbar() {
               {/* 2. TARIF (Dropdown if > 1 lapangan, direct link if only 1) */}
               {(() => {
                 const isSelected = isItemActive('tarif') || activeDropdown === 'tarif';
-                const isExpanded = isSelected || hoveredTab === 'tarif';
+                const isExpanded = true;
 
                 if (hasMultipleFields) {
                   return (
@@ -497,7 +497,7 @@ export function PublicNavbar() {
               {/* 3. JADWAL (Dropdown if > 1 lapangan, direct link if only 1) */}
               {(() => {
                 const isSelected = isItemActive('jadwal') || activeDropdown === 'jadwal';
-                const isExpanded = isSelected || hoveredTab === 'jadwal';
+                const isExpanded = true;
 
                 if (hasMultipleFields) {
                   return (
@@ -627,7 +627,7 @@ export function PublicNavbar() {
               {/* 4. BERITA (Direct link with Expandable animation) */}
               {(() => {
                 const isSelected = isItemActive('berita') || activeDropdown === 'berita';
-                const isExpanded = isSelected || hoveredTab === 'berita';
+                const isExpanded = true;
                 return (
                   <motion.button
                     type="button"
@@ -670,7 +670,7 @@ export function PublicNavbar() {
               {/* 5. CEK STATUS (Direct link with Expandable animation) */}
               {(() => {
                 const isSelected = isItemActive('', '/cek-status');
-                const isExpanded = isSelected || hoveredTab === 'status';
+                const isExpanded = true;
                 return (
                   <Link
                     to="/cek-status"

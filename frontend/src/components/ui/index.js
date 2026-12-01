@@ -30,7 +30,6 @@ export { Avatar } from './Avatar';
 export { Tooltip } from './Tooltip';
 export { AreaChart, BarChart, DonutChart, CustomChartTooltip } from './Charts';
 export { MintBackdrop } from './MintBackdrop';
-export { TarifCard } from './TarifCard';
 export { GlassCard } from './GlassCard';
 export { GlassCarousel } from './GlassCarousel';
 

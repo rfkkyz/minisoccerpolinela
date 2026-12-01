@@ -6,5 +6,5 @@ export { AuthLayout } from './AuthLayout';
 export { PublicLayout } from './PublicLayout';
 export { PublicNavbar } from './PublicNavbar';
 export { AnnouncementBar } from './AnnouncementBar';
-export { Footer } from './Footer';
+export { Footer } from '../Footer';
 
