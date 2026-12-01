@@ -30,36 +30,45 @@ export function UserBookingWizard({ guestMode = false }) {
   const { user } = useAuth();
   const isGuest = !user || guestMode && !user;
 
-  const today = new Date();
-  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const todayStr = useMemo(() => {
+    try {
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+    } catch {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    }
+  }, []);
 
   // Parse query params
   const queryParams = new URLSearchParams(location.search);
   const initialFieldId = queryParams.get('field_id') ? Number(queryParams.get('field_id')) : 1;
-  const initialDate = queryParams.get('date') || todayStr;
-  const initialHour = queryParams.get('start_hour') ? Number(queryParams.get('start_hour')) : 8;
-  const initialDuration = queryParams.get('duration') ? Number(queryParams.get('duration')) : 2;
+  const queryDate = queryParams.get('date') || '';
+  const queryStartHour = queryParams.get('start_hour') ? Number(queryParams.get('start_hour')) : null;
+  const queryDuration = queryParams.get('duration') ? Math.min(3, Math.max(1, Number(queryParams.get('duration')))) : 1;
 
-  // Wizard Step: 1 | 2 | 3 | 4
+  // Wizard Step: 1 | 2 | 3
   const [currentStep, setCurrentStep] = useState(1);
 
-  // Form State
+  // Form State — date starts empty unless passed via ?date= so user picks date first
   const [fields, setFields] = useState([]);
   const [selectedFieldId, setSelectedFieldId] = useState(initialFieldId);
-  const [selectedDate, setSelectedDate] = useState(initialDate);
+  const [selectedDate, setSelectedDate] = useState(queryDate);
 
   // Calendar Month & Year
-  const initialParsedDate = new Date(initialDate);
-  const [currentYear, setCurrentYear] = useState(!isNaN(initialParsedDate.getTime()) ? initialParsedDate.getFullYear() : today.getFullYear());
-  const [currentMonth, setCurrentMonth] = useState(!isNaN(initialParsedDate.getTime()) ? initialParsedDate.getMonth() + 1 : today.getMonth() + 1);
+  const refDateParts = (queryDate || todayStr).split('-').map(Number);
+  const [currentYear, setCurrentYear] = useState(refDateParts[0] || new Date().getFullYear());
+  const [currentMonth, setCurrentMonth] = useState(refDateParts[1] || (new Date().getMonth() + 1));
 
   const [monthStatus, setMonthStatus] = useState({});
   const [daySlots, setDaySlots] = useState([]);
   const [loadingDay, setLoadingDay] = useState(false);
 
-  // Selected hour slots
+  // Selected hour slots (empty until user picks a date & clicks slots, unless URL has both date & start_hour)
   const [selectedHours, setSelectedHours] = useState(() => {
-    return Array.from({ length: initialDuration }, (_, i) => initialHour + i);
+    if (queryDate && queryStartHour !== null && !Number.isNaN(queryStartHour)) {
+      return Array.from({ length: queryDuration }, (_, i) => queryStartHour + i);
+    }
+    return [];
   });
 
   // Selected Tariff Tier (defaults to user's category; guests always 'umum')
@@ -197,7 +206,10 @@ export function UserBookingWizard({ guestMode = false }) {
 
   // 3. Fetch Day Slots when selectedDate or field changes
   useEffect(() => {
-    if (!selectedFieldId || !selectedDate) return;
+    if (!selectedFieldId || !selectedDate) {
+      setDaySlots([]);
+      return;
+    }
     setLoadingDay(true);
     apiClient.public.availability(selectedFieldId, selectedDate)
       .then((res) => {
@@ -214,23 +226,16 @@ export function UserBookingWizard({ guestMode = false }) {
           }));
         }
         setDaySlots(slots);
-        // Only adjust selected hours on Step 1 when slots are not locked yet
+        // Keep only still-available selected hours (do NOT auto-pick a random hour)
         if (currentStep === 1 && !isLocked) {
-          setSelectedHours(prev => {
-            const avail = slots.filter(s => s.status === 'available').map(s => s.hour);
-            const valid = prev.filter(h => avail.includes(h));
-            if (valid.length > 0) return valid;
-            return avail.length > 0 ? [avail[0]] : [];
+          setSelectedHours((prev) => {
+            const avail = slots.filter((s) => s.status === 'available').map((s) => s.hour);
+            return prev.filter((h) => avail.includes(h));
           });
         }
       })
       .catch(() => {
-        const fallback = Array.from({ length: 18 }, (_, i) => ({
-          hour: i + 6,
-          status: 'available',
-          label: `${String(i + 6).padStart(2, '0')}:00 - ${String(i + 7).padStart(2, '0')}:00`,
-        }));
-        setDaySlots(fallback);
+        setDaySlots([]);
       })
       .finally(() => setLoadingDay(false));
   }, [selectedFieldId, selectedDate, currentStep, isLocked]);
@@ -284,7 +289,7 @@ export function UserBookingWizard({ guestMode = false }) {
   const dayStartHour = Number(activeField?.day_start_hour || 6);
   const nightStartHour = Number(activeField?.night_start_hour || 15);
   const closeHour = Number(activeField?.close_hour || 24);
-  const adminWaNumber = (activeField?.admin_whatsapp || '6282188997766').replace(/\D/g, '').replace(/^0/, '62');
+  const adminWaNumber = (activeField?.admin_whatsapp || '6285832303702').replace(/\D/g, '').replace(/^0/, '62');
 
   // Helper to get raw & discounted hourly rate for a specific hour
   const getHourlyRateForSlot = (hour, tierParam) => {
@@ -323,7 +328,7 @@ export function UserBookingWizard({ guestMode = false }) {
 
   // Pricing Calculation (Per-Hour Day vs Night + Active Discount)
   const quote = useMemo(() => {
-    const activeHours = selectedHours.length > 0 ? selectedHours : [8];
+    const activeHours = selectedHours;
     const hours = activeHours.length;
     const tier = tariffTier || 'umum';
 
@@ -366,20 +371,37 @@ export function UserBookingWizard({ guestMode = false }) {
     };
   }, [activeField, selectedHours, tariffTier, paymentType, nightStartHour]);
 
+  // Handle selecting a date on calendar
+  const handleSelectDate = (dateKey) => {
+    setError('');
+    if (dateKey !== selectedDate) {
+      setSelectedDate(dateKey);
+      setSelectedHours([]);
+      setTimeout(() => {
+        const el = document.getElementById('booking-time-slots');
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 120);
+    }
+  };
+
   // Handle Hour toggle (consecutive up to 3 hours max)
   const toggleHour = (hour, status) => {
     if (status !== 'available') return;
+    setError('');
     if (selectedHours.includes(hour)) {
-      if (selectedHours.length > 1) {
+      if (selectedHours.length === 1) {
+        setSelectedHours([]);
+      } else {
         const min = Math.min(...selectedHours);
         const max = Math.max(...selectedHours);
         if (hour === min || hour === max) {
-          setSelectedHours(selectedHours.filter(h => h !== hour));
+          setSelectedHours(selectedHours.filter((h) => h !== hour));
         } else {
-          // Deselected middle hour: keep only clicked hour to avoid non-consecutive gap
           setSelectedHours([hour]);
         }
       }
+    } else if (selectedHours.length === 0) {
+      setSelectedHours([hour]);
     } else {
       const min = Math.min(...selectedHours);
       const max = Math.max(...selectedHours);
@@ -388,7 +410,6 @@ export function UserBookingWizard({ guestMode = false }) {
       } else if (hour === max + 1 && selectedHours.length < 3) {
         setSelectedHours([...selectedHours, hour].sort((a, b) => a - b));
       } else {
-        // Non-adjacent or limit reached: switch selection to clicked slot
         setSelectedHours([hour]);
       }
     }
@@ -396,8 +417,12 @@ export function UserBookingWizard({ guestMode = false }) {
 
   // Lanjut ke Pembayaran & Mengunci Slot Otomatis
   const handleProceedToPayment = async () => {
+    if (!selectedDate) {
+      setError('Pilih tanggal main terlebih dahulu.');
+      return;
+    }
     if (!selectedHours || selectedHours.length === 0) {
-      setError('Silakan pilih setidaknya 1 slot jam terlebih dahulu.');
+      setError('Pilih minimal 1 jam main.');
       return;
     }
     setError('');
@@ -444,13 +469,6 @@ export function UserBookingWizard({ guestMode = false }) {
     setLockedHours([]);
     setCurrentStep(1);
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  // Copy Bank Account
-  const handleCopy = () => {
-    navigator.clipboard.writeText(bankInfo.account_number.replace(/-/g, ''));
-    setCopiedAccount(true);
-    setTimeout(() => setCopiedAccount(false), 2000);
   };
 
   // Final Submit Booking
@@ -544,7 +562,8 @@ export function UserBookingWizard({ guestMode = false }) {
         whatsapp: cleanPhone,
         tariff_tier: isGuest ? 'umum' : tariffTier,
         total_price: finalTotalPrice,
-        paid_amount: 0,
+        pay_now: finalPaidAmount,
+        paid_amount: finalPaidAmount,
         payment_status: bookingResult.payment_status || 'pending_hold',
         payment_type: paymentType,
         members: isCampusTier
@@ -595,9 +614,9 @@ export function UserBookingWizard({ guestMode = false }) {
   };
 
   const stepsList = [
-    { id: 1, label: 'Jadwal & Jam' },
-    { id: 2, label: 'Pembayaran DP / QRIS' },
-    { id: 3, label: 'Verifikasi WhatsApp' }
+    { id: 1, label: 'Jadwal' },
+    { id: 2, label: 'Bayar QRIS' },
+    { id: 3, label: 'Konfirmasi' }
   ];
 
   const wizardContent = (
@@ -607,8 +626,8 @@ export function UserBookingWizard({ guestMode = false }) {
         highlightWord={isGuest ? 'Umum' : 'Lapangan'}
         subtitle={
           isGuest
-            ? 'Pesan langsung tanpa akun dengan Tarif Umum.'
-            : 'Pilih tanggal, jam main, lalu bayar via QRIS.'
+            ? 'Tarif Umum tanpa akun.'
+            : 'Pilih tanggal, jam, lalu bayar QRIS.'
         }
         breadcrumbs={
           isGuest
@@ -621,24 +640,24 @@ export function UserBookingWizard({ guestMode = false }) {
         }
       />
 
-      <div className="-mt-6 space-y-5 pb-12">
+      <div className="-mt-4 sm:-mt-6 space-y-3.5 sm:space-y-5 pb-10">
         {/* Guest Mode Banner with Civitas Polinela Login Shortcut */}
         {isGuest && (
-          <div className="px-4 py-3 rounded-2xl bg-[#0E3A32] text-white flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-sm">
-            <span className="text-xs sm:text-sm font-semibold">
-              Civitas Polinela? Login pakai email kampus untuk tarif hemat.
+          <div className="px-3.5 py-2.5 rounded-xl bg-[#0E3A32] text-white flex items-center justify-between gap-2 shadow-xs">
+            <span className="text-[11px] sm:text-xs font-medium">
+              Civitas Polinela? Login untuk tarif kampus.
             </span>
             <Link
               to={`/login?redirect=${encodeURIComponent(`/dashboard/booking${location.search}`)}`}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-full bg-white text-[#0E3A32] hover:bg-emerald-50 font-bold text-xs shrink-0 transition-colors"
+              className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-white text-[#0E3A32] hover:bg-emerald-50 font-bold text-[11px] shrink-0 transition-colors"
             >
-              <span>Login Polinela</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <span>Login</span>
+              <ArrowRight className="w-3 h-3" />
             </Link>
           </div>
         )}
         {/* Stepper Wizard Indicator */}
-        <div className="bg-white/95 backdrop-blur-md p-4 rounded-[24px] border border-slate-200/90 shadow-xs">
+        <div className="bg-white/95 backdrop-blur-md p-3 sm:p-4 rounded-2xl border border-slate-200/90 shadow-xs">
           <Stepper
             steps={stepsList}
             currentStep={currentStep}
@@ -650,25 +669,21 @@ export function UserBookingWizard({ guestMode = false }) {
 
         {/* Payment Timer Banner when in payment step */}
         {isLocked && lockExpiresAt && currentStep === 2 && (
-          <div className="p-4 sm:p-5 rounded-[22px] bg-emerald-50/90 border border-emerald-300 text-emerald-900 flex items-center justify-between shadow-sm animate-in fade-in duration-200">
-            <div className="flex items-center gap-3">
-              <Clock className="w-5 h-5 text-[#12A150] shrink-0" />
-              <div>
-                <span className="font-sans text-xs font-bold uppercase tracking-wider block">
-                  BATAS WAKTU PENYELESAIAN PEMBAYARAN
-                </span>
-                <span className="text-xs text-emerald-800">
-                  Selesaikan pembayaran QRIS dan unggah bukti pembayaran sebelum waktu habis.
-                </span>
-              </div>
+          <div className="px-3.5 py-2.5 sm:p-4 rounded-2xl bg-emerald-50/90 border border-emerald-300 text-emerald-900 flex items-center justify-between gap-2 shadow-xs">
+            <div className="flex items-center gap-2">
+              <Clock className="w-4 h-4 text-[#12A150] shrink-0" />
+              <span className="text-[11px] sm:text-xs font-bold">
+                Batas waktu bayar QRIS
+              </span>
             </div>
-            <div className="font-sans text-base sm:text-xl font-bold text-emerald-900 shrink-0">
+            <div className="font-sans text-sm sm:text-lg font-extrabold text-emerald-900 shrink-0">
               <Countdown
                 targetTime={lockExpiresAt}
                 onExpire={() => {
-                  alert('Waktu pembayaran habis. Jadwal telah dilepaskan kembali.');
+                  setError('Waktu pembayaran habis. Silakan pilih jadwal ulang.');
                   setIsLocked(false);
                   setLockExpiresAt(null);
+                  setLockedHours([]);
                   setCurrentStep(1);
                 }}
               />
@@ -677,145 +692,107 @@ export function UserBookingWizard({ guestMode = false }) {
         )}
 
         {error && (
-          <div className="p-4 rounded-[18px] bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-start gap-2 shadow-xs">
+          <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-start gap-2">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
             <span>{error}</span>
           </div>
         )}
 
         {showTierNotice && (
-          <div className="p-4 rounded-[18px] bg-blue-50/90 border border-blue-200 text-blue-900 text-xs font-medium flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
-            <div className="flex items-center gap-2.5">
-              <Info className="w-4 h-4 text-blue-600 shrink-0" />
-              <span>
-                Anda memilih tautan <strong>Tarif {requestedTier.toUpperCase()}</strong>, namun akun Anda terdaftar sebagai kategori <strong>{user?.category?.toUpperCase()}</strong>. Sistem otomatis menerapkan tarif sesuai kategori akun Anda ({user?.category?.toUpperCase()}).
-              </span>
-            </div>
-            {user?.category === 'umum' && (
-              <Link to="/dashboard/profil" className="shrink-0 text-blue-700 underline font-semibold text-[11px]">
-                Verifikasi Berkas Kampus
-              </Link>
-            )}
+          <div className="p-3 rounded-xl bg-blue-50/90 border border-blue-200 text-blue-900 text-[11px] sm:text-xs font-medium flex items-center justify-between gap-2">
+            <span>Tarif otomatis mengikuti kategori akun: <strong>{user?.category?.toUpperCase()}</strong>.</span>
           </div>
         )}
 
         {/* Main Step View */}
         {currentStep === 3 && createdBookingData ? (
-          <div className="bg-white/95 backdrop-blur-md p-6 sm:p-10 rounded-[28px] border border-emerald-500/20 shadow-[0_12px_40px_rgba(14,42,32,0.08)] space-y-8 animate-in fade-in zoom-in-95 duration-200">
+          <div className="bg-white/95 backdrop-blur-md p-4 sm:p-7 rounded-2xl sm:rounded-[24px] border border-emerald-500/20 shadow-sm space-y-5 animate-in fade-in duration-200">
             {/* Header Konfirmasi */}
-            <div className="text-center max-w-xl mx-auto space-y-2">
-              <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#12A150] to-[#0A803E] text-white mx-auto flex items-center justify-center shadow-md">
-                <MessageCircle className="w-8 h-8 fill-white" />
+            <div className="text-center max-w-md mx-auto space-y-1.5">
+              <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#12A150] to-[#0A803E] text-white mx-auto flex items-center justify-center shadow-sm">
+                <MessageCircle className="w-6 h-6 fill-white" />
               </div>
-              <h2 className="font-extrabold text-2xl sm:text-3xl text-[var(--ink)] tracking-tight font-sans">
-                Lanjutkan Verifikasi Booking ke WhatsApp!
+              <h2 className="font-extrabold text-lg sm:text-2xl text-[var(--ink)] tracking-tight font-sans">
+                Konfirmasi ke WhatsApp Admin
               </h2>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed font-sans">
-                Bukti pembayaran <strong>{createdBookingData.payment_type === 'full_100' ? 'Lunas 100%' : 'DP 50%'}</strong> QRIS Anda telah tercatat. <strong>Sistem tiketing ditiadakan</strong> — konfirmasi verifikasi bahwa lapangan sudah dibooking dilakukan <strong>langsung melalui WhatsApp Admin</strong>.
+              <p className="text-xs text-slate-600 font-sans">
+                Bukti <strong>{createdBookingData.payment_type === 'full_100' ? 'Lunas 100%' : 'DP 50%'}</strong> tercatat. Kirim konfirmasi ke WA Admin untuk verifikasi.
               </p>
             </div>
 
             {/* WhatsApp Verification Card */}
             {(() => {
+              const displayPaid = createdBookingData.pay_now || createdBookingData.paid_amount || createdBookingData.total_price;
+              const adminVerifyLink = `${window.location.origin}/admin/verifikasi-scan/${createdBookingData.booking_code}`;
               const waText = encodeURIComponent(
-                `Halo Admin PoliSoccer Polinela, saya ingin konfirmasi & verifikasi booking lapangan setelah pembayaran ${createdBookingData.payment_type === 'full_100' ? 'Lunas 100%' : 'DP 50%'}:\n\n` +
-                `• Kode Booking: #${createdBookingData.booking_code}\n` +
-                `• Nama Pemesan: ${createdBookingData.customer_name}\n` +
-                `• Lapangan: ${createdBookingData.field_name}\n` +
-                `• Tanggal Main: ${formatDateIndo(createdBookingData.booking_date)}\n` +
-                `• Jam Main: ${createdBookingData.start_hour}:00 - ${createdBookingData.end_hour}:00 WIB (${createdBookingData.hours_count} Jam)\n` +
-                `• Skema Pembayaran: ${createdBookingData.payment_type === 'full_100' ? 'Lunas 100%' : 'DP 50%'}\n` +
-                `• Nominal Dibayar (QRIS): ${formatRupiah(createdBookingData.paid_amount || createdBookingData.total_price)}\n\n` +
-                `Bukti pembayaran QRIS sudah saya unggah di sistem. Mohon segera diverifikasi agar jadwal kami terkunci resmi. Terima kasih!`
+                `Halo Admin PoliSoccer Polinela, konfirmasi booking:\n\n` +
+                `• Kode: #${createdBookingData.booking_code}\n` +
+                `• Nama: ${createdBookingData.customer_name}\n` +
+                `• Tanggal: ${formatDateIndo(createdBookingData.booking_date)}\n` +
+                `• Jam: ${createdBookingData.start_hour}:00 - ${createdBookingData.end_hour}:00 WIB (${createdBookingData.hours_count} Jam)\n` +
+                `• Bayar (${createdBookingData.payment_type === 'full_100' ? 'Lunas 100%' : 'DP 50%'}): ${formatRupiah(displayPaid)}\n` +
+                `• Link Admin: ${adminVerifyLink}`
               );
               const waUrl = `https://wa.me/${adminWaNumber}?text=${waText}`;
 
               return (
-                <div className="max-w-2xl mx-auto space-y-5">
+                <div className="max-w-xl mx-auto space-y-4">
                   {/* WhatsApp Action Box */}
-                  <div className="p-6 sm:p-8 rounded-3xl bg-gradient-to-br from-emerald-500 via-[#12A150] to-[#0B7A3B] text-white shadow-[0_12px_35px_rgba(18,161,80,0.30)] text-center space-y-4">
-                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 text-white text-xs font-bold uppercase tracking-wider backdrop-blur-xs">
-                      <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                      <span>Wajib: Verifikasi Langsung ke WhatsApp</span>
-                    </div>
-
-                    <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight">
-                      Konfirmasi Verifikasi Booking via WhatsApp Admin
-                    </h3>
-
-                    <p className="text-xs sm:text-sm text-emerald-100 max-w-md mx-auto leading-relaxed">
-                      Jika tab WhatsApp belum terbuka otomatis, klik tombol di bawah ini untuk langsung mengirim pesan konfirmasi verifikasi booking ke Admin PoliSoccer.
-                    </p>
-
-                    <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
+                  <div className="p-4 sm:p-6 rounded-2xl bg-gradient-to-br from-emerald-500 via-[#12A150] to-[#0B7A3B] text-white shadow-md text-center space-y-3">
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5">
                       <a
                         href={waUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-2xl bg-white text-[#0B7A3B] hover:bg-emerald-50 font-extrabold text-xs sm:text-sm uppercase tracking-wide shadow-lg hover:shadow-xl active:scale-98 transition-all duration-200"
+                        className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-white text-[#0B7A3B] hover:bg-emerald-50 font-extrabold text-xs uppercase tracking-wide shadow-sm transition-all"
                       >
-                        <MessageCircle className="w-5 h-5 fill-[#0B7A3B]" />
-                        <span>KONFIRMASI KE WHATSAPP ADMIN</span>
+                        <MessageCircle className="w-4 h-4 fill-[#0B7A3B]" />
+                        <span>Kirim ke WhatsApp Admin</span>
                       </a>
 
                       <button
                         type="button"
                         onClick={() => downloadReceiptPhoto(createdBookingData)}
-                        className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-white/15 hover:bg-white/25 text-white border border-white/30 font-bold text-xs sm:text-sm transition-all cursor-pointer"
+                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/30 font-bold text-xs transition-all cursor-pointer"
                       >
                         <ImageDown className="w-4 h-4" />
-                        <span>Unduh Foto Struk (.PNG + QR)</span>
+                        <span>Unduh Struk QR (.PNG)</span>
                       </button>
                     </div>
 
-                    <div className="text-xs text-emerald-100 font-semibold pt-1">
-                      WhatsApp Resmi Admin Polinela: +{adminWaNumber}
+                    <div className="text-[11px] text-emerald-100 font-medium">
+                      WA Admin: +{adminWaNumber}
                     </div>
                   </div>
 
                   {/* Summary Details Card */}
-                  <div className="p-5 sm:p-6 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-sans space-y-3">
-                    <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-                      <span className="font-bold text-slate-500 uppercase tracking-wider">KODE RESERVASI</span>
-                      <span className="font-mono font-extrabold text-base text-[#0B7A3B] bg-emerald-100/80 px-2.5 py-0.5 rounded-lg border border-emerald-300">
+                  <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-sans space-y-2.5">
+                    <div className="flex items-center justify-between pb-2 border-b border-slate-200">
+                      <span className="font-bold text-slate-500 text-[11px] uppercase">KODE</span>
+                      <span className="font-mono font-extrabold text-sm text-[#0B7A3B] bg-emerald-100/80 px-2 py-0.5 rounded-md border border-emerald-300">
                         #{createdBookingData.booking_code}
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    <div className="grid grid-cols-2 gap-2.5">
                       <div>
                         <span className="text-[10px] text-slate-400 font-bold uppercase block">PEMESAN</span>
                         <span className="font-bold text-slate-800 truncate block">{createdBookingData.customer_name}</span>
                       </div>
                       <div>
-                        <span className="text-[10px] text-slate-400 font-bold uppercase block">LAPANGAN</span>
-                        <span className="font-bold text-slate-800 truncate block">{createdBookingData.field_name}</span>
-                      </div>
-                      <div>
-                        <span className="text-[10px] text-slate-400 font-bold uppercase block">TANGGAL MAIN</span>
+                        <span className="text-[10px] text-slate-400 font-bold uppercase block">TANGGAL</span>
                         <span className="font-bold text-slate-800 truncate block">{formatDateIndo(createdBookingData.booking_date)}</span>
                       </div>
                       <div>
-                        <span className="text-[10px] text-slate-400 font-bold uppercase block">WAKTU SEWA</span>
+                        <span className="text-[10px] text-slate-400 font-bold uppercase block">JAM</span>
                         <span className="font-bold text-slate-800 block">
-                          {createdBookingData.start_hour}:00 - {createdBookingData.end_hour}:00 WIB ({createdBookingData.hours_count} Jam)
+                          {createdBookingData.start_hour}:00 - {createdBookingData.end_hour}:00 ({createdBookingData.hours_count}j)
                         </span>
                       </div>
                       <div>
-                        <span className="text-[10px] text-slate-400 font-bold uppercase block">METODE BAYAR</span>
-                        <span className="font-bold text-emerald-700 block">Scan QRIS ({createdBookingData.payment_type === 'full_100' ? 'Lunas 100%' : 'DP 50%'})</span>
+                        <span className="text-[10px] text-slate-400 font-bold uppercase block">DIBAYAR ({createdBookingData.payment_type === 'full_100' ? 'LUNAS' : 'DP 50%'})</span>
+                        <span className="font-bold text-emerald-700 block">{formatRupiah(displayPaid)}</span>
                       </div>
-                      <div>
-                        <span className="text-[10px] text-slate-400 font-bold uppercase block">NOMINAL DIBAYAR</span>
-                        <span className="font-bold text-slate-900 block">{formatRupiah(createdBookingData.paid_amount || createdBookingData.total_price)}</span>
-                      </div>
-                    </div>
-
-                    <div className="pt-3 border-t border-slate-200 flex items-start gap-2 text-slate-600 text-[11px] leading-relaxed">
-                      <ShieldCheck className="w-4 h-4 text-[#12A150] shrink-0 mt-0.5" />
-                      <span>
-                        <strong>Bukti Resmi Booking:</strong> Balasan konfirmasi dari WhatsApp Admin adalah bukti sah bahwa jadwal Anda sudah dibooking. Tunjukkan chat WhatsApp tersebut kepada petugas saat tiba di lapangan.
-                      </span>
                     </div>
                   </div>
                 </div>
@@ -823,203 +800,159 @@ export function UserBookingWizard({ guestMode = false }) {
             })()}
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-8 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
           
           {/* ESTIMASI BIAYA CARD (order-2 on mobile, order-1 sticky on desktop) */}
-          <div className="order-2 lg:order-1 lg:col-span-4 lg:sticky lg:top-24 space-y-4">
-            <div className="bg-white/95 backdrop-blur-md rounded-[22px] sm:rounded-[28px] p-4 sm:p-7 border border-emerald-500/20 shadow-[0_8px_30px_rgba(14,42,32,0.06)] space-y-4 sm:space-y-6">
+          <div className="order-2 lg:order-1 lg:col-span-4 lg:sticky lg:top-24">
+            <div className="bg-white/95 backdrop-blur-md rounded-2xl p-4 sm:p-5 border border-emerald-500/20 shadow-xs space-y-3.5">
               
               {/* Card Header */}
-              <div className="pb-3 sm:pb-4 border-b border-slate-100">
-                <div className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[#0B7A3B] text-[10px] sm:text-[11px] font-sans font-bold uppercase tracking-wide mb-2">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#12A150]" />
-                  <span>Estimasi Biaya Sewa</span>
+              <div className="pb-2.5 border-b border-slate-100 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className="font-sans font-bold text-sm sm:text-base text-[var(--ink)] truncate">
+                    {activeField.name}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
+                    <MapPin className="w-3 h-3 text-[#12A150] shrink-0" />
+                    <span className="truncate">Polinela, Bandar Lampung</span>
+                  </p>
                 </div>
-                <h3 className="font-sans font-bold text-lg sm:text-xl text-[var(--ink)] tracking-tight">
-                  {activeField.name}
-                </h3>
-                <p className="text-xs text-slate-500 mt-1 flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-[#12A150] shrink-0" />
-                  <span>Kampus Polinela, Rajabasa, Bandar Lampung</span>
-                </p>
+                <Chip tier={quote.tariffTier} />
               </div>
 
               {/* Price Details */}
-              <div className="space-y-2 sm:space-y-3 text-xs font-sans">
-                <div className="flex justify-between items-center py-1 border-b border-slate-50">
-                  <span className="text-slate-500 font-medium">Kategori Tarif:</span>
-                  <Chip tier={quote.tariffTier} />
+              <div className="space-y-1.5 text-xs font-sans">
+                <div className="flex justify-between items-center py-0.5">
+                  <span className="text-slate-500">Siang ({String(dayStartHour).padStart(2, '0')}-{String(nightStartHour).padStart(2, '0')})</span>
+                  <span className="font-bold text-[var(--ink)]">{formatRupiah(quote.dayRate)}/j</span>
                 </div>
-                <div className="flex justify-between items-center py-1 border-b border-slate-50">
-                  <span className="text-slate-500 font-medium">Tarif Pagi-Siang ({String(dayStartHour).padStart(2, '0')}:00-{String(nightStartHour).padStart(2, '0')}:00):</span>
-                  <span className="font-bold text-[var(--ink)]">{formatRupiah(quote.dayRate)} / jam</span>
-                </div>
-                <div className="flex justify-between items-center py-1 border-b border-slate-50">
-                  <span className="text-slate-500 font-medium">Tarif Sore-Malam ({String(nightStartHour).padStart(2, '0')}:00-{String(closeHour).padStart(2, '0')}:00):</span>
-                  <span className="font-bold text-indigo-700">{formatRupiah(quote.nightRate)} / jam</span>
-                </div>
-                <div className="flex justify-between items-center py-1 border-b border-slate-50">
-                  <span className="text-slate-500 font-medium">Durasi Bermain:</span>
-                  <span className="font-bold text-[#0B7A3B] bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-                    {quote.hours} Jam ({quote.dayHoursCount > 0 ? `${quote.dayHoursCount} Pagi/Siang` : ''}{quote.dayHoursCount > 0 && quote.nightHoursCount > 0 ? ', ' : ''}{quote.nightHoursCount > 0 ? `${quote.nightHoursCount} Sore/Malam` : ''})
-                  </span>
+                <div className="flex justify-between items-center py-0.5">
+                  <span className="text-slate-500">Malam ({String(nightStartHour).padStart(2, '0')}-{String(closeHour).padStart(2, '0')})</span>
+                  <span className="font-bold text-indigo-700">{formatRupiah(quote.nightRate)}/j</span>
                 </div>
                 {quote.discountSaved > 0 && (
-                  <div className="flex justify-between items-center py-1 border-b border-slate-50 text-rose-600 font-bold">
-                    <span>Diskon Promo ({activeField?.discount_label || 'Aktif'}):</span>
+                  <div className="flex justify-between items-center py-0.5 text-rose-600 font-bold">
+                    <span>Diskon ({activeField?.discount_label || 'Promo'})</span>
                     <span>-{formatRupiah(quote.discountSaved)}</span>
                   </div>
                 )}
-                <div className="flex justify-between items-center py-1 border-b border-slate-50">
-                  <span className="text-slate-500 font-medium">Tanggal Main:</span>
-                  <span className="font-bold text-[var(--ink)]">{selectedDate ? formatDateIndo(selectedDate) : '-'}</span>
+                <div className="flex justify-between items-center py-1 border-t border-slate-100 mt-1">
+                  <span className="text-slate-500">Tanggal</span>
+                  <span className="font-bold text-[var(--ink)]">{selectedDate ? formatDateIndo(selectedDate) : 'Belum dipilih'}</span>
                 </div>
-                <div className="flex justify-between items-center py-1">
-                  <span className="text-slate-500 font-medium">Jam Main:</span>
+                <div className="flex justify-between items-center py-0.5">
+                  <span className="text-slate-500">Jam</span>
                   <span className="font-bold text-[var(--ink)] text-right">
                     {selectedHours.length > 0
-                      ? `${Math.min(...selectedHours)}:00 - ${Math.max(...selectedHours) + 1}:00 WIB`
-                      : '-'}
+                      ? `${Math.min(...selectedHours)}:00 - ${Math.max(...selectedHours) + 1}:00 (${quote.hours}j)`
+                      : 'Belum dipilih'}
                   </span>
                 </div>
               </div>
 
               {/* Total & Payment Summary */}
-              <div className="pt-3 sm:pt-4 border-t border-slate-100 space-y-2.5 sm:space-y-3">
+              <div className="pt-2.5 border-t border-slate-100 space-y-2">
                 <div className="flex justify-between items-baseline">
-                  <span className="text-xs font-sans font-bold text-slate-500 uppercase tracking-wide">Total Biaya Sewa</span>
-                  <span className="font-sans font-extrabold text-xl sm:text-2xl text-[var(--ink)] tracking-tight">
+                  <span className="text-[11px] font-sans font-bold text-slate-500 uppercase">Total</span>
+                  <span className="font-sans font-extrabold text-lg sm:text-xl text-[var(--ink)] tracking-tight">
                     {formatRupiah(quote.totalPrice)}
                   </span>
                 </div>
 
-                <div className="p-3 sm:p-4 rounded-xl sm:rounded-2xl bg-gradient-to-br from-emerald-50/80 to-teal-50/50 border border-emerald-200/80 space-y-2">
-                  <div className="flex justify-between items-center text-xs text-[#0B7A3B] font-bold">
-                    <span>Bayar Sekarang ({paymentType === 'dp_50' ? 'DP 50%' : 'Lunas 100%'}):</span>
-                    <span className="font-sans text-sm sm:text-base font-extrabold text-[#0B7A3B]">
-                      {formatRupiah(quote.payNow)}
-                    </span>
-                  </div>
-                  {quote.remainingAmount > 0 && (
-                    <div className="flex justify-between items-center text-[10px] sm:text-[11px] text-slate-500 pt-1.5 border-t border-emerald-200/50">
-                      <span>Sisa Pembayaran di Lapangan:</span>
-                      <span className="font-semibold text-slate-700">{formatRupiah(quote.remainingAmount)}</span>
+                {quote.totalPrice > 0 && (
+                  <div className="p-2.5 sm:p-3 rounded-xl bg-emerald-50/80 border border-emerald-200/80 space-y-1">
+                    <div className="flex justify-between items-center text-xs text-[#0B7A3B] font-bold">
+                      <span>{paymentType === 'dp_50' ? 'DP 50%' : 'Lunas 100%'}</span>
+                      <span className="font-sans text-sm font-extrabold text-[#0B7A3B]">
+                        {formatRupiah(quote.payNow)}
+                      </span>
                     </div>
-                  )}
-                </div>
+                    {quote.remainingAmount > 0 && (
+                      <div className="flex justify-between items-center text-[11px] text-slate-500">
+                        <span>Sisa di lapangan</span>
+                        <span className="font-semibold text-slate-700">{formatRupiah(quote.remainingAmount)}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
-              {/* Step Navigation Action on Left Panel */}
-              <div className="pt-1 sm:pt-2">
+              {/* Step Navigation Action */}
+              <div>
                 {currentStep === 1 ? (
                   <button
                     type="button"
-                    disabled={selectedHours.length === 0 || loading}
+                    disabled={!selectedDate || selectedHours.length === 0 || loading}
                     onClick={handleProceedToPayment}
-                    className="relative w-full h-11 sm:h-[52px] rounded-xl sm:rounded-2xl bg-gradient-to-b from-[#18B85C]/95 via-[#12A150]/95 to-[#0A803E] text-white font-sans font-bold text-xs sm:text-sm tracking-wide uppercase flex items-center justify-center gap-2 border border-white/40 shadow-[0_10px_28px_rgba(18,161,80,0.38),inset_0_1.5px_2px_rgba(255,255,255,0.7),inset_0_-1.5px_1px_rgba(0,0,0,0.2)] hover:from-[#1FCA67] hover:to-[#0B9247] hover:shadow-[0_14px_36px_rgba(18,161,80,0.5),inset_0_1.5px_2.5px_rgba(255,255,255,0.9)] hover:-translate-y-0.5 active:translate-y-0 transition-all duration-300 cursor-pointer disabled:opacity-40 disabled:pointer-events-none backdrop-blur-xl overflow-hidden"
+                    className="w-full h-10 sm:h-11 rounded-xl bg-gradient-to-b from-[#18B85C] to-[#0A803E] hover:from-[#1FCA67] hover:to-[#0B9247] text-white font-sans font-bold text-xs uppercase tracking-wide flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
                   >
-                    <div className="pointer-events-none absolute top-0 inset-x-0 h-[45%] bg-gradient-to-b from-white/30 to-transparent rounded-t-xl sm:rounded-t-2xl opacity-85" />
-                    <span className="relative z-10">{loading ? 'Menyiapkan...' : 'Lanjut ke Pembayaran'}</span>
-                    <ArrowRight className="relative z-10 w-4 h-4" />
+                    <span>{loading ? 'Memproses...' : 'Lanjut Bayar'}</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={handleBackToSchedule}
-                    className="relative w-full h-10 sm:h-11 rounded-xl bg-white/80 hover:bg-white text-slate-700 hover:text-[var(--ink)] font-sans font-semibold text-xs border border-white/80 shadow-[0_4px_16px_rgba(0,0,0,0.04),inset_0_1px_1.5px_rgba(255,255,255,0.9)] hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all duration-300 flex items-center justify-center gap-1.5 cursor-pointer backdrop-blur-md overflow-hidden"
+                    className="w-full h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-sans font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
                   >
-                    <ArrowLeft className="relative z-10 w-3.5 h-3.5" />
-                    <span className="relative z-10">Ubah Jadwal</span>
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Ubah Jadwal</span>
                   </button>
                 )}
-              </div>
-
-              {/* Anti Double-Booking Note */}
-              <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-[11px] text-slate-500 justify-center">
-                <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#12A150] shrink-0" />
-                <span>Sistem reservasi resmi &amp; anti-bentrok</span>
               </div>
             </div>
           </div>
 
-          {/* RIGHT COLUMN: Big Calendar & Big Slots (order-1 on mobile, order-2 on desktop) */}
-          <div className="order-1 lg:order-2 lg:col-span-8 space-y-4 sm:space-y-6">
+          {/* RIGHT COLUMN: Calendar & Slots (order-1 on mobile, order-2 on desktop) */}
+          <div className="order-1 lg:order-2 lg:col-span-8 space-y-3.5 sm:space-y-5">
             
-            {/* STEP 1: Big Calendar & Big Slots */}
+            {/* STEP 1: Calendar first, then Hourly Slots only after date selected */}
             {currentStep === 1 && (
-              <div className="space-y-4 sm:space-y-6">
+              <div className="space-y-3.5 sm:space-y-5">
                 
-                {/* Status Indicator Legend */}
-                <div className="flex flex-wrap items-center gap-2 sm:gap-6 text-[11px] sm:text-xs font-sans font-medium text-slate-600 bg-white/95 backdrop-blur-md p-3 sm:p-4 rounded-[18px] sm:rounded-[24px] border border-emerald-500/20 shadow-xs">
-                  <div className="flex items-center gap-1.5 text-[var(--ink)] font-bold uppercase tracking-wider text-[10px] sm:text-[11px]">
-                    <span className="w-1.5 h-3 sm:h-3.5 rounded-full bg-[#12A150] shrink-0" />
-                    <span>Indikator Status:</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-2 sm:w-2.5 h-2 sm:h-2.5 rounded-full bg-emerald-500" />
-                    <span>Tersedia</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-2 sm:w-2.5 h-2 sm:h-2.5 rounded-full bg-amber-400" />
-                    <span>Dalam Proses Pembayaran</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-2 sm:w-2.5 h-2 sm:h-2.5 rounded-full bg-rose-500" />
-                    <span>Terisi</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-2 sm:w-2.5 h-2 sm:h-2.5 rounded-full bg-slate-400" />
-                    <span>Terkunci</span>
-                  </div>
-                </div>
-
                 {/* 1. Monthly Calendar Card */}
-                <div className="bg-white/95 backdrop-blur-md rounded-[22px] sm:rounded-[28px] p-4 sm:p-7 border border-emerald-500/20 shadow-[0_8px_30px_rgba(14,42,32,0.06)] space-y-4 sm:space-y-6">
+                <div className="bg-white/95 backdrop-blur-md rounded-2xl p-3.5 sm:p-5 border border-emerald-500/20 shadow-xs space-y-3 sm:space-y-4">
                   {/* Calendar Month Header */}
-                  <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                    <div className="flex items-center gap-2 sm:gap-2.5">
-                      <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-50 border border-emerald-200/80 text-[#12A150] flex items-center justify-center shrink-0 shadow-xs">
-                        <CalendarIcon className="w-4 h-4 stroke-[2]" />
-                      </div>
-                      <span className="font-sans font-bold text-base sm:text-2xl text-[var(--ink)] tracking-tight">
+                  <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
+                    <div className="flex items-center gap-2">
+                      <CalendarIcon className="w-4 h-4 text-[#12A150] shrink-0" />
+                      <span className="font-sans font-bold text-sm sm:text-lg text-[var(--ink)]">
                         {monthNames[currentMonth - 1]} {currentYear}
                       </span>
                     </div>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1">
                       <button
                         type="button"
                         onClick={handlePrevMonth}
                         aria-label="Bulan sebelumnya"
-                        className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white border border-slate-200 hover:border-[#12A150] hover:bg-emerald-50 text-[var(--ink)] hover:text-[#12A150] flex items-center justify-center transition-all duration-200 shadow-xs active:scale-95 cursor-pointer"
+                        className="w-8 h-8 rounded-lg bg-white border border-slate-200 hover:border-[#12A150] text-[var(--ink)] flex items-center justify-center cursor-pointer"
                       >
-                        <ChevronLeft className="w-4 h-4 stroke-[2.5]" />
+                        <ChevronLeft className="w-4 h-4" />
                       </button>
                       <button
                         type="button"
                         onClick={handleNextMonth}
                         aria-label="Bulan berikutnya"
-                        className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white border border-slate-200 hover:border-[#12A150] hover:bg-emerald-50 text-[var(--ink)] hover:text-[#12A150] flex items-center justify-center transition-all duration-200 shadow-xs active:scale-95 cursor-pointer"
+                        className="w-8 h-8 rounded-lg bg-white border border-slate-200 hover:border-[#12A150] text-[var(--ink)] flex items-center justify-center cursor-pointer"
                       >
-                        <ChevronRight className="w-4 h-4 stroke-[2.5]" />
+                        <ChevronRight className="w-4 h-4" />
                       </button>
                     </div>
                   </div>
 
                   {/* Days of week */}
-                  <div className="grid grid-cols-7 text-center font-sans text-[11px] font-bold text-slate-400 uppercase tracking-wider pb-2 border-b border-slate-100">
+                  <div className="grid grid-cols-7 text-center font-sans text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase">
                     {['MIN', 'SEN', 'SEL', 'RAB', 'KAM', 'JUM', 'SAB'].map(d => (
                       <div key={d} className="py-1">{d}</div>
                     ))}
                   </div>
 
                   {/* Calendar Days */}
-                  <div className="grid grid-cols-7 gap-1.5 sm:gap-2 text-center">
-                    {/* Empty padding before day 1 */}
+                  <div className="grid grid-cols-7 gap-1 sm:gap-1.5 text-center">
                     {Array.from({ length: firstDayIndex }).map((_, i) => (
-                      <div key={`empty-${i}`} className="p-2 text-transparent select-none">-</div>
+                      <div key={`empty-${i}`} className="h-9 sm:h-11" />
                     ))}
 
-                    {/* Days in month */}
                     {Array.from({ length: daysInMonth }).map((_, i) => {
                       const dayNum = i + 1;
                       const dateKey = `${currentYear}-${String(currentMonth).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
@@ -1027,11 +960,9 @@ export function UserBookingWizard({ guestMode = false }) {
                       const isPast = dateKey < todayStr;
                       const isToday = dateKey === todayStr;
 
-                      // Month availability status for this day
                       const dayInfo = monthStatus[dateKey];
                       const availableCount = dayInfo ? dayInfo.available_slots : 14;
 
-                      // Color code for indicator dot
                       let dotColor = 'bg-emerald-500';
                       if (isPast) dotColor = 'bg-slate-300';
                       else if (availableCount === 0) dotColor = 'bg-rose-500';
@@ -1042,183 +973,165 @@ export function UserBookingWizard({ guestMode = false }) {
                           key={dateKey}
                           type="button"
                           disabled={isPast}
-                          onClick={() => setSelectedDate(dateKey)}
-                          className={`relative h-11 sm:h-12 p-1 rounded-[14px] sm:rounded-[16px] flex flex-col items-center justify-center transition-all duration-200 cursor-pointer ${
+                          onClick={() => handleSelectDate(dateKey)}
+                          className={`relative h-9 sm:h-11 rounded-xl flex flex-col items-center justify-center transition-all cursor-pointer ${
                             isSelected
-                              ? 'bg-gradient-to-br from-[#12A150] to-[#0A803E] text-white font-extrabold shadow-[0_8px_20px_rgba(18,161,80,0.35)] scale-[1.04] ring-2 ring-emerald-400/50'
+                              ? 'bg-[#12A150] text-white font-extrabold shadow-sm ring-2 ring-emerald-300'
                               : isPast
-                              ? 'text-slate-300 cursor-not-allowed bg-transparent'
+                              ? 'text-slate-300 cursor-not-allowed'
                               : isToday
-                              ? 'bg-emerald-50 text-[#12A150] font-extrabold border-2 border-[#12A150] hover:bg-emerald-100 shadow-xs'
-                              : 'bg-slate-50/70 text-[var(--ink)] font-bold text-xs sm:text-sm hover:bg-emerald-50 hover:border-emerald-300 border border-slate-200/70 hover:scale-105 hover:shadow-xs'
+                              ? 'bg-emerald-50 text-[#12A150] font-extrabold border border-[#12A150]'
+                              : 'bg-slate-50/70 text-[var(--ink)] font-semibold hover:bg-emerald-50 border border-slate-200/70'
                           }`}
                         >
                           <span className="font-sans text-xs sm:text-sm leading-none">{dayNum}</span>
-                          <span className={`w-1.5 h-1.5 rounded-full mt-1.5 ${isSelected ? 'bg-white shadow-[0_0_4px_rgba(255,255,255,0.8)]' : dotColor}`} />
+                          <span className={`w-1.5 h-1.5 rounded-full mt-1 ${isSelected ? 'bg-white' : dotColor}`} />
                         </button>
                       );
                     })}
                   </div>
 
-                  {/* Calendar Footer Info */}
-                  <div className="pt-4 border-t border-slate-100 text-xs font-sans flex flex-col sm:flex-row items-center justify-between gap-2 text-slate-500">
-                    <div className="flex items-center gap-1.5">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-                      <span>Hari Ini: <strong className="text-[var(--ink)]">{formatDate(todayStr)}</strong></span>
+                  {/* Compact Legend */}
+                  <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[10px] sm:text-[11px] text-slate-500">
+                    <div className="flex items-center gap-3">
+                      <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500" />Tersedia</span>
+                      <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-400" />Hampir Penuh</span>
+                      <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-rose-500" />Penuh</span>
                     </div>
-                    <div className="flex items-center gap-1.5 text-[#0B7A3B] font-semibold">
-                      <Clock className="w-3.5 h-3.5" />
-                      <span>Jam Operasional: 06:00 - 24:00 WIB</span>
-                    </div>
+                    <span className="font-semibold text-[#0B7A3B]">06:00 - 24:00 WIB</span>
                   </div>
                 </div>
 
-                {/* 2. Hourly Slots Grid Card */}
-                <div className="bg-white/95 backdrop-blur-md rounded-[22px] sm:rounded-[28px] p-4 sm:p-7 border border-emerald-500/20 shadow-[0_8px_30px_rgba(14,42,32,0.06)] space-y-4 sm:space-y-6">
-                  
-                  {/* Slot Header */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 pb-3 sm:pb-4 border-b border-slate-100">
-                    <div>
-                      <span className="inline-flex items-center gap-1.5 text-[10px] sm:text-[11px] font-sans font-bold uppercase tracking-wider text-[#0B7A3B] mb-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#12A150]" />
-                        Tanggal Terpilih
-                      </span>
-                      <h3 className="font-sans font-bold text-lg sm:text-3xl text-[var(--ink)] tracking-tight">
-                        {formatDate(selectedDate)}
-                      </h3>
+                {/* 2. Hourly Slots Grid Card — ONLY shown after user picks a date */}
+                <div id="booking-time-slots">
+                  {!selectedDate ? (
+                    <div className="bg-white/95 rounded-2xl p-5 sm:p-6 border border-dashed border-emerald-300 text-center space-y-1.5">
+                      <Clock className="w-6 h-6 text-[#12A150] mx-auto opacity-80" />
+                      <p className="text-xs sm:text-sm font-bold text-[var(--ink)]">
+                        Pilih tanggal di kalender dulu
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        Jam tersedia akan muncul setelah tanggal dipilih.
+                      </p>
                     </div>
-                    <div className="text-[11px] sm:text-xs font-sans font-semibold text-slate-600 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200/80 self-start sm:self-center">
-                      Pilih satu atau beberapa slot jam:
-                    </div>
-                  </div>
+                  ) : (
+                    <div className="bg-white/95 backdrop-blur-md rounded-2xl p-3.5 sm:p-5 border border-emerald-500/20 shadow-xs space-y-3.5">
+                      
+                      {/* Slot Header */}
+                      <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+                        <div>
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#0B7A3B] block">
+                            Pilih Jam (Maks. 3 Jam)
+                          </span>
+                          <h3 className="font-sans font-bold text-sm sm:text-lg text-[var(--ink)]">
+                            {formatDate(selectedDate)}
+                          </h3>
+                        </div>
+                        {selectedHours.length > 0 && (
+                          <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-[#0B7A3B] font-bold text-[11px] shrink-0">
+                            {selectedHours.length} Jam
+                          </span>
+                        )}
+                      </div>
 
-                  {/* Hour Cards Grid (3 Columns on mobile & desktop) */}
-                  <div className="grid grid-cols-3 sm:grid-cols-3 gap-2 sm:gap-3">
-                    {(Array.isArray(daySlots) ? daySlots : []).map((slot) => {
-                      const hour = slot.hour;
-                      const status = slot.status || 'available';
-                      const isAvailable = status === 'available';
-                      const isSelected = selectedHours.includes(hour);
-                      const isNight = hour >= nightStartHour;
-                      const slotRate = getHourlyRateForSlot(hour, tariffTier);
+                      {loadingDay ? (
+                        <div className="py-8 text-center text-xs text-slate-400">Memuat jadwal...</div>
+                      ) : (
+                        <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5 sm:gap-2.5">
+                          {(Array.isArray(daySlots) ? daySlots : []).map((slot) => {
+                            const hour = slot.hour;
+                            const status = slot.status || 'available';
+                            const isAvailable = status === 'available';
+                            const isSelected = selectedHours.includes(hour);
+                            const isNight = hour >= nightStartHour;
+                            const slotRate = getHourlyRateForSlot(hour, tariffTier);
 
-                      return (
+                            return (
+                              <button
+                                key={hour}
+                                type="button"
+                                disabled={!isAvailable}
+                                onClick={() => toggleHour(hour, status)}
+                                className={`p-2 sm:p-2.5 rounded-xl border text-left transition-all flex flex-col justify-between min-h-[60px] sm:min-h-[76px] ${
+                                  isSelected && isAvailable
+                                    ? 'bg-[#12A150] border-[#12A150] text-white shadow-sm cursor-pointer'
+                                    : isAvailable
+                                    ? 'bg-white border-slate-200 text-[var(--ink)] hover:border-[#12A150] hover:bg-emerald-50/40 cursor-pointer'
+                                    : status === 'pending_hold'
+                                    ? 'bg-amber-50/70 border-amber-200 text-amber-800 cursor-not-allowed'
+                                    : 'bg-slate-50 border-slate-200/60 text-slate-400 cursor-not-allowed opacity-60'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-1">
+                                  <span className={`font-sans font-bold text-xs sm:text-sm ${isSelected && isAvailable ? 'text-white' : 'text-[var(--ink)]'}`}>
+                                    {String(hour).padStart(2, '0')}:00
+                                  </span>
+                                  {isSelected && isAvailable ? (
+                                    <CheckIcon className="w-3.5 h-3.5 text-white stroke-[3] shrink-0" />
+                                  ) : isNight ? (
+                                    <Moon className="w-3 h-3 text-indigo-500 shrink-0" />
+                                  ) : (
+                                    <Sun className="w-3 h-3 text-amber-500 shrink-0" />
+                                  )}
+                                </div>
+
+                                <div className={`text-[10px] sm:text-[11px] font-mono font-bold mt-0.5 ${
+                                  isSelected && isAvailable ? 'text-emerald-100' : isNight ? 'text-indigo-700' : 'text-slate-600'
+                                }`}>
+                                  {formatRupiah(slotRate.final)}
+                                </div>
+
+                                <div className="mt-1">
+                                  <span className={`text-[9px] font-bold ${
+                                    isSelected && isAvailable
+                                      ? 'text-white/90'
+                                      : isAvailable
+                                      ? 'text-emerald-700'
+                                      : status === 'booked'
+                                      ? 'text-rose-600'
+                                      : status === 'pending_hold'
+                                      ? 'text-amber-700'
+                                      : 'text-slate-400'
+                                  }`}>
+                                    {isSelected && isAvailable
+                                      ? 'Dipilih'
+                                      : isAvailable
+                                      ? 'Tersedia'
+                                      : status === 'booked'
+                                      ? 'Terisi'
+                                      : status === 'pending_hold'
+                                      ? 'Proses'
+                                      : status === 'past'
+                                      ? 'Lewat'
+                                      : 'Tutup'}
+                                  </span>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {/* Bottom Action Button */}
+                      <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
+                        <div className="text-xs font-semibold text-slate-600">
+                          {selectedHours.length > 0
+                            ? `${Math.min(...selectedHours)}:00 - ${Math.max(...selectedHours) + 1}:00 WIB (${selectedHours.length} jam)`
+                            : 'Klik jam untuk memilih'}
+                        </div>
+
                         <button
-                          key={hour}
                           type="button"
-                          disabled={!isAvailable}
-                          onClick={() => toggleHour(hour, status)}
-                          className={`p-2 sm:p-4 rounded-[14px] sm:rounded-[20px] border-2 text-left transition-all duration-200 relative flex flex-col justify-between min-h-[68px] sm:min-h-[104px] ${
-                            isSelected && isAvailable
-                              ? 'bg-gradient-to-br from-[#12A150] to-[#0A803E] border-[#12A150] text-white shadow-[0_8px_20px_rgba(18,161,80,0.30)] scale-[1.02] ring-2 ring-emerald-400/40 cursor-pointer'
-                              : isAvailable
-                              ? 'bg-white border-slate-200/90 text-[var(--ink)] hover:border-[#12A150] hover:bg-emerald-50/40 hover:shadow-md hover:-translate-y-0.5 active:scale-[0.98] cursor-pointer'
-                              : status === 'pending_hold'
-                              ? 'bg-amber-50/70 border-amber-200 text-amber-900 cursor-not-allowed'
-                              : 'bg-slate-50/70 border-slate-200/60 text-slate-400 cursor-not-allowed opacity-60'
-                          }`}
+                          onClick={handleProceedToPayment}
+                          disabled={selectedHours.length === 0 || loading}
+                          className="h-10 px-4 sm:px-6 rounded-xl bg-[#12A150] hover:bg-[#0D8741] text-white font-sans font-bold text-xs uppercase tracking-wide flex items-center gap-1.5 shadow-sm transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
                         >
-                          {/* Top Row: Time & Period Icon */}
-                          <div className="flex items-center justify-between">
-                            <span className={`font-sans font-bold text-xs sm:text-base tracking-wide ${isSelected && isAvailable ? 'text-white' : 'text-[var(--ink)]'}`}>
-                              {String(hour).padStart(2, '0')}:00{' '}
-                              <span className={`font-sans text-[8px] sm:text-[11px] font-bold ${isSelected && isAvailable ? 'text-emerald-100' : 'text-slate-400'}`}>
-                                WIB
-                              </span>
-                            </span>
-
-                            {isSelected && isAvailable ? (
-                              <span className="w-3.5 h-3.5 sm:w-5 sm:h-5 rounded-full bg-white text-[#12A150] flex items-center justify-center shrink-0 shadow-xs">
-                                <CheckIcon className="w-2 sm:w-3 h-2 sm:h-3 stroke-[3]" />
-                              </span>
-                            ) : isNight ? (
-                              <span className="w-3.5 h-3.5 sm:w-5 sm:h-5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200/80 flex items-center justify-center shrink-0" title="Sesi Sore - Malam">
-                                <Moon className="w-2 sm:w-3 h-2 sm:h-3" />
-                              </span>
-                            ) : (
-                              <span className="w-3.5 h-3.5 sm:w-5 sm:h-5 rounded-md bg-amber-50 text-amber-600 border border-amber-200/80 flex items-center justify-center shrink-0" title="Sesi Pagi - Siang">
-                                <Sun className="w-2 sm:w-3 h-2 sm:h-3" />
-                              </span>
-                            )}
-                          </div>
-
-                          {/* Middle Row: Session & Dynamic Tariff */}
-                          <div className={`text-[9px] sm:text-[11px] font-mono font-bold mt-1 ${
-                            isSelected && isAvailable
-                              ? 'text-emerald-100'
-                              : isNight
-                              ? 'text-indigo-700'
-                              : 'text-slate-600'
-                          }`}>
-                            {formatRupiah(slotRate.final)}
-                            <span className="hidden sm:inline text-[9px] font-sans font-normal opacity-80 ml-1">
-                              ({isNight ? 'Sore/Malam' : 'Pagi/Siang'})
-                            </span>
-                          </div>
-
-                          {/* Bottom Row: Status Badge */}
-                          <div className="mt-1 sm:mt-2.5">
-                            {isSelected && isAvailable ? (
-                              <span className="inline-flex items-center gap-0.5 sm:gap-1 px-1.5 sm:px-2 py-0.5 rounded-full text-[8px] sm:text-[10px] font-sans font-bold bg-white/20 text-white backdrop-blur-sm">
-                                Terpilih
-                              </span>
-                            ) : isAvailable ? (
-                              <span className="inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded-full text-[8px] sm:text-[10px] font-sans font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                                <span className="w-1 h-1 sm:w-1.5 sm:h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                Tersedia
-                              </span>
-                            ) : status === 'booked' ? (
-                              <span className="inline-flex items-center gap-0.5 sm:gap-1 px-1 sm:px-2 py-0.5 rounded-full text-[8px] sm:text-[10px] font-sans font-medium bg-rose-50 text-rose-600 border border-rose-200">
-                                <span className="w-1 h-1 sm:w-1.5 sm:h-1.5 rounded-full bg-rose-500" />
-                                Terisi
-                              </span>
-                            ) : status === 'pending_hold' ? (
-                              <span className="inline-flex items-center gap-0.5 sm:gap-1 px-1 sm:px-2 py-0.5 rounded-full text-[8px] sm:text-[10px] font-sans font-medium bg-amber-100 text-amber-800 border border-amber-300">
-                                <Clock className="w-2 sm:w-2.5 h-2 sm:h-2.5 animate-spin" />
-                                Proses
-                              </span>
-                            ) : status === 'past' ? (
-                              <span className="inline-flex items-center gap-0.5 sm:gap-1 px-1 sm:px-2 py-0.5 rounded-full text-[8px] sm:text-[10px] font-sans font-medium bg-slate-100 text-slate-400 border border-slate-200">
-                                Waktu Lewat
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-0.5 sm:gap-1 px-1 sm:px-2 py-0.5 rounded-full text-[8px] sm:text-[10px] font-sans font-medium bg-slate-200 text-slate-600">
-                                Perawatan
-                              </span>
-                            )}
-                          </div>
+                          <span>{loading ? 'Proses...' : 'Lanjut Bayar'}</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
                         </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Bottom Summary Bar & Action Button */}
-                  <div className="pt-4 sm:pt-5 border-t border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 sm:gap-4">
-                    <div className="space-y-1">
-                      <div className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-0.5 sm:py-1 rounded-full bg-emerald-100/80 border border-emerald-300 text-[#0B7A3B] font-sans font-bold text-[11px] sm:text-xs uppercase tracking-wide">
-                        <Sparkles className="w-3 sm:w-3.5 h-3 sm:h-3.5 text-[#12A150]" />
-                        <span>Total {selectedHours.length} Jam Dipilih</span>
-                        <span className="text-emerald-800 font-semibold normal-case">
-                          ({selectedHours.map(h => `${String(h).padStart(2, '0')}:00`).join(', ')})
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1 text-[11px] sm:text-xs font-sans text-slate-500">
-                        <ShieldCheck className="w-3 sm:w-3.5 h-3 sm:h-3.5 text-[#12A150] shrink-0" />
-                        <span>Jadwal dilindungi otomatis saat Anda lanjut ke pembayaran.</span>
                       </div>
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={handleProceedToPayment}
-                      disabled={selectedHours.length === 0 || loading}
-                      className="group h-11 sm:h-[52px] px-5 sm:px-8 rounded-xl sm:rounded-2xl bg-gradient-to-r from-[#12A150] to-[#0A803E] hover:from-[#0D8741] hover:to-[#086732] text-white font-sans font-bold text-xs sm:text-sm tracking-wide uppercase flex items-center justify-center gap-2 shadow-[0_10px_25px_rgba(18,161,80,0.30)] hover:shadow-[0_14px_32px_rgba(18,161,80,0.40)] active:scale-[0.98] transition-all duration-200 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
-                    >
-                      <span>{loading ? 'MEMPROSES...' : 'LANJUT KE PEMBAYARAN'}</span>
-                      <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform duration-200" />
-                    </button>
-                  </div>
-
+                  )}
                 </div>
 
               </div>
@@ -1226,139 +1139,121 @@ export function UserBookingWizard({ guestMode = false }) {
 
             {/* STEP 2: Pembayaran Scan QRIS & Bukti Transaksi */}
             {currentStep === 2 && (
-              <form onSubmit={handleFinalSubmit} className="bg-white/95 backdrop-blur-md p-6 sm:p-8 rounded-[28px] border border-emerald-500/20 shadow-[0_8px_30px_rgba(14,42,32,0.06)] space-y-6">
-                <div className="border-b border-slate-100 pb-3.5 flex items-center justify-between gap-2">
-                  <div>
-                    <h3 className="font-sans font-bold text-lg sm:text-xl text-[var(--ink)] tracking-tight">
-                      Pembayaran QRIS
-                    </h3>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      Lengkapi data, scan QRIS, lalu unggah bukti bayar.
-                    </p>
-                  </div>
-                  <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[#0B7A3B] text-[11px] font-bold uppercase shrink-0">
+              <form onSubmit={handleFinalSubmit} className="bg-white/95 backdrop-blur-md p-4 sm:p-6 rounded-2xl border border-emerald-500/20 shadow-xs space-y-4 sm:space-y-5">
+                <div className="border-b border-slate-100 pb-3 flex items-center justify-between gap-2">
+                  <h3 className="font-sans font-bold text-base sm:text-lg text-[var(--ink)]">
+                    Pembayaran QRIS
+                  </h3>
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[#0B7A3B] text-[10px] font-bold uppercase shrink-0">
                     Langkah 2/3
                   </span>
                 </div>
 
                 {/* Detail Pemesanan Ringkas */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3 p-3.5 sm:p-4 rounded-2xl bg-slate-50/80 border border-slate-200/80 text-xs font-sans">
-                  <div>
-                    <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">PEMESAN</span>
-                    <span className="font-bold text-xs sm:text-sm text-[var(--ink)] truncate block">
-                      {user?.full_name || user?.name || user?.username || 'Pemesan'}
+                <div className="grid grid-cols-3 gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs font-sans">
+                  <div className="min-w-0">
+                    <span className="text-[10px] text-slate-400 font-bold uppercase block">PEMESAN</span>
+                    <span className="font-bold text-[var(--ink)] truncate block">
+                      {customerName || user?.full_name || 'Pemesan'}
                     </span>
                   </div>
-                  <div>
-                    <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">TANGGAL &amp; ARENA</span>
-                    <span className="font-bold text-xs sm:text-sm text-[var(--ink)] truncate block">
+                  <div className="min-w-0">
+                    <span className="text-[10px] text-slate-400 font-bold uppercase block">TANGGAL</span>
+                    <span className="font-bold text-[var(--ink)] truncate block">
                       {formatDateIndo(selectedDate)}
                     </span>
                   </div>
-                  <div>
-                    <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">JAM MAIN</span>
-                    <span className="font-bold text-xs sm:text-sm text-[#0B7A3B] truncate block">
+                  <div className="min-w-0">
+                    <span className="text-[10px] text-slate-400 font-bold uppercase block">JAM</span>
+                    <span className="font-bold text-[#0B7A3B] truncate block">
                       {(lockedHours.length > 0 ? lockedHours : selectedHours).length > 0
-                        ? `${Math.min(...(lockedHours.length > 0 ? lockedHours : selectedHours))}:00 - ${Math.max(...(lockedHours.length > 0 ? lockedHours : selectedHours)) + 1}:00 WIB (${(lockedHours.length > 0 ? lockedHours : selectedHours).length} Jam)`
-                        : 'Belum dipilih'}
+                        ? `${Math.min(...(lockedHours.length > 0 ? lockedHours : selectedHours))}:00-${Math.max(...(lockedHours.length > 0 ? lockedHours : selectedHours)) + 1}:00`
+                        : '-'}
                     </span>
                   </div>
                 </div>
 
                 {/* Nama & Nomor WhatsApp Pemesan */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 rounded-2xl bg-slate-50/60 border border-slate-200/80">
-                  <div className="space-y-1.5">
-                    <label className="block font-sans text-xs font-bold uppercase tracking-wider text-slate-700">
-                      Nama Pemesan / Nama Tim *
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="block font-sans text-[11px] font-bold uppercase text-slate-600">
+                      Nama Pemesan / Tim *
                     </label>
                     <input
                       type="text"
                       required
-                      placeholder="Contoh: Tim Futsal Rajabasa"
+                      placeholder="Nama Anda / Tim"
                       value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white font-sans text-sm text-[var(--ink)] focus:outline-none focus:border-[#12A150] focus:ring-1 focus:ring-[#12A150] transition-colors"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white font-sans text-xs sm:text-sm text-[var(--ink)] focus:outline-none focus:border-[#12A150]"
                     />
                   </div>
 
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <label className="block font-sans text-xs font-bold uppercase tracking-wider text-slate-700">
-                        Nomor WhatsApp Aktif *
-                      </label>
-                      <span className="text-[10px] font-sans font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                        Wajib
-                      </span>
-                    </div>
+                  <div className="space-y-1">
+                    <label className="block font-sans text-[11px] font-bold uppercase text-slate-600">
+                      WhatsApp Aktif *
+                    </label>
                     <input
                       type="tel"
                       required
-                      placeholder="Contoh: 081234567890"
+                      placeholder="08xxxxxxxxxx"
                       value={customerWhatsapp}
                       onChange={(e) => setCustomerWhatsapp(e.target.value.replace(/\D/g, ''))}
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white font-sans text-sm text-[var(--ink)] focus:outline-none focus:border-[#12A150] focus:ring-1 focus:ring-[#12A150] transition-colors"
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white font-sans text-xs sm:text-sm text-[var(--ink)] focus:outline-none focus:border-[#12A150]"
                     />
                   </div>
                 </div>
 
-                {/* Invite 4 Teman Polinela (Total 5 KTM/KTA) — Khusus Tarif Mahasiswa & Karyawan */}
+                {/* Invite 4 Teman Polinela (Total 5 KTM/KTA) */}
                 {isCampusTier && (
-                  <div className="p-4 sm:p-5 rounded-2xl bg-emerald-50/70 border border-emerald-300/80 space-y-3.5">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <div>
-                        <div className="font-sans font-bold text-sm text-[#0E2A20] flex items-center gap-2">
-                          <Users className="w-4 h-4 text-[#0F7D55]" />
-                          <span>Undang 4 Teman Polinela (Total 5 {tariffTier === 'mahasiswa' ? 'KTM' : 'KTA'}) *</span>
-                        </div>
-                        <p className="text-[11px] text-emerald-900/75 mt-0.5">
-                          Pilih 4 teman yang sudah punya akun email kampus Polinela.
-                        </p>
+                  <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-300/80 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="font-sans font-bold text-xs sm:text-sm text-[#0E2A20] flex items-center gap-1.5">
+                        <Users className="w-4 h-4 text-[#0F7D55]" />
+                        <span>Undang 4 Teman Polinela *</span>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <span
-                          className={`px-3 py-1 rounded-full text-xs font-extrabold ${
+                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${
                             invitedMembers.length >= 4
                               ? 'bg-[#0F7D55] text-white'
                               : 'bg-amber-100 text-amber-800 border border-amber-300'
                           }`}
                         >
-                          {invitedMembers.length + 1} / 5 Civitas
+                          {invitedMembers.length + 1}/5
                         </span>
                         {savedTeamCount >= 4 && (
                           <button
                             type="button"
                             onClick={handleLoadFavoriteTeam}
-                            className="px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-[#0F7D55] hover:bg-emerald-100 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                            className="px-2 py-0.5 rounded-lg bg-white border border-emerald-300 text-[#0F7D55] text-[10px] font-bold flex items-center gap-1 cursor-pointer"
                           >
                             <Bookmark className="w-3 h-3" />
-                            <span>Pakai Tim ({savedTeamCount})</span>
+                            <span>Tim Favorit</span>
                           </button>
                         )}
                       </div>
                     </div>
 
                     {/* Selected Members Chips */}
-                    <div className="flex flex-wrap gap-2">
-                      <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0E3A32] text-white text-xs font-bold">
-                        <span>1. {customerName || user?.full_name} (Anda · Ketua)</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-[#0E3A32] text-white text-[11px] font-bold">
+                        1. {customerName || user?.full_name} (Anda)
                       </span>
                       {invitedMembers.map((m, idx) => (
                         <span
                           key={m.id}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-emerald-300 text-[#0E2A20] text-xs font-semibold shadow-2xs"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-[#0E2A20] text-[11px] font-semibold"
                         >
-                          <span>
-                            {idx + 2}. {m.full_name}{' '}
-                            <span className="text-slate-400 font-mono text-[10px]">({m.identity_number || m.email})</span>
-                          </span>
+                          <span>{idx + 2}. {m.full_name}</span>
                           <button
                             type="button"
                             onClick={() => handleRemoveMember(m.id)}
-                            className="w-4 h-4 rounded-full bg-rose-50 text-rose-600 hover:bg-rose-100 flex items-center justify-center cursor-pointer"
+                            className="w-4 h-4 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center cursor-pointer"
                             aria-label="Hapus teman"
                           >
-                            <X className="w-3 h-3" />
+                            <X className="w-2.5 h-2.5" />
                           </button>
                         </span>
                       ))}
@@ -1372,30 +1267,30 @@ export function UserBookingWizard({ guestMode = false }) {
                           className="text-[11px] font-bold text-[#0F7D55] hover:underline flex items-center gap-1 cursor-pointer"
                         >
                           <Bookmark className="w-3 h-3" />
-                          <span>Simpan 4 teman ini sebagai Tim Favorit</span>
+                          <span>Simpan Tim Favorit</span>
                         </button>
                       </div>
                     )}
 
                     {/* Search Polinela Teammates */}
-                    <div className="space-y-2">
+                    <div className="space-y-1.5">
                       <div className="relative">
-                        <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                         <input
                           type="text"
                           value={civitasQuery}
                           onChange={(e) => setCivitasQuery(e.target.value)}
-                          placeholder="Cari teman berdasarkan Nama, NPM/NIP, atau Email Polinela..."
-                          className="w-full pl-9 pr-3 py-2 rounded-xl border border-emerald-200 bg-white text-xs sm:text-sm focus:outline-none focus:border-[#0F7D55]"
+                          placeholder="Cari nama, NPM/NIP, atau email Polinela..."
+                          className="w-full h-9 pl-8 pr-3 rounded-lg border border-emerald-200 bg-white text-xs focus:outline-none focus:border-[#0F7D55]"
                         />
                       </div>
 
-                      <div className="max-h-40 overflow-y-auto rounded-xl border border-emerald-200/80 bg-white divide-y divide-slate-100">
+                      <div className="max-h-36 overflow-y-auto rounded-lg border border-emerald-200/80 bg-white divide-y divide-slate-100">
                         {searchingCivitas ? (
-                          <div className="p-3 text-center text-xs text-slate-400">Mencari akun Polinela...</div>
+                          <div className="p-2.5 text-center text-xs text-slate-400">Mencari...</div>
                         ) : civitasResults.filter((u) => !invitedMembers.some((m) => m.id === u.id)).length === 0 ? (
-                          <div className="p-3 text-center text-xs text-slate-400">
-                            Tidak ada akun Polinela lain yang cocok. Pastikan teman Anda sudah mendaftar dengan email kampus.
+                          <div className="p-2.5 text-center text-xs text-slate-400">
+                            Akun tidak ditemukan.
                           </div>
                         ) : (
                           civitasResults
@@ -1405,17 +1300,17 @@ export function UserBookingWizard({ guestMode = false }) {
                                 key={u.id}
                                 type="button"
                                 onClick={() => handleAddMember(u)}
-                                className="w-full px-3 py-2 text-left hover:bg-emerald-50 flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                                className="w-full px-2.5 py-2 text-left hover:bg-emerald-50 flex items-center justify-between gap-2 cursor-pointer"
                               >
                                 <div className="min-w-0">
                                   <div className="text-xs font-bold text-[#0E2A20] truncate">{u.full_name}</div>
-                                  <div className="text-[11px] text-slate-500 font-mono truncate">
-                                    {u.email} · {u.identity_number || u.category}
+                                  <div className="text-[10px] text-slate-500 font-mono truncate">
+                                    {u.email}
                                   </div>
                                 </div>
-                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-100 text-[#0F7D55] text-[11px] font-bold shrink-0">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 text-[#0F7D55] text-[10px] font-bold shrink-0">
                                   <UserPlus className="w-3 h-3" />
-                                  <span>Undang</span>
+                                  <span>Pilih</span>
                                 </span>
                               </button>
                             ))
@@ -1425,56 +1320,42 @@ export function UserBookingWizard({ guestMode = false }) {
                   </div>
                 )}
 
-                {/* Payment Option Selector with TiltCard animation */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <TiltCard
-                    tiltLimit={8}
-                    scale={1.02}
-                    perspective={1000}
-                    effect="gravitate"
-                    spotlight={true}
+                {/* Payment Option Selector */}
+                <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+                  <button
+                    type="button"
                     onClick={() => setPaymentType('dp_50')}
-                    className={`p-4 rounded-2xl border-2 cursor-pointer transition-all ${
+                    className={`p-3 sm:p-4 rounded-xl border-2 text-left cursor-pointer transition-all ${
                       paymentType === 'dp_50'
-                        ? 'border-[#12A150] bg-emerald-50/70 shadow-sm'
+                        ? 'border-[#12A150] bg-emerald-50/70'
                         : 'border-slate-200 bg-white hover:border-slate-300'
                     }`}
                   >
-                    <div className="flex justify-between items-center mb-1">
-                      <span className="font-sans font-bold text-sm text-[var(--ink)]">Uang Muka (DP 50%)</span>
-                      <span className="font-sans text-[11px] text-[#0B7A3B] font-bold bg-emerald-100/80 px-2 py-0.5 rounded-full">REKOMENDASI</span>
+                    <div className="flex items-center justify-between gap-1 mb-0.5">
+                      <span className="font-sans font-bold text-xs sm:text-sm text-[var(--ink)]">DP 50%</span>
+                      <span className="text-[9px] text-[#0B7A3B] font-bold bg-emerald-100 px-1.5 py-0.5 rounded-full">POPULER</span>
                     </div>
-                    <p className="text-xs text-slate-500 mb-2">
-                      Bayar 50% via QRIS, sisanya di lapangan.
-                    </p>
-                    <div className="font-sans text-lg font-bold text-[var(--ink)]">
+                    <p className="text-[10px] sm:text-xs text-slate-500 mb-1.5">Sisa bayar di lapangan</p>
+                    <div className="font-sans text-sm sm:text-base font-extrabold text-[var(--ink)]">
                       {formatRupiah(quote.dpAmount)}
                     </div>
-                  </TiltCard>
+                  </button>
 
-                  <TiltCard
-                    tiltLimit={8}
-                    scale={1.02}
-                    perspective={1000}
-                    effect="gravitate"
-                    spotlight={true}
+                  <button
+                    type="button"
                     onClick={() => setPaymentType('full_100')}
-                    className={`p-4 rounded-2xl border-2 cursor-pointer transition-all ${
+                    className={`p-3 sm:p-4 rounded-xl border-2 text-left cursor-pointer transition-all ${
                       paymentType === 'full_100'
-                        ? 'border-[#12A150] bg-emerald-50/70 shadow-sm'
+                        ? 'border-[#12A150] bg-emerald-50/70'
                         : 'border-slate-200 bg-white hover:border-slate-300'
                     }`}
                   >
-                    <div className="flex justify-between items-center mb-1">
-                      <span className="font-sans font-bold text-sm text-[var(--ink)]">Lunas 100%</span>
-                    </div>
-                    <p className="text-xs text-slate-500 mb-2">
-                      Bayar penuh sekarang, langsung main tanpa sisa.
-                    </p>
-                    <div className="font-sans text-lg font-bold text-[var(--ink)]">
+                    <div className="font-sans font-bold text-xs sm:text-sm text-[var(--ink)] mb-0.5">Lunas 100%</div>
+                    <p className="text-[10px] sm:text-xs text-slate-500 mb-1.5">Langsung main tanpa sisa</p>
+                    <div className="font-sans text-sm sm:text-base font-extrabold text-[var(--ink)]">
                       {formatRupiah(quote.totalPrice)}
                     </div>
-                  </TiltCard>
+                  </button>
                 </div>
 
                 {/* QRIS Official Card */}
@@ -1486,8 +1367,8 @@ export function UserBookingWizard({ guestMode = false }) {
 
                 {/* File Upload Dropzone */}
                 <div>
-                  <label className="block font-sans text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
-                    Bukti Pembayaran QRIS *
+                  <label className="block font-sans text-[11px] font-bold uppercase text-slate-600 mb-1.5">
+                    Unggah Bukti QRIS *
                   </label>
                   <FileUpload
                     accept="image/*,application/pdf,.jpg,.jpeg,.png,.webp,.pdf"
@@ -1498,34 +1379,34 @@ export function UserBookingWizard({ guestMode = false }) {
                 </div>
 
                 {error && (
-                  <div className="p-3.5 sm:p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-start gap-2 shadow-xs">
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-start gap-2">
                     <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
                     <span>{error}</span>
                   </div>
                 )}
 
-                <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-slate-100">
+                <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2.5 pt-3 border-t border-slate-100">
                   <Button
                     type="button"
                     variant="ghost"
-                    size="md"
+                    size="sm"
                     className="w-full sm:w-auto"
                     onClick={handleBackToSchedule}
-                    icon={<ArrowLeft className="w-4 h-4" />}
+                    icon={<ArrowLeft className="w-3.5 h-3.5" />}
                   >
-                    Kembali Ubah Jadwal
+                    Ubah Jadwal
                   </Button>
 
                   <Button
                     type="submit"
                     variant="accent"
-                    size="lg"
+                    size="md"
                     className="w-full sm:w-auto"
                     loading={loading}
                     disabled={!proofFile || (isCampusTier && invitedMembers.length < 4)}
-                    icon={<MessageCircle className="w-5 h-5 fill-white" />}
+                    icon={<MessageCircle className="w-4 h-4 fill-white" />}
                   >
-                    Kirim Pembayaran &amp; Verifikasi ke WhatsApp
+                    Kirim &amp; Konfirmasi WA
                   </Button>
                 </div>
               </form>

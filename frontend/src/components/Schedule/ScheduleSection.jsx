@@ -18,11 +18,15 @@ import {
 } from 'lucide-react';
 
 function getLocalTodayStr() {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+  } catch {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
 }
 
 function mergeBookedRanges(hoursArr) {
@@ -53,11 +57,11 @@ export function ScheduleSection() {
   ]);
   const [selectedFieldId, setSelectedFieldId] = useState(1);
 
-  const today = new Date();
   const todayStr = getLocalTodayStr();
-  const [currentYear, setCurrentYear] = useState(today.getFullYear());
-  const [currentMonth, setCurrentMonth] = useState(today.getMonth() + 1); // 1-12
-  const [selectedDate, setSelectedDate] = useState(todayStr);
+  const [yInit, mInit] = todayStr.split('-').map(Number);
+  const [currentYear, setCurrentYear] = useState(yInit || new Date().getFullYear());
+  const [currentMonth, setCurrentMonth] = useState(mInit || (new Date().getMonth() + 1)); // 1-12
+  const [selectedDate, setSelectedDate] = useState('');
 
   // Month availability map keyed by 'YYYY-MM-DD' + booked summary list
   const [monthMap, setMonthMap] = useState({});
@@ -108,8 +112,13 @@ export function ScheduleSection() {
       .finally(() => setLoadingMonth(false));
   }, [selectedFieldId, currentYear, currentMonth]);
 
-  // 3. Fetch Day Slots
+  // 3. Fetch Day Slots only after user selects a date
   useEffect(() => {
+    if (!selectedDate) {
+      setDaySlots([]);
+      setSelectedHours([]);
+      return;
+    }
     setLoadingDay(true);
     apiClient.public.availability(selectedFieldId, selectedDate)
       .then((res) => {
@@ -118,27 +127,13 @@ export function ScheduleSection() {
           slots = res.data.slots;
         } else if (Array.isArray(res.data)) {
           slots = res.data;
-        } else {
-          slots = Array.from({ length: 18 }, (_, i) => ({
-            hour: i + 6,
-            status: 'available',
-          }));
         }
         setDaySlots(slots);
-        setSelectedHours((prev) => {
-          const avail = slots.filter((s) => s.status === 'available').map((s) => s.hour);
-          const valid = prev.filter((h) => avail.includes(h));
-          if (valid.length > 0) return valid;
-          return avail.length > 0 ? [avail[0]] : [];
-        });
+        setSelectedHours([]);
       })
       .catch(() => {
-        const fallback = Array.from({ length: 18 }, (_, i) => ({
-          hour: i + 6,
-          status: 'available',
-        }));
-        setDaySlots(fallback);
-        setSelectedHours([8]);
+        setDaySlots([]);
+        setSelectedHours([]);
       })
       .finally(() => setLoadingDay(false));
   }, [selectedFieldId, selectedDate]);
@@ -200,7 +195,9 @@ export function ScheduleSection() {
   const toggleHour = (hour, status) => {
     if (status !== 'available') return;
     if (selectedHours.includes(hour)) {
-      if (selectedHours.length > 1) {
+      if (selectedHours.length === 1) {
+        setSelectedHours([]);
+      } else {
         const min = Math.min(...selectedHours);
         const max = Math.max(...selectedHours);
         if (hour === min || hour === max) {
@@ -259,43 +256,26 @@ export function ScheduleSection() {
   return (
     <section
       id="jadwal"
-      className="py-14 sm:py-24 bg-[var(--paper)] text-[var(--ink)] px-3.5 sm:px-6 lg:px-8 relative overflow-hidden scroll-mt-24"
+      className="py-10 sm:py-16 bg-[var(--paper)] text-[var(--ink)] px-3.5 sm:px-6 lg:px-8 relative overflow-hidden scroll-mt-24"
     >
-      <div className="max-w-7xl mx-auto space-y-6 sm:space-y-8 relative z-10">
+      <div className="max-w-7xl mx-auto space-y-5 sm:space-y-7 relative z-10">
         {/* Section Header */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 sm:pb-6 border-b border-slate-200/80">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-[#12A150]/30 text-[#0B7A3B] font-sans font-semibold text-[11px] tracking-wide uppercase shadow-xs">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#12A150] animate-pulse shrink-0" />
-              <span>Jadwal Real-Time</span>
-            </div>
-            <h2 className="font-sans font-extrabold text-2xl sm:text-4xl tracking-tight leading-tight text-[#0E2A20]">
-              Cek Jadwal Lapangan{' '}
-              <span className="text-[#0F7D55] block sm:inline">Bebas Antrean &amp; Transparan</span>
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 pb-4 border-b border-slate-200/80">
+          <div className="space-y-1">
+            <h2 className="font-sans font-extrabold text-xl sm:text-3xl tracking-tight text-[#0E2A20]">
+              Jadwal Lapangan <span className="text-[#0F7D55]">Real-Time</span>
             </h2>
-            <p className="text-xs sm:text-sm text-slate-500 max-w-xl">
-              Lihat tanggal &amp; jam yang sudah terisi maupun slot kosong ({openHourStr}–{closeHourStr} WIB) secara langsung.
+            <p className="text-xs sm:text-sm text-slate-500">
+              Pilih tanggal untuk melihat jam kosong ({openHourStr}–{closeHourStr} WIB).
             </p>
           </div>
 
           {/* Compact Legend */}
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-x-4 gap-y-2 text-[11px] sm:text-xs font-medium text-slate-600 bg-white px-3.5 py-2.5 rounded-2xl border border-slate-200/80 shadow-xs">
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#12A150] shrink-0" />
-              <span>Tersedia</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-rose-500 shrink-0" />
-              <span>Terisi</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0" />
-              <span>Proses</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-slate-300 shrink-0" />
-              <span>Lewat</span>
-            </div>
+          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[11px] font-medium text-slate-600 bg-white px-3 py-2 rounded-xl border border-slate-200/80">
+            <span className="inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-[#12A150]" />Tersedia</span>
+            <span className="inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-rose-500" />Terisi</span>
+            <span className="inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-400" />Proses</span>
+            <span className="inline-flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-slate-300" />Lewat</span>
           </div>
         </div>
 
@@ -483,26 +463,40 @@ export function ScheduleSection() {
             </div>
           </div>
 
-          {/* RIGHT COLUMN (7 cols): Hourly Slot Picker + Dark Emerald CTA Bar */}
-          <div className="lg:col-span-7 bg-white rounded-[24px] p-4 sm:p-6 border border-slate-200/80 shadow-[0_10px_30px_rgba(14,42,32,0.05)] space-y-4 sm:space-y-5">
+          {/* RIGHT COLUMN (7 cols): Hourly Slot Picker — revealed after picking a date */}
+          <div className="lg:col-span-7 bg-white rounded-2xl p-4 sm:p-6 border border-slate-200/80 shadow-xs space-y-4">
+            {!selectedDate ? (
+              <div className="py-10 sm:py-16 text-center space-y-2">
+                <div className="w-11 h-11 rounded-xl bg-emerald-50 text-[#0F7D55] flex items-center justify-center mx-auto">
+                  <CalendarIcon className="w-5 h-5" />
+                </div>
+                <h3 className="font-sans font-bold text-sm sm:text-base text-[#0E2A20]">
+                  Pilih Tanggal di Kalender
+                </h3>
+                <p className="text-xs text-slate-500 max-w-xs mx-auto">
+                  Jam tersedia akan tampil setelah Anda memilih tanggal main.
+                </p>
+              </div>
+            ) : (
+              <>
             {/* Header Date + Availability Count + Session Filter */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-slate-100">
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
-                  <h3 className="font-sans font-bold text-base sm:text-xl text-[#0E2A20] tracking-tight">
+                  <h3 className="font-sans font-bold text-sm sm:text-lg text-[#0E2A20] tracking-tight">
                     {formatDate(selectedDate)}
                   </h3>
-                  <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#EAF8F1] text-[#0F7D55]">
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#EAF8F1] text-[#0F7D55]">
                     {selectedDayStats.availableCount} kosong
                   </span>
                   {selectedDayStats.bookedCount > 0 && (
-                    <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-600">
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-600">
                       {selectedDayStats.bookedCount} terisi
                     </span>
                   )}
                 </div>
-                <p className="text-[11px] sm:text-xs text-slate-400 mt-0.5">
-                  Ketuk jam kosong untuk memilih (maks. 3 jam berurutan).
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  Pilih hingga 3 jam berurutan.
                 </p>
               </div>
 
@@ -520,7 +514,7 @@ export function ScheduleSection() {
                       key={tab.id}
                       type="button"
                       onClick={() => setSessionFilter(tab.id)}
-                      className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 transition-all cursor-pointer ${
                         active
                           ? 'bg-white text-[#0F7D55] shadow-xs font-bold'
                           : 'text-slate-500 hover:text-slate-700'
@@ -668,12 +662,12 @@ export function ScheduleSection() {
             )}
 
             {/* Dark Emerald Bottom Action Bar */}
-            <div className="rounded-[20px] p-4 sm:p-5 bg-gradient-to-br from-[#0F3D34] via-[#0C342C] to-[#082620] text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+            <div className="rounded-xl p-3.5 sm:p-4 bg-gradient-to-br from-[#0F3D34] to-[#082620] text-white flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div>
                 <div className="text-[11px] font-medium text-emerald-200/80">
-                  {formatShortDate(selectedDate)} · {selectedHours.length} Jam Dipilih
+                  {formatShortDate(selectedDate)} · {selectedHours.length} Jam
                 </div>
-                <div className="font-sans font-extrabold text-base sm:text-lg text-white tabular-nums mt-0.5">
+                <div className="font-sans font-extrabold text-sm sm:text-base text-white tabular-nums">
                   {selectedRangeLabel}
                 </div>
               </div>
@@ -682,12 +676,14 @@ export function ScheduleSection() {
                 type="button"
                 onClick={handleProceedBooking}
                 disabled={selectedHours.length === 0}
-                className="group w-full sm:w-auto px-6 py-3 rounded-full bg-white hover:bg-emerald-50 text-[#0B332C] font-sans font-bold text-xs sm:text-sm shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-40 disabled:pointer-events-none shrink-0"
+                className="group w-full sm:w-auto px-5 py-2.5 rounded-full bg-white hover:bg-emerald-50 text-[#0B332C] font-sans font-bold text-xs shadow-sm transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:pointer-events-none shrink-0"
               >
-                <span>Pesan Jadwal Ini</span>
-                <ArrowRight className="w-4 h-4 text-[#0F7D55] group-hover:translate-x-1 transition-transform" />
+                <span>Pesan Jadwal</span>
+                <ArrowRight className="w-3.5 h-3.5 text-[#0F7D55]" />
               </button>
             </div>
+              </>
+            )}
           </div>
         </div>
       </div>

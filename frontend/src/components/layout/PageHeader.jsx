@@ -29,12 +29,12 @@ export function PageHeader({
   };
 
   return (
-    <div className={`relative rounded-[18px] sm:rounded-[24px] overflow-hidden mb-5 sm:mb-8 select-none border border-[var(--glass-border)] shadow-[var(--shadow-glass)] ${className}`}>
+    <div className={`relative rounded-2xl sm:rounded-[22px] overflow-hidden mb-4 sm:mb-6 select-none border border-[var(--glass-border)] shadow-[var(--shadow-glass)] ${className}`}>
       {/* Mint band background */}
-      <MintBackdrop variant="band" tone="a" className="min-h-[110px] sm:min-h-[160px] p-4 sm:p-7 flex flex-col justify-between">
+      <MintBackdrop variant="band" tone="a" className="min-h-[84px] sm:min-h-[124px] p-3.5 sm:p-6 flex flex-col justify-between">
         {/* Top: Breadcrumb */}
         {breadcrumbs.length > 0 && (
-          <nav className="flex items-center gap-1.5 text-[10px] sm:text-xs font-sans font-semibold tracking-wide uppercase text-[var(--ink-3)] mb-2 sm:mb-3">
+          <nav className="flex items-center gap-1.5 text-[10px] sm:text-xs font-sans font-semibold tracking-wide uppercase text-[var(--ink-3)] mb-1.5 sm:mb-2">
             {breadcrumbs.map((bc, idx) => {
               const isLast = idx === breadcrumbs.length - 1;
               return (
@@ -59,13 +59,13 @@ export function PageHeader({
         )}
 
         {/* Bottom / Main Header Row */}
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4 mt-auto">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5 sm:gap-4 mt-auto">
           <div>
-            <h1 className="font-sans font-extrabold text-xl sm:text-3xl lg:text-4xl text-[var(--ink)] tracking-tight">
+            <h1 className="font-sans font-extrabold text-lg sm:text-2xl lg:text-3xl text-[var(--ink)] tracking-tight">
               {renderTitle()}
             </h1>
             {subtitle && (
-              <p className="mt-1 sm:mt-1.5 text-[11px] sm:text-sm text-[var(--ink-2)] max-w-xl font-normal leading-relaxed">
+              <p className="mt-0.5 sm:mt-1 text-[11px] sm:text-xs text-[var(--ink-2)] max-w-lg font-normal leading-snug">
                 {subtitle}
               </p>
             )}
@@ -73,7 +73,7 @@ export function PageHeader({
 
           {/* Action buttons on the right */}
           {actions && (
-            <div className="flex items-center gap-2 sm:gap-3 shrink-0 self-start sm:self-auto">
+            <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
               {actions}
             </div>
           )}

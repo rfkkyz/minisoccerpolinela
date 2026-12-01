@@ -50,26 +50,26 @@ export function LandingPanel({ onStartBuilding, onReadDocs }) {
       />
 
       {/* 2. Hero Zone: Centered Modern Content */}
-      <div className="hero-zone relative z-10 w-full min-h-[clamp(320px,calc(100vh-280px),520px)] flex flex-col justify-center pt-6 sm:pt-14 pb-6 sm:pb-10">
-        <div className="max-w-4xl sm:max-w-5xl mx-auto px-3.5 sm:px-6 text-center space-y-4 sm:space-y-6 my-auto">
+      <div className="hero-zone relative z-10 w-full min-h-[260px] sm:min-h-[clamp(320px,calc(100vh-280px),480px)] flex flex-col justify-center pt-5 sm:pt-12 pb-5 sm:pb-9">
+        <div className="max-w-4xl mx-auto px-3.5 sm:px-6 text-center space-y-3 sm:space-y-5 my-auto">
           
           {/* Label Badge Chip */}
           <motion.div
             initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5 }}
-            className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-1 sm:py-1.5 rounded-full bg-white/85 border border-[#12A150]/30 text-[#0B7A3B] font-sans font-semibold text-[10px] sm:text-xs tracking-wide uppercase shadow-xs backdrop-blur-md"
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/85 border border-[#12A150]/30 text-[#0B7A3B] font-sans font-semibold text-[10px] sm:text-xs tracking-wide uppercase shadow-xs backdrop-blur-md"
           >
-            <span className="w-1.5 sm:w-2 h-1.5 sm:h-2 rounded-full bg-[#12A150] animate-pulse shrink-0" />
+            <span className="w-1.5 h-1.5 rounded-full bg-[#12A150] animate-pulse shrink-0" />
             <span>{badge}</span>
           </motion.div>
 
           {/* Main H1 Headline */}
-          <h1 className="font-zen text-2xl sm:text-4xl lg:text-[54px] leading-snug sm:leading-[1.18] tracking-normal">
+          <h1 className="font-zen text-xl sm:text-4xl lg:text-[50px] leading-snug sm:leading-[1.18] tracking-normal">
             <span className="text-[#071F15] block">
               {headline.part1}
             </span>
-            <span className="text-[#0EA250] block mt-1 sm:mt-1.5">
+            <span className="text-[#0EA250] block mt-0.5 sm:mt-1.5">
               {headline.part2}
             </span>
           </h1>
@@ -79,7 +79,7 @@ export function LandingPanel({ onStartBuilding, onReadDocs }) {
             initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
-            className="font-sans text-xs sm:text-base lg:text-lg text-[#264435] font-medium max-w-[640px] mx-auto leading-relaxed"
+            className="font-sans text-xs sm:text-sm lg:text-base text-[#264435] font-medium max-w-lg mx-auto leading-relaxed"
           >
             {subheading}
           </motion.p>
@@ -89,24 +89,24 @@ export function LandingPanel({ onStartBuilding, onReadDocs }) {
             initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3.5 pt-1 sm:pt-2"
+            className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 pt-1"
           >
             <Button
-              size="md"
+              size="sm"
               variant="primary"
               pill
               onClick={onStartBuilding}
-              className="px-6 sm:px-9 py-3 sm:py-3.5 text-xs sm:text-sm tracking-wide"
-              iconRight={<ArrowRight className="w-4 h-4 text-white" />}
+              className="px-5 sm:px-8 py-2.5 sm:py-3 text-xs sm:text-sm tracking-wide"
+              iconRight={<ArrowRight className="w-3.5 h-3.5 text-white" />}
             >
               {ctaPrimary}
             </Button>
 
             <Button
-              size="md"
+              size="sm"
               variant="secondary"
               pill
-              className="px-6 sm:px-9 py-3 sm:py-3.5 text-xs sm:text-sm tracking-wide"
+              className="px-5 sm:px-8 py-2.5 sm:py-3 text-xs sm:text-sm tracking-wide"
               onClick={onReadDocs}
             >
               {ctaSecondary}
