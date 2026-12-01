@@ -26,7 +26,7 @@ export default function CheckStatusPage() {
   const [loading, setLoading] = useState(false);
   const [booking, setBooking] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
-  const [adminWa, setAdminWa] = useState('6282188997766');
+  const [adminWa, setAdminWa] = useState('6285832303702');
 
   // Re-upload proof state
   const [showUploadModal, setShowUploadModal] = useState(false);

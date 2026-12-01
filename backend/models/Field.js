@@ -72,7 +72,7 @@ const Field = sequelize.define('Field', {
   admin_whatsapp: {
     type: DataTypes.STRING(30),
     allowNull: true,
-    defaultValue: '6282188997766'
+    defaultValue: '6285832303702'
   },
   discount_active: {
     type: DataTypes.BOOLEAN,

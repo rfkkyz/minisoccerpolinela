@@ -9,6 +9,7 @@ const skipInTest = (req) => process.env.NODE_ENV === 'test' || req.headers['x-by
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 10,
+  skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
   skip: skipInTest,

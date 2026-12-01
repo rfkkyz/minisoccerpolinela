@@ -15,7 +15,7 @@ async function getFields(req, res, next) {
     const fields = await Field.findAll({
       order: [['id', 'ASC']]
     });
-    const settingWa = await getSetting('ADMIN_WHATSAPP', '6282188997766');
+    const settingWa = await getSetting('ADMIN_WHATSAPP', '6285832303702');
     const formatted = fields.map(f => {
       const pUmum = Math.round(parseFloat(f.price_umum) || 150000);
       const pMhs = Math.round(parseFloat(f.price_mahasiswa) || 100000);
@@ -33,7 +33,7 @@ async function getFields(req, res, next) {
         night_start_hour: parseInt(f.night_start_hour, 10) || 15,
         close_hour: parseInt(f.close_hour, 10) || 24,
         qris_image_path: f.qris_image_path || null,
-        admin_whatsapp: f.admin_whatsapp || settingWa || '6282188997766',
+        admin_whatsapp: f.admin_whatsapp || settingWa || '6285832303702',
         discount_active: Boolean(f.discount_active),
         discount_percent: parseInt(f.discount_percent, 10) || 0,
         discount_amount: Math.round(parseFloat(f.discount_amount) || 0),

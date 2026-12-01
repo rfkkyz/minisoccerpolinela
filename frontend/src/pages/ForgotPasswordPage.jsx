@@ -46,7 +46,7 @@ export default function ForgotPasswordPage() {
   // UI state
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [adminWa, setAdminWa] = useState('6282188997766');
+  const [adminWa, setAdminWa] = useState('6285832303702');
 
   useEffect(() => {
     apiClient.public.fields()

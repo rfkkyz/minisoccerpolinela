@@ -12,6 +12,7 @@ const errorHandler = require('./middlewares/errorHandler');
 const { startLockCleanupCron } = require('./jobs/lockCleanupCron');
 
 const app = express();
+app.set('trust proxy', 1);
 app.disable('x-powered-by');
 const PORT = process.env.PORT || 5000;
 const FRONTEND_ORIGIN = process.env.FRONTEND_ORIGIN || 'http://localhost:3000';

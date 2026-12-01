@@ -129,7 +129,7 @@ async function seedDatabase() {
       ['BANK_NAME', 'Bank Mandiri'],
       ['BANK_ACCOUNT_NO', '1140023456789'],
       ['BANK_ACCOUNT_NAME', 'Politeknik Negeri Lampung - Mini Soccer'],
-      ['ADMIN_WHATSAPP', '6281234567890']
+      ['ADMIN_WHATSAPP', '6285832303702']
     ];
 
     for (const [key, val] of defaultSettings) {

@@ -3,7 +3,7 @@ import { PushpinTearFooter } from './ui/PushpinTearFooter';
 import { apiClient } from '../api';
 
 export function Footer() {
-  const [adminWa, setAdminWa] = useState('6282188997766');
+  const [adminWa, setAdminWa] = useState('6285832303702');
   const [openHr, setOpenHr] = useState('06:00');
   const [closeHr, setCloseHr] = useState('24:00');
 
