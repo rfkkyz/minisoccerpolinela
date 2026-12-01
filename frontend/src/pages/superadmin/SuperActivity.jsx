@@ -37,10 +37,30 @@ export function SuperActivity() {
 
   const safeLogs = Array.isArray(logs) ? logs : [];
 
+  const formatLogDetail = (row) => {
+    if (row.description) return row.description;
+    const raw = row.detail;
+    if (!raw) return '-';
+    if (typeof raw === 'string') return raw;
+    try {
+      return Object.entries(raw)
+        .map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`)
+        .join(' · ');
+    } catch {
+      return JSON.stringify(raw);
+    }
+  };
+
+  const uniqueActions = Array.from(new Set(safeLogs.map((l) => l.action).filter(Boolean))).sort();
+
   const filteredLogs = safeLogs.filter((l) => {
-    const matchSearch = (l.description || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (l.user_id || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (l.action || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+    const detailText = formatLogDetail(l).toLowerCase();
+    const q = searchTerm.toLowerCase();
+    const matchSearch =
+      detailText.includes(q) ||
+      (l.actor_id || l.user_id || '').toLowerCase().includes(q) ||
+      (l.action || '').toLowerCase().includes(q) ||
+      (l.entity_type || '').toLowerCase().includes(q) ||
       (l.ip_address || '').includes(searchTerm);
     const matchAction = actionFilter === 'all' || l.action === actionFilter;
     return matchSearch && matchAction;
@@ -52,7 +72,7 @@ export function SuperActivity() {
       l.created_at,
       l.action,
       l.entity_type || '-',
-      `"${(l.description || '').replace(/"/g, '""')}"`,
+      `"${formatLogDetail(l).replace(/"/g, '""')}"`,
       l.ip_address || '-'
     ]);
 
@@ -94,9 +114,11 @@ export function SuperActivity() {
     },
     {
       header: 'DESKRIPSI TINDAKAN',
-      accessor: 'description',
+      accessor: 'detail',
       render: (row) => (
-        <span className="text-xs font-mono text-[var(--text)]">{row.description || '-'}</span>
+        <span className="text-xs font-mono text-[var(--text)] break-all line-clamp-2 max-w-md">
+          {formatLogDetail(row)}
+        </span>
       ),
     },
     {
@@ -153,13 +175,7 @@ export function SuperActivity() {
             <Select
               options={[
                 { value: 'all', label: 'Semua Jenis Aksi' },
-                { value: 'LOGIN', label: 'LOGIN' },
-                { value: 'RESERVE', label: 'RESERVE' },
-                { value: 'CONFIRM_DP', label: 'CONFIRM_DP' },
-                { value: 'CONFIRM_PAYMENT', label: 'CONFIRM_PAYMENT' },
-                { value: 'CANCEL', label: 'CANCEL' },
-                { value: 'BLOCK_SLOT', label: 'BLOCK_SLOT' },
-                { value: 'UPDATE_TARIFF', label: 'UPDATE_TARIFF' }
+                ...uniqueActions.map((act) => ({ value: act, label: act })),
               ]}
               value={actionFilter}
               onChange={(val) => setActionFilter(val)}

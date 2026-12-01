@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { StatCard } from '../../components/ui/StatCard';
 import { Button } from '../../components/ui/Button';
+import { TiltCard } from '../../components/ui/tilt-card';
 
 export function SuperSummary() {
   const navigate = useNavigate();
@@ -72,7 +73,7 @@ export function SuperSummary() {
                 <span className="w-1.5 h-1.5 rounded-full bg-[#12A150]" />
                 <span>Kesehatan Sistem Terpusat</span>
               </div>
-              <h2 className="text-lg sm:text-2xl font-bold font-zen text-[var(--ink)] tracking-tight">
+              <h2 className="text-lg sm:text-2xl font-extrabold font-sans text-[var(--ink)] tracking-tight">
                 Status Operasional: Prima &amp; Terlindungi
               </h2>
             </div>
@@ -164,9 +165,14 @@ export function SuperSummary() {
         {/* Quick Management Shortcuts */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 sm:gap-6">
           
-          <div
+          <TiltCard
+            tiltLimit={10}
+            scale={1.025}
+            perspective={1000}
+            effect="gravitate"
+            spotlight={true}
             onClick={() => navigate('/superadmin/lapangan')}
-            className="p-4 sm:p-6 rounded-[20px] sm:rounded-[24px] bg-white/95 backdrop-blur-md border border-emerald-500/15 shadow-[0_4px_20px_rgba(14,42,32,0.04)] hover:border-emerald-400 hover:shadow-[0_12px_30px_rgba(18,161,80,0.12)] hover:-translate-y-1 transition-all duration-200 cursor-pointer space-y-2 sm:space-y-3 group"
+            className="p-4 sm:p-6 rounded-[20px] sm:rounded-[24px] bg-white/80 backdrop-blur-2xl border border-white/80 shadow-[0_8px_32px_rgba(14,42,32,0.06),inset_0_1px_2px_rgba(255,255,255,0.85)] hover:border-emerald-300/80 hover:shadow-[0_16px_40px_rgba(18,161,80,0.14)] transition-all duration-300 cursor-pointer space-y-2 sm:space-y-3 group"
           >
             <div className="flex items-center justify-between">
               <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-emerald-50 text-[#12A150] border border-emerald-200/80 flex items-center justify-center group-hover:scale-105 transition-transform shadow-xs">
@@ -175,18 +181,23 @@ export function SuperSummary() {
               <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 group-hover:text-[#12A150] group-hover:translate-x-1 transition-all" />
             </div>
             <div>
-              <h3 className="font-zen font-bold text-base sm:text-lg text-[var(--ink)] tracking-tight">
+              <h3 className="font-sans font-bold text-base sm:text-lg text-[var(--ink)] tracking-tight">
                 Pengaturan Lapangan &amp; Tarif
               </h3>
               <p className="text-xs text-slate-500 leading-relaxed mt-1 font-sans">
                 Konfigurasi harga per jam 3 kategori (Umum, Mahasiswa, Karyawan) dan jadwal pemeliharaan.
               </p>
             </div>
-          </div>
+          </TiltCard>
 
-          <div
+          <TiltCard
+            tiltLimit={10}
+            scale={1.025}
+            perspective={1000}
+            effect="gravitate"
+            spotlight={true}
             onClick={() => navigate('/superadmin/laporan')}
-            className="p-4 sm:p-6 rounded-[20px] sm:rounded-[24px] bg-white/95 backdrop-blur-md border border-emerald-500/15 shadow-[0_4px_20px_rgba(14,42,32,0.04)] hover:border-emerald-400 hover:shadow-[0_12px_30px_rgba(18,161,80,0.12)] hover:-translate-y-1 transition-all duration-200 cursor-pointer space-y-2 sm:space-y-3 group"
+            className="p-4 sm:p-6 rounded-[20px] sm:rounded-[24px] bg-white/80 backdrop-blur-2xl border border-white/80 shadow-[0_8px_32px_rgba(14,42,32,0.06),inset_0_1px_2px_rgba(255,255,255,0.85)] hover:border-teal-300/80 hover:shadow-[0_16px_40px_rgba(13,148,136,0.14)] transition-all duration-300 cursor-pointer space-y-2 sm:space-y-3 group"
           >
             <div className="flex items-center justify-between">
               <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-teal-50 text-teal-700 border border-teal-200/80 flex items-center justify-center group-hover:scale-105 transition-transform shadow-xs">
@@ -195,18 +206,23 @@ export function SuperSummary() {
               <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 group-hover:text-teal-700 group-hover:translate-x-1 transition-all" />
             </div>
             <div>
-              <h3 className="font-zen font-bold text-base sm:text-lg text-[var(--ink)] tracking-tight">
+              <h3 className="font-sans font-bold text-base sm:text-lg text-[var(--ink)] tracking-tight">
                 Laporan Keuangan &amp; Audit
               </h3>
               <p className="text-xs text-slate-500 leading-relaxed mt-1 font-sans">
                 Unduh rekapitulasi transaksi sewa lapangan dalam format CSV / Excel untuk pembukuan BPU.
               </p>
             </div>
-          </div>
+          </TiltCard>
 
-          <div
+          <TiltCard
+            tiltLimit={10}
+            scale={1.025}
+            perspective={1000}
+            effect="gravitate"
+            spotlight={true}
             onClick={() => navigate('/superadmin/aktivitas')}
-            className="p-4 sm:p-6 rounded-[20px] sm:rounded-[24px] bg-white/95 backdrop-blur-md border border-emerald-500/15 shadow-[0_4px_20px_rgba(14,42,32,0.04)] hover:border-emerald-400 hover:shadow-[0_12px_30px_rgba(18,161,80,0.12)] hover:-translate-y-1 transition-all duration-200 cursor-pointer space-y-2 sm:space-y-3 group"
+            className="p-4 sm:p-6 rounded-[20px] sm:rounded-[24px] bg-white/80 backdrop-blur-2xl border border-white/80 shadow-[0_8px_32px_rgba(14,42,32,0.06),inset_0_1px_2px_rgba(255,255,255,0.85)] hover:border-purple-300/80 hover:shadow-[0_16px_40px_rgba(147,51,234,0.14)] transition-all duration-300 cursor-pointer space-y-2 sm:space-y-3 group"
           >
             <div className="flex items-center justify-between">
               <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-purple-50 text-purple-700 border border-purple-200/80 flex items-center justify-center group-hover:scale-105 transition-transform shadow-xs">
@@ -215,14 +231,14 @@ export function SuperSummary() {
               <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5 text-slate-400 group-hover:text-purple-700 group-hover:translate-x-1 transition-all" />
             </div>
             <div>
-              <h3 className="font-zen font-bold text-base sm:text-lg text-[var(--ink)] tracking-tight">
+              <h3 className="font-sans font-bold text-base sm:text-lg text-[var(--ink)] tracking-tight">
                 Log Audit Aktivitas Sistem
               </h3>
               <p className="text-xs text-slate-500 leading-relaxed mt-1 font-sans">
                 Pantau rekam jejak aksi verifikasi admin, pembatalan jadwal, dan perubahan konfigurasi sistem.
               </p>
             </div>
-          </div>
+          </TiltCard>
 
         </div>
       </div>

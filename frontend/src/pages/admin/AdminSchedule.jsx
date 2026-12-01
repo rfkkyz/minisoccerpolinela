@@ -35,20 +35,17 @@ export function AdminSchedule() {
     setLoading(true);
     Promise.all([
       apiClient.public.fields(),
-      apiClient.admin.getSchedule(selectedFieldId),
-      apiClient.admin.getBlockedSlots(selectedFieldId)
+      apiClient.admin.getSchedule(selectedFieldId, selectedDate),
     ])
-      .then(([fieldsRes, scheduleRes, blockedRes]) => {
+      .then(([fieldsRes, scheduleRes]) => {
         if (fieldsRes?.data) {
           const fList = Array.isArray(fieldsRes.data) ? fieldsRes.data : Array.isArray(fieldsRes.data?.fields) ? fieldsRes.data.fields : [];
           setFields(fList);
         }
         if (scheduleRes?.data) {
-          const sList = Array.isArray(scheduleRes.data?.slots) ? scheduleRes.data.slots : Array.isArray(scheduleRes.data) ? scheduleRes.data : [];
+          const sList = Array.isArray(scheduleRes.data?.slots) ? scheduleRes.data.slots : [];
+          const bList = Array.isArray(scheduleRes.data?.blocked_slots) ? scheduleRes.data.blocked_slots : [];
           setSlots(sList);
-        }
-        if (blockedRes?.data) {
-          const bList = Array.isArray(blockedRes.data) ? blockedRes.data : Array.isArray(blockedRes.data?.blocked_slots) ? blockedRes.data.blocked_slots : [];
           setBlockedSlots(bList);
         }
       })
@@ -159,12 +156,15 @@ export function AdminSchedule() {
 
           {blockedSlots.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {blockedSlots.map((b) => (
+              {blockedSlots.map((b) => {
+                const startH = b.start_hour ?? b.hour ?? 0;
+                const endH = b.end_hour ?? (Number(startH) + 1);
+                return (
                 <div key={b.id} className="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-between font-mono text-xs">
                   <div>
                     <div className="font-bold text-amber-900">{b.reason || 'Kegiatan Internal Kampus'}</div>
                     <div className="text-[11px] text-amber-700 mt-0.5">
-                      {formatDate(b.date || selectedDate)}, Jam {String(b.start_hour).padStart(2, '0')}:00 - {String(b.end_hour).padStart(2, '0')}:00 WIB
+                      {formatDate(b.booking_date || b.date || selectedDate)}, Jam {String(startH).padStart(2, '0')}:00 - {String(endH).padStart(2, '0')}:00 WIB
                     </div>
                   </div>
 
@@ -176,7 +176,8 @@ export function AdminSchedule() {
                     <span>Buka Blokir</span>
                   </button>
                 </div>
-              ))}
+                );
+              })}
             </div>
           ) : (
             <div className="py-6 text-center text-xs font-mono text-slate-400">
@@ -194,19 +195,22 @@ export function AdminSchedule() {
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 font-mono text-xs">
             {Array.from({ length: 18 }, (_, i) => i + 6).map((hr) => {
               const safeSlots = Array.isArray(slots) ? slots : [];
-              const slot = safeSlots.find(s => s.hour === hr);
-              const status = slot?.status || 'available';
+              const safeBlocked = Array.isArray(blockedSlots) ? blockedSlots : [];
+              const slot = safeSlots.find((s) => Number(s.hour) === hr);
+              const blockedItem = safeBlocked.find((b) => Number(b.hour) === hr);
+              const status = blockedItem ? 'blocked' : (slot?.booking?.payment_status || slot?.status || 'available');
+              const customerName = slot?.booking?.customer_name || slot?.customer_name || (blockedItem ? blockedItem.reason : '');
 
               let color = 'bg-emerald-50 border-emerald-200 text-emerald-800';
               let label = 'Tersedia';
 
               if (status === 'booked' || status === 'fully_paid') {
                 color = 'bg-rose-50 border-rose-200 text-rose-800';
-                label = 'Terisi';
+                label = 'Lunas';
               } else if (status === 'dp_paid_50') {
                 color = 'bg-blue-50 border-blue-200 text-blue-800';
                 label = 'DP 50%';
-              } else if (status === 'pending_hold') {
+              } else if (status === 'pending_hold' || status === 'pending_payment' || status === 'pending_verification') {
                 color = 'bg-amber-50 border-amber-200 text-amber-800';
                 label = 'Dalam Proses';
               } else if (status === 'blocked') {
@@ -218,8 +222,8 @@ export function AdminSchedule() {
                 <div key={hr} className={`p-3 rounded-2xl border ${color} text-center`}>
                   <div className="font-bold text-sm">{String(hr).padStart(2, '0')}:00</div>
                   <div className="text-[10px] uppercase font-semibold mt-1">{label}</div>
-                  {slot?.customer_name && (
-                    <div className="text-[9px] truncate mt-1 opacity-75">{slot.customer_name}</div>
+                  {customerName && (
+                    <div className="text-[9px] truncate mt-1 opacity-75" title={customerName}>{customerName}</div>
                   )}
                 </div>
               );

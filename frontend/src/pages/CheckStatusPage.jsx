@@ -1,19 +1,20 @@
 import React, { useState, useEffect } from 'react';
 import {
-  Search, Ticket, Calendar, Clock, MapPin, User,
-  Printer, ArrowRight, ShieldCheck, Upload, AlertCircle
+  Search, Calendar, Clock, MapPin, User,
+  Printer, ArrowRight, ShieldCheck, Upload, AlertCircle, MessageCircle, Sparkles
 } from 'lucide-react';
 import { apiClient } from '../api';
 import { AuthLayout } from '../components/layout/AuthLayout';
 import { Input } from '../components/ui/Input';
 import { Button } from '../components/ui/Button';
+import { downloadReceiptPhoto } from '../utils/receiptImage';
 import { StatusBadge } from '../components/ui/StatusBadge';
 import { Timeline } from '../components/ui/Timeline';
 import { Card } from '../components/ui/Card';
 import { Chip } from '../components/ui/Chip';
 import { Modal } from '../components/ui/Modal';
 import { FileUpload } from '../components/ui/FileUpload';
-import { ETicketCard } from '../components/ticket/ETicketCard';
+import { QRISCard } from '../components/ui/QRISCard';
 import { formatRupiah, formatDateIndo } from '../utils/format';
 
 export default function CheckStatusPage() {
@@ -25,6 +26,7 @@ export default function CheckStatusPage() {
   const [loading, setLoading] = useState(false);
   const [booking, setBooking] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
+  const [adminWa, setAdminWa] = useState('6282188997766');
 
   // Re-upload proof state
   const [showUploadModal, setShowUploadModal] = useState(false);
@@ -33,6 +35,14 @@ export default function CheckStatusPage() {
   const [uploadSuccess, setUploadSuccess] = useState(false);
 
   useEffect(() => {
+    apiClient.public.fields()
+      .then((res) => {
+        const list = Array.isArray(res.data) ? res.data : Array.isArray(res.data?.fields) ? res.data.fields : [];
+        if (list.length > 0 && list[0].admin_whatsapp) {
+          setAdminWa(list[0].admin_whatsapp.replace(/\D/g, '').replace(/^0/, '62'));
+        }
+      })
+      .catch(() => {});
     const urlParams = new URLSearchParams(window.location.search);
     const code = urlParams.get('code');
     const wa = urlParams.get('wa') || urlParams.get('whatsapp');
@@ -97,9 +107,23 @@ export default function CheckStatusPage() {
   };
 
   // Build timeline items from booking data
+  const getBookingStatus = (b) => b?.payment_status || b?.status || 'pending_hold';
+  const getBookingDate = (b) => b?.booking_date || b?.play_date || null;
+  const getBookingTimeRange = (b) => {
+    if (b?.start_hour !== undefined && b?.end_hour !== undefined) {
+      return `${String(b.start_hour).padStart(2, '0')}:00 - ${String(b.end_hour).padStart(2, '0')}:00 WIB`;
+    }
+    if (b?.start_time && b?.end_time) {
+      return `${b.start_time.slice(0, 5)} - ${b.end_time.slice(0, 5)} WIB`;
+    }
+    return '-';
+  };
+  const getBookingPaid = (b) => Number(b?.paid_amount ?? b?.dp_paid ?? 0);
+
   const getTimelineItems = (b) => {
     if (!b) return [];
-    const isCancelled = b.status === 'cancelled' || b.status === 'expired_cancelled' || b.status === 'rejected';
+    const st = getBookingStatus(b);
+    const isCancelled = st === 'cancelled' || st === 'expired_cancelled' || st === 'rejected';
 
     if (isCancelled) {
       return [
@@ -108,25 +132,25 @@ export default function CheckStatusPage() {
       ];
     }
 
-    const isDp = b.status === 'dp_paid_50' || b.status === 'dp_paid';
-    const isFully = b.status === 'fully_paid' || b.status === 'confirmed';
-    const isCompleted = b.status === 'completed';
+    const isDp = st === 'dp_paid_50' || st === 'dp_paid';
+    const isFully = st === 'fully_paid' || st === 'confirmed';
+    const isCompleted = st === 'completed';
 
     return [
       {
         title: 'Reservasi Dibuat',
-        description: 'Menunggu pembayaran awal',
+        description: 'Menunggu pembayaran QRIS',
         status: 'completed'
       },
       {
-        title: 'Pembayaran DP / Lunas',
-        description: isDp ? 'DP 50% telah diterima' : isFully ? 'Pembayaran lunas terkonfirmasi' : 'Unggah bukti pembayaran',
+        title: 'Pembayaran DP / Lunas QRIS',
+        description: isDp ? 'DP 50% telah diterima' : isFully ? 'Pembayaran lunas terkonfirmasi' : 'Unggah bukti pembayaran QRIS',
         status: isDp || isFully || isCompleted ? 'completed' : 'current'
       },
       {
-        title: 'Verifikasi Admin',
-        description: isFully || isCompleted ? 'Jadwal terkunci resmi di lapangan' : 'Admin memeriksa berkas dan pembayaran',
-        status: isFully || isCompleted ? 'completed' : isDp ? 'current' : 'upcoming'
+        title: 'Verifikasi WhatsApp Admin',
+        description: isDp || isFully || isCompleted ? 'Jadwal terkunci resmi di lapangan' : 'Admin memeriksa pembayaran & konfirmasi WA',
+        status: isDp || isFully || isCompleted ? 'completed' : 'upcoming'
       },
       {
         title: 'Pertandingan Selesai',
@@ -139,7 +163,7 @@ export default function CheckStatusPage() {
   return (
     <AuthLayout
       title="Cek Status Reservasi"
-      subtitle="Periksa jadwal bermain, sisa tagihan, dan unduh tiket reservasi"
+      subtitle="Periksa status jadwal bermain, sisa tagihan, dan konfirmasi langsung ke WhatsApp Admin"
       badge="LACAK RESERVASI"
       className={booking ? "max-w-4xl transition-all duration-300" : "max-w-[620px] transition-all duration-300"}
     >
@@ -150,7 +174,7 @@ export default function CheckStatusPage() {
           type="text"
           required
           placeholder="Contoh: POLI-261116-XXXX"
-          icon={Ticket}
+          icon={Search}
           value={bookingCode}
           onChange={(e) => setBookingCode(e.target.value.toUpperCase())}
         />
@@ -199,7 +223,7 @@ export default function CheckStatusPage() {
                 {booking.booking_code}
               </div>
             </div>
-            <StatusBadge status={booking.status} />
+            <StatusBadge status={getBookingStatus(booking)} />
           </div>
 
           {/* Details Grid */}
@@ -207,7 +231,7 @@ export default function CheckStatusPage() {
             <div className="p-3.5 rounded-[14px] bg-[var(--paper-2)] space-y-1">
               <span className="font-mono text-[10px] text-[var(--ink-3)] uppercase block">LAPANGAN</span>
               <span className="font-semibold text-[var(--ink)] block">
-                {booking.field_name || booking.field?.name || 'Lapangan Utama'}
+                {booking.field?.name || booking.field_name || 'Lapangan Utama'}
               </span>
             </div>
 
@@ -219,14 +243,14 @@ export default function CheckStatusPage() {
             <div className="p-3.5 rounded-[14px] bg-[var(--paper-2)] space-y-1">
               <span className="font-mono text-[10px] text-[var(--ink-3)] uppercase block">TANGGAL MAIN</span>
               <span className="font-semibold text-[var(--ink)] block">
-                {booking.play_date ? formatDateIndo(booking.play_date) : '-'}
+                {getBookingDate(booking) ? formatDateIndo(getBookingDate(booking)) : '-'}
               </span>
             </div>
 
             <div className="p-3.5 rounded-[14px] bg-[var(--paper-2)] space-y-1">
               <span className="font-mono text-[10px] text-[var(--ink-3)] uppercase block">WAKTU & DURASI</span>
               <span className="font-semibold text-[var(--ink)] block">
-                {booking.start_time?.slice(0, 5)} - {booking.end_time?.slice(0, 5)} WIB ({booking.hours_count || 1} Jam)
+                {getBookingTimeRange(booking)} ({booking.hours_count || 1} Jam)
               </span>
             </div>
           </div>
@@ -237,16 +261,16 @@ export default function CheckStatusPage() {
               <span>Tarif Lapangan:</span>
               <span className="font-mono font-semibold text-[var(--ink)]">{formatRupiah(booking.total_price)}</span>
             </div>
-            {Number(booking.dp_paid) > 0 && (
+            {getBookingPaid(booking) > 0 && (
               <div className="flex justify-between text-xs text-[var(--accent-strong)]">
-                <span>DP 50% Terbayar:</span>
-                <span className="font-mono font-bold">-{formatRupiah(booking.dp_paid)}</span>
+                <span>Telah Dibayarkan:</span>
+                <span className="font-mono font-bold">-{formatRupiah(getBookingPaid(booking))}</span>
               </div>
             )}
             <div className="flex justify-between text-sm font-bold text-[var(--ink)] pt-2 border-t border-[var(--line)]">
               <span>Sisa Pembayaran:</span>
               <span className="font-mono text-[var(--danger)]">
-                {formatRupiah(Math.max(0, Number(booking.total_price) - Number(booking.dp_paid || 0)))}
+                {formatRupiah(Math.max(0, Number(booking.total_price || 0) - getBookingPaid(booking)))}
               </span>
             </div>
           </div>
@@ -262,23 +286,44 @@ export default function CheckStatusPage() {
             <Timeline items={getTimelineItems(booking)} />
           </div>
 
-          {/* Official E-Ticket Match Pass */}
-          {(['confirmed', 'dp_paid_50', 'dp_paid', 'fully_paid', 'completed'].includes(booking.status) ||
-            ['confirmed', 'dp_paid_50', 'fully_paid'].includes(booking.payment_status)) && (
-            <div className="pt-2">
-              <div className="flex items-center gap-2 mb-3">
+          {/* WhatsApp Verification & Confirmation Box */}
+          <div className="pt-2 space-y-3">
+            <div className="p-5 rounded-2xl bg-gradient-to-br from-emerald-500/10 via-teal-500/5 to-transparent border border-emerald-500/20 space-y-3">
+              <div className="flex items-center gap-2">
                 <span className="w-1.5 h-3.5 rounded-full bg-[var(--accent-strong)] shrink-0" />
                 <h4 className="font-sans text-xs uppercase tracking-wider text-[var(--ink-2)] font-bold">
-                  E-Tiket Resmi Pertandingan
+                  Verifikasi &amp; Konfirmasi WhatsApp
                 </h4>
               </div>
-              <ETicketCard booking={booking} />
+
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Tiket fisik ditiadakan. Seluruh verifikasi pembayaran QRIS dan konfirmasi resmi dilakukan langsung melalui WhatsApp Admin PoliSoccer.
+              </p>
+
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <a
+                  href={`https://wa.me/${adminWa}?text=${encodeURIComponent(
+                    `Halo Admin PoliSoccer, saya ingin mengecek status reservasi lapangan:\n` +
+                    `• Kode Booking: #${booking.booking_code}\n` +
+                    `• Lapangan: ${booking.field?.name || booking.field_name || 'Mini Soccer Polinela'}\n` +
+                    `• Tanggal Main: ${getBookingDate(booking) ? formatDateIndo(getBookingDate(booking)) : '-'}\n` +
+                    `• Jam Main: ${getBookingTimeRange(booking)}\n\n` +
+                    `Mohon informasikan status verifikasi jadwal kami. Terima kasih!`
+                  )}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#12A150] hover:bg-[#0E8A43] text-white font-bold text-xs uppercase tracking-wide shadow-sm hover:shadow-md transition-all"
+                >
+                  <MessageCircle className="w-4 h-4 fill-white" />
+                  <span>Chat Admin WhatsApp</span>
+                </a>
+              </div>
             </div>
-          )}
+          </div>
 
           {/* Action buttons */}
           <div className="flex flex-col sm:flex-row gap-3 pt-2">
-            {booking.status === 'pending_hold' && (
+            {getBookingStatus(booking) === 'pending_hold' && (
               <Button
                 variant="accent"
                 size="md"
@@ -286,7 +331,7 @@ export default function CheckStatusPage() {
                 icon={<Upload className="w-4 h-4" />}
                 onClick={() => setShowUploadModal(true)}
               >
-                Unggah Bukti Bayar
+                Unggah Bukti QRIS
               </Button>
             )}
 
@@ -295,25 +340,30 @@ export default function CheckStatusPage() {
               size="md"
               block
               icon={<Printer className="w-4 h-4" />}
-              onClick={() => window.print()}
+              onClick={() => downloadReceiptPhoto(booking)}
             >
-              Cetak Rincian
+              Unduh Foto Struk (.PNG + QR)
             </Button>
           </div>
         </div>
       )}
 
-      {/* Upload Proof Modal */}
+      {/* Upload Proof Modal via QRIS */}
       <Modal
         isOpen={showUploadModal}
         onClose={() => setShowUploadModal(false)}
-        title="Unggah Bukti Pembayaran"
+        title="Pembayaran QRIS & Unggah Bukti"
         subtitle={`Reservasi #${booking?.booking_code}`}
       >
         <form onSubmit={handleReuploadProof} className="space-y-4">
           <p className="text-xs text-[var(--ink-2)] leading-relaxed">
-            Silakan transfer sesuai nominal ke Rekening Resmi Polinela (<strong>Bank Syariah Indonesia (BSI) 7144-8899-0011</strong> a.n. <strong>BPU POLITEKNIK NEGERI LAMPUNG</strong>) dan unggah foto struk/tangkapan layar di bawah ini.
+            Silakan scan barcode QRIS resmi Polinela di bawah ini menggunakan m-banking atau e-wallet Anda, lalu unggah screenshot bukti pembayaran.
           </p>
+
+          <QRISCard
+            amount={Math.max(0, Number(booking?.total_price) - Number(booking?.dp_paid || 0))}
+            bookingCode={booking?.booking_code}
+          />
 
           <FileUpload
             accept="image/*,application/pdf,.jpg,.jpeg,.png,.webp,.pdf"
@@ -324,7 +374,7 @@ export default function CheckStatusPage() {
 
           {uploadSuccess && (
             <p className="text-xs font-semibold text-[var(--accent-strong)] text-center">
-              ✓ Bukti transfer berhasil dikirim! Memperbarui status...
+              ✓ Bukti QRIS berhasil dikirim! Memperbarui status...
             </p>
           )}
 
@@ -342,7 +392,7 @@ export default function CheckStatusPage() {
               loading={isUploading}
               disabled={!newProofFile}
             >
-              Kirim Bukti Bayar
+              Kirim Bukti QRIS
             </Button>
           </div>
         </form>

@@ -9,6 +9,8 @@ const { magicBytesGuard } = upload;
 router.post('/register', registerLimiter, upload.single('identity_card'), magicBytesGuard, authController.register);
 router.post('/login', loginLimiter, authController.login);
 router.post('/logout', authController.logout);
+router.post('/forgot-password', loginLimiter, authController.forgotPassword);
+router.post('/reset-password', loginLimiter, authController.resetPassword);
 router.get('/me', requireAuth, authController.me);
 router.patch('/profile', requireAuth, authController.updateProfile);
 router.patch('/password', requireAuth, authController.changePassword);

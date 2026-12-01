@@ -13,7 +13,7 @@ import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { Button } from '../../components/ui/Button';
 import { Timeline } from '../../components/ui/Timeline';
-import { Search, Download, Eye, Ticket, Calendar } from 'lucide-react';
+import { Search, Download, Eye, Calendar, MessageCircle } from 'lucide-react';
 
 export function UserHistory() {
   const { user } = useAuth();
@@ -42,12 +42,25 @@ export function UserHistory() {
 
   const safeHistory = Array.isArray(historyList) ? historyList : [];
 
+  const getStatus = (item) => item?.payment_status || item?.status || 'pending_hold';
+  const getDate = (item) => item?.booking_date || item?.play_date || null;
+  const getTimeRange = (item) => {
+    if (item?.start_hour !== undefined && item?.end_hour !== undefined) {
+      return `${String(item.start_hour).padStart(2, '0')}:00 - ${String(item.end_hour).padStart(2, '0')}:00 WIB`;
+    }
+    if (item?.start_time && item?.end_time) {
+      return `${item.start_time.slice(0, 5)} - ${item.end_time.slice(0, 5)} WIB`;
+    }
+    return '-';
+  };
+
   const filteredHistory = safeHistory.filter((item) => {
     const code = item.booking_code || '';
     const fieldName = item.field_name || item.field?.name || '';
     const matchSearch = code.toLowerCase().includes(searchTerm.toLowerCase()) ||
       fieldName.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchStatus = statusFilter === 'all' || item.status === statusFilter;
+    const st = getStatus(item);
+    const matchStatus = statusFilter === 'all' || st === statusFilter;
     return matchSearch && matchStatus;
   });
 
@@ -57,10 +70,10 @@ export function UserHistory() {
       b.booking_code,
       `"${b.field_name || b.field?.name || 'Lapangan Utama'}"`,
       b.tariff_tier || 'umum',
-      b.play_date || b.booking_date,
-      `"${b.start_time?.slice(0, 5) || b.start_hour + ':00'} - ${b.end_time?.slice(0, 5) || b.end_hour + ':00'}"`,
+      getDate(b) || '-',
+      `"${getTimeRange(b)}"`,
       b.total_price,
-      b.status
+      getStatus(b)
     ]);
 
     const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
@@ -98,18 +111,21 @@ export function UserHistory() {
       render: (_, row) => <Chip tier={row.tariff_tier || 'umum'} />,
     },
     {
-      key: 'play_date',
+      key: 'booking_date',
       label: 'TANGGAL & JAM',
-      render: (_, row) => (
-        <div className="text-xs font-mono">
-          <div className="font-semibold text-[var(--ink)]">
-            {row.play_date ? formatDateIndo(row.play_date) : '-'}
+      render: (_, row) => {
+        const d = getDate(row);
+        return (
+          <div className="text-xs font-mono">
+            <div className="font-semibold text-[var(--ink)]">
+              {d ? formatDateIndo(d) : '-'}
+            </div>
+            <div className="text-[var(--ink-3)]">
+              {getTimeRange(row)}
+            </div>
           </div>
-          <div className="text-[var(--ink-3)]">
-            {row.start_time?.slice(0, 5)} - {row.end_time?.slice(0, 5)} WIB
-          </div>
-        </div>
-      ),
+        );
+      },
     },
     {
       key: 'total_price',
@@ -121,9 +137,9 @@ export function UserHistory() {
       ),
     },
     {
-      key: 'status',
+      key: 'payment_status',
       label: 'STATUS',
-      render: (_, row) => <StatusBadge status={row.status} />,
+      render: (_, row) => <StatusBadge status={getStatus(row)} />,
     },
     {
       key: 'actions',
@@ -183,10 +199,9 @@ export function UserHistory() {
             <Select
               options={[
                 { value: 'all', label: 'Semua Status' },
-                { value: 'confirmed', label: 'Dikonfirmasi' },
+                { value: 'fully_paid', label: 'Lunas 100%' },
                 { value: 'dp_paid_50', label: 'DP 50%' },
-                { value: 'pending_hold', label: 'Menunggu Bayar' },
-                { value: 'completed', label: 'Selesai' },
+                { value: 'pending_hold', label: 'Menunggu Verifikasi' },
                 { value: 'expired_cancelled', label: 'Dibatalkan' }
               ]}
               value={statusFilter}
@@ -228,13 +243,13 @@ export function UserHistory() {
                 <span className="font-mono text-[10px] text-[var(--ink-3)] uppercase block">STATUS TRANSAKSI</span>
                 <span className="font-mono text-sm font-bold text-[var(--ink)]">#{selectedBooking.booking_code}</span>
               </div>
-              <StatusBadge status={selectedBooking.status} />
+              <StatusBadge status={getStatus(selectedBooking)} />
             </div>
 
             <div className="grid grid-cols-2 gap-3 text-xs">
               <div className="p-3 rounded-[12px] bg-[var(--paper-2)]">
                 <span className="font-mono text-[10px] text-[var(--ink-3)] uppercase block">ARENA</span>
-                <span className="font-semibold text-[var(--ink)]">{selectedBooking.field_name || 'Lapangan Utama'}</span>
+                <span className="font-semibold text-[var(--ink)]">{selectedBooking.field?.name || selectedBooking.field_name || 'Lapangan Utama'}</span>
               </div>
               <div className="p-3 rounded-[12px] bg-[var(--paper-2)]">
                 <span className="font-mono text-[10px] text-[var(--ink-3)] uppercase block">KATEGORI TARIF</span>
@@ -242,11 +257,11 @@ export function UserHistory() {
               </div>
               <div className="p-3 rounded-[12px] bg-[var(--paper-2)]">
                 <span className="font-mono text-[10px] text-[var(--ink-3)] uppercase block">TANGGAL MAIN</span>
-                <span className="font-semibold text-[var(--ink)]">{selectedBooking.play_date ? formatDateIndo(selectedBooking.play_date) : '-'}</span>
+                <span className="font-semibold text-[var(--ink)]">{getDate(selectedBooking) ? formatDateIndo(getDate(selectedBooking)) : '-'}</span>
               </div>
               <div className="p-3 rounded-[12px] bg-[var(--paper-2)]">
                 <span className="font-mono text-[10px] text-[var(--ink-3)] uppercase block">JAM MAIN</span>
-                <span className="font-semibold text-[var(--ink)]">{selectedBooking.start_time?.slice(0, 5)} - {selectedBooking.end_time?.slice(0, 5)} WIB</span>
+                <span className="font-semibold text-[var(--ink)]">{getTimeRange(selectedBooking)}</span>
               </div>
             </div>
 
@@ -255,15 +270,17 @@ export function UserHistory() {
                 <span>Tarif Sewa Lapangan:</span>
                 <span className="font-mono font-bold text-[var(--ink)]">{formatRupiah(selectedBooking.total_price)}</span>
               </div>
-              {Number(selectedBooking.dp_paid) > 0 && (
+              {Number(selectedBooking.paid_amount ?? selectedBooking.dp_paid ?? 0) > 0 && (
                 <div className="flex justify-between text-[var(--accent-strong)]">
-                  <span>DP 50% Telah Masuk:</span>
-                  <span className="font-mono font-bold">-{formatRupiah(selectedBooking.dp_paid)}</span>
+                  <span>Telah Dibayarkan:</span>
+                  <span className="font-mono font-bold">{formatRupiah(selectedBooking.paid_amount ?? selectedBooking.dp_paid ?? 0)}</span>
                 </div>
               )}
               <div className="flex justify-between text-sm font-bold text-[var(--ink)] pt-2 border-t border-[var(--line)]">
-                <span>Total Pelunasan:</span>
-                <span className="font-mono">{formatRupiah(selectedBooking.total_price)}</span>
+                <span>Sisa Tagihan:</span>
+                <span className="font-mono">
+                  {formatRupiah(Math.max(0, Number(selectedBooking.total_price || 0) - Number(selectedBooking.paid_amount ?? selectedBooking.dp_paid ?? 0)))}
+                </span>
               </div>
             </div>
 
@@ -277,8 +294,8 @@ export function UserHistory() {
               <Timeline
                 items={[
                   { title: 'Reservasi Masuk', description: 'Tercatat di basis data Polisoccer', status: 'completed' },
-                  { title: 'Pembayaran DP / Lunas', description: selectedBooking.status !== 'pending_hold' ? 'Bukti bayar tervalidasi' : 'Menunggu pembayaran', status: selectedBooking.status !== 'pending_hold' ? 'completed' : 'current' },
-                  { title: 'Pertandingan Selesai', description: selectedBooking.status === 'completed' ? 'Selesai dimainkan' : 'Mendatang', status: selectedBooking.status === 'completed' ? 'completed' : 'upcoming' }
+                  { title: 'Pembayaran QRIS & Verifikasi WA', description: getStatus(selectedBooking) !== 'pending_hold' ? 'Pembayaran terverifikasi' : 'Menunggu verifikasi Admin', status: getStatus(selectedBooking) !== 'pending_hold' ? 'completed' : 'current' },
+                  { title: 'Siap Bermain di Lapangan', description: getStatus(selectedBooking) === 'fully_paid' || getStatus(selectedBooking) === 'dp_paid_50' ? 'Jadwal terkunci resmi' : 'Menunggu konfirmasi', status: getStatus(selectedBooking) === 'fully_paid' || getStatus(selectedBooking) === 'dp_paid_50' ? 'completed' : 'upcoming' }
                 ]}
               />
             </div>

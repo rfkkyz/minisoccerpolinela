@@ -86,7 +86,8 @@ export default function LoginPage() {
           </div>
         )}
 
-        {/* Quick Fill Demo Accounts */}
+        {/* Quick Fill Demo Accounts (Otomatis disembunyikan saat build produksi) */}
+        {import.meta.env.DEV && (
         <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-500/20 space-y-2">
           <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#0A803E] uppercase tracking-wider">
             <Sparkles className="w-3.5 h-3.5 text-[#12A150]" />
@@ -109,6 +110,7 @@ export default function LoginPage() {
             ))}
           </div>
         </div>
+        )}
 
         <Input
           label="Email atau Username"
@@ -138,6 +140,15 @@ export default function LoginPage() {
             </button>
           }
         />
+
+        <div className="flex items-center justify-end -mt-1">
+          <Link
+            to="/lupa-password"
+            className="text-xs font-semibold text-[var(--accent-strong)] hover:underline"
+          >
+            Lupa kata sandi?
+          </Link>
+        </div>
 
         <div className="pt-2">
           <Button

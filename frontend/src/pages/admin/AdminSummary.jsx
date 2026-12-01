@@ -8,7 +8,7 @@ import { apiClient } from '../../api';
 import { formatRupiah, formatDateIndo } from '../../utils/format';
 import { 
   DollarSign, Calendar, Clock, AlertCircle, 
-  ArrowRight, Users, CheckCircle2, ShieldCheck, Activity, Ticket 
+  ArrowRight, Users, CheckCircle2, ShieldCheck, Activity 
 } from 'lucide-react';
 import { StatCard } from '../../components/ui/StatCard';
 import { StatusBadge } from '../../components/ui/StatusBadge';
@@ -70,7 +70,7 @@ export function AdminSummary() {
       key: 'field_name',
       label: 'LAPANGAN',
       render: (_, row) => (
-        <span className="text-xs font-medium text-[var(--ink)]">{row.field_name || 'Lapangan Utama'}</span>
+        <span className="text-xs font-medium text-[var(--ink)]">{row.field?.name || row.field_name || 'Lapangan Utama'}</span>
       ),
     },
     {
@@ -83,14 +83,16 @@ export function AdminSummary() {
       label: 'WAKTU',
       render: (_, row) => (
         <span className="text-xs font-mono text-[var(--ink-2)]">
-          {row.start_time?.slice(0, 5)} - {row.end_time?.slice(0, 5)} WIB
+          {row.start_hour !== undefined
+            ? `${String(row.start_hour).padStart(2, '0')}:00 - ${String(row.end_hour).padStart(2, '0')}:00 WIB`
+            : `${row.start_time?.slice(0, 5) || '-'} - ${row.end_time?.slice(0, 5) || '-'} WIB`}
         </span>
       ),
     },
     {
       key: 'status',
       label: 'STATUS',
-      render: (_, row) => <StatusBadge status={row.status} />,
+      render: (_, row) => <StatusBadge status={row.payment_status || row.status} />,
     },
   ];
 
@@ -108,14 +110,24 @@ export function AdminSummary() {
           { label: 'ADMINISTRATOR' }
         ]}
         actions={
-          <Button
-            variant="accent"
-            size="md"
-            icon={<Ticket className="w-4 h-4" />}
-            onClick={() => navigate('/admin/reservasi')}
-          >
-            Kelola Reservasi
-          </Button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Button
+              variant="secondary"
+              size="md"
+              icon={<DollarSign className="w-4 h-4" />}
+              onClick={() => navigate('/admin/tarif')}
+            >
+              Edit Harga &amp; Diskon
+            </Button>
+            <Button
+              variant="accent"
+              size="md"
+              icon={<Calendar className="w-4 h-4" />}
+              onClick={() => navigate('/admin/reservasi')}
+            >
+              Kelola Reservasi
+            </Button>
+          </div>
         }
       />
 
@@ -130,7 +142,7 @@ export function AdminSummary() {
                   VERIFIKASI MENUNGGU TINDAKAN ADMIN
                 </span>
                 <span className="text-xs text-amber-700">
-                  Ada {summary?.stats?.need_confirmation ?? summary?.pending_proofs_count ?? 0} bukti transfer menunggu verifikasi.
+                  Ada {summary?.stats?.need_confirmation ?? summary?.pending_proofs_count ?? 0} bukti pembayaran QRIS menunggu verifikasi &amp; konfirmasi WhatsApp.
                 </span>
               </div>
             </div>

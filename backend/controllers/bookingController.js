@@ -4,7 +4,7 @@
  */
 const { Op } = require('sequelize');
 const { v4: uuidv4 } = require('uuid');
-const { sequelize, Booking, BookingSlot, LockTimer, BlockedSlot, Field, User } = require('../models');
+const { sequelize, Booking, BookingSlot, BookingMember, LockTimer, BlockedSlot, Field, User } = require('../models');
 const { getTariffPrice, calculateTariffQuote } = require('../services/pricing.service');
 const { getSetting } = require('../services/settings.service');
 const { logActivity } = require('../services/activity.service');
@@ -313,15 +313,20 @@ async function getQuote(req, res, next) {
     }
 
     const tier = String(tariff_tier || category || 'umum').toLowerCase().trim();
-    const pricePerHour = getTariffPrice(field, tier);
-    const requestedHours = hours_count !== undefined ? hours_count : (hours !== undefined ? hours : (duration !== undefined ? duration : 1));
+    const hourArray = Array.isArray(hours) ? hours.map(h => parseInt(h, 10)).filter(h => !isNaN(h)) : null;
+    const requestedHours = hours_count !== undefined ? hours_count : (hourArray ? hourArray.length : (duration !== undefined ? duration : 1));
     const numHours = Array.isArray(requestedHours) ? requestedHours.length : parseInt(requestedHours, 10);
+    const isNightSession = req.body.session === 'sore_malam' || req.body.is_night === true;
 
+    const pricePerHour = getTariffPrice(field, tier, isNightSession);
     const quote = calculateTariffQuote({
+      field,
+      hours: hourArray,
       pricePerHour,
       hoursCount: numHours,
       paymentType: payment_type,
-      tariffTier: tier
+      tariffTier: tier,
+      isNightSession
     });
 
     return res.status(200).json({
@@ -329,6 +334,10 @@ async function getQuote(req, res, next) {
       data: {
         price_per_hour: quote.price_per_hour,
         hours_count: quote.hours_count,
+        day_hours_count: quote.day_hours_count,
+        night_hours_count: quote.night_hours_count,
+        original_total: quote.original_total,
+        discount_saved: quote.discount_saved,
         total: quote.total,
         total_price: quote.total,
         pay_now: quote.pay_now,
@@ -519,7 +528,27 @@ async function reserve(req, res, next) {
       finalIdentityNumber = user.identity_number || finalIdentityNumber;
     }
 
-    const tier = String(req.body.tariff_tier || category || user?.category || 'umum').toLowerCase().trim();
+    // Guest booking (tanpa login) selalu diarahkan ke tarif Umum + anti-spam maks 2 pending per No. WA
+    if (!user) {
+      const guestPendingCount = await Booking.count({
+        where: {
+          whatsapp: cleanWhatsapp,
+          payment_status: 'pending_hold'
+        },
+        transaction
+      });
+      if (guestPendingCount >= 2) {
+        await transaction.rollback();
+        return res.status(429).json({
+          success: false,
+          code: 'TOO_MANY_PENDING',
+          message: 'Nomor WhatsApp ini masih memiliki 2 reservasi yang menunggu verifikasi admin. Selesaikan atau tunggu verifikasi terlebih dahulu.'
+        });
+      }
+    }
+
+    const requestedTier = String(req.body.tariff_tier || category || user?.category || 'umum').toLowerCase().trim();
+    const tier = !user ? 'umum' : requestedTier;
     if (!['umum', 'mahasiswa', 'karyawan'].includes(tier)) {
       await transaction.rollback();
       return res.status(400).json({
@@ -529,32 +558,109 @@ async function reserve(req, res, next) {
       });
     }
 
-    if (tier === 'mahasiswa' && !identityCardPath) {
+    const isCampusTier = tier === 'mahasiswa' || tier === 'karyawan';
+    const isVerifiedCampusUser = Boolean(user && (user.identity_status === 'verified' || identityCardPath));
+
+    if (isCampusTier && !isVerifiedCampusUser) {
       await transaction.rollback();
       return res.status(400).json({
         success: false,
         code: 'IDENTITY_REQUIRED',
-        message: 'Tarif Mahasiswa wajib menyertakan foto identitas KTM yang terunggah.'
-      });
-    }
-    if (tier === 'karyawan' && !identityCardPath) {
-      await transaction.rollback();
-      return res.status(400).json({
-        success: false,
-        code: 'IDENTITY_REQUIRED',
-        message: 'Tarif Karyawan wajib menyertakan foto ID Card / KTA yang terunggah.'
+        message: tier === 'mahasiswa'
+          ? 'Tarif Mahasiswa wajib menggunakan akun Polinela dengan identitas KTM.'
+          : 'Tarif Karyawan wajib menggunakan akun Polinela dengan identitas ID Card / KTA.'
       });
     }
 
-    // Authoritative Server-side Price Calculation (3-tier tariff model)
-    const pricePerHour = getTariffPrice(field, tier);
+    // Validasi minimal 5 akun Polinela (1 Pemesan + 4 Teman yang di-invite) untuk tarif Mahasiswa / Karyawan
+    let invitedMembers = [];
+    if (isCampusTier) {
+      let rawMemberIds = req.body.member_ids || req.body['member_ids[]'] || [];
+      if (typeof rawMemberIds === 'string') {
+        try {
+          const parsed = JSON.parse(rawMemberIds);
+          rawMemberIds = Array.isArray(parsed) ? parsed : rawMemberIds.split(',');
+        } catch {
+          rawMemberIds = rawMemberIds.split(',');
+        }
+      }
+      if (!Array.isArray(rawMemberIds)) rawMemberIds = [];
+
+      const uniqueMemberIds = [...new Set(
+        rawMemberIds.map((id) => String(id || '').trim()).filter((id) => id && id !== user.id)
+      )];
+
+      if (uniqueMemberIds.length < 4) {
+        await transaction.rollback();
+        return res.status(400).json({
+          success: false,
+          code: 'MIN_MEMBERS_REQUIRED',
+          message: `Tarif ${tier === 'mahasiswa' ? 'Mahasiswa' : 'Karyawan'} wajib mengundang minimal 4 teman berakun Polinela (total 5 Civitas Polinela termasuk Anda). Saat ini baru ${uniqueMemberIds.length + 1}/5 orang.`
+        });
+      }
+
+      const allowedCategories = tier === 'mahasiswa' ? ['mahasiswa'] : ['karyawan', 'mahasiswa'];
+      const foundUsers = await User.findAll({
+        where: {
+          id: { [Op.in]: uniqueMemberIds },
+          is_active: true,
+          role: 'user',
+          category: { [Op.in]: allowedCategories }
+        },
+        attributes: ['id', 'full_name', 'email', 'category', 'identity_number', 'identity_status'],
+        transaction
+      });
+
+      if (foundUsers.length < 4) {
+        await transaction.rollback();
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_MEMBERS',
+          message: `Minimal 4 teman yang diundang harus merupakan akun ${tier === 'mahasiswa' ? 'Mahasiswa' : 'Civitas'} Polinela aktif yang terdaftar di sistem.`
+        });
+      }
+
+      // Anti-konflik: cek apakah salah satu dari 5 anggota sudah terdaftar main pada tanggal & jam yang sama
+      const allFiveIds = [user.id, ...foundUsers.map((u) => u.id)];
+      const overlappingMembers = await BookingMember.findAll({
+        where: { user_id: { [Op.in]: allFiveIds } },
+        include: [{
+          model: Booking,
+          as: 'booking',
+          required: true,
+          where: {
+            booking_date: targetDate,
+            payment_status: { [Op.in]: ['pending_hold', 'dp_paid_50', 'fully_paid'] },
+            start_hour: { [Op.lt]: Math.max(...hourList) + 1 },
+            end_hour: { [Op.gt]: Math.min(...hourList) }
+          },
+          attributes: ['id', 'booking_code']
+        }],
+        transaction
+      });
+
+      if (overlappingMembers.length > 0) {
+        await transaction.rollback();
+        return res.status(409).json({
+          success: false,
+          code: 'MEMBER_SCHEDULE_CONFLICT',
+          message: 'Salah satu akun anggota tim sudah terdaftar pada jadwal bermain lain di jam yang sama.'
+        });
+      }
+
+      invitedMembers = foundUsers;
+    }
+
+    // Authoritative Server-side Price Calculation (3-tier tariff + Day/Night + Discount)
     const hoursCount = hourList.length;
     const quote = calculateTariffQuote({
-      pricePerHour,
+      field,
+      hours: hourList,
       hoursCount,
       paymentType: payment_type,
       tariffTier: tier
     });
+    const pricePerHour = quote.price_per_hour;
 
     const holdMinutes = parseInt(await getSetting('HOLD_MINUTES', 30), 10);
     const holdExpiresAt = new Date(Date.now() + holdMinutes * 60 * 1000);
@@ -601,6 +707,20 @@ async function reserve(req, res, next) {
     }));
 
     await BookingSlot.bulkCreate(slotEntries, { transaction });
+
+    // Save 5+ Civitas Polinela team members (1 leader + 4+ invited friends)
+    if (isCampusTier && user && invitedMembers.length > 0) {
+      const memberRows = [
+        { id: uuidv4(), booking_id: bookingId, user_id: user.id, role_in_team: 'leader' },
+        ...invitedMembers.map((m) => ({
+          id: uuidv4(),
+          booking_id: bookingId,
+          user_id: m.id,
+          role_in_team: 'member'
+        }))
+      ];
+      await BookingMember.bulkCreate(memberRows, { transaction });
+    }
 
     // Release temporary lock timers
     await LockTimer.destroy({
@@ -821,7 +941,49 @@ async function checkStatus(req, res, next) {
   }
 }
 
+/**
+ * GET /api/bookings/search-civitas?q=&tier=
+ * Search active Polinela campus accounts (by NPM/NIP, email, or name) for 5-member team invite
+ */
+async function searchCivitas(req, res, next) {
+  try {
+    const q = String(req.query.q || '').trim();
+    const tier = String(req.query.tier || req.user?.category || 'mahasiswa').toLowerCase();
+    const allowedCategories = tier === 'mahasiswa' ? ['mahasiswa'] : ['karyawan', 'mahasiswa'];
+
+    const whereClause = {
+      is_active: true,
+      role: 'user',
+      category: { [Op.in]: allowedCategories },
+      id: { [Op.ne]: req.user.id }
+    };
+
+    if (q) {
+      whereClause[Op.or] = [
+        { full_name: { [Op.like]: `%${q}%` } },
+        { email: { [Op.like]: `%${q}%` } },
+        { identity_number: { [Op.like]: `%${q}%` } }
+      ];
+    }
+
+    const users = await User.findAll({
+      where: whereClause,
+      attributes: ['id', 'full_name', 'email', 'category', 'identity_number', 'identity_status'],
+      order: [['full_name', 'ASC']],
+      limit: 15
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: users
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
+  searchCivitas,
   lockSlot,
   releaseLock,
   getQuote,

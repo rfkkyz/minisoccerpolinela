@@ -1,5 +1,6 @@
 import React from 'react';
 import { useCountUp } from '../../hooks/useCountUp';
+import { TiltCard } from './tilt-card';
 
 export function StatCard({
   title,
@@ -24,21 +25,29 @@ export function StatCard({
   const isDark = variant === 'dark';
 
   return (
-    <div
-      className={`rounded-[18px] sm:rounded-[24px] p-3.5 sm:p-6 transition-all duration-200 select-none relative overflow-hidden bg-white/95 backdrop-blur-md text-[var(--ink)] border border-emerald-500/15 shadow-[0_4px_20px_rgba(14,42,32,0.04)] hover:border-emerald-400 hover:shadow-[0_10px_25px_rgba(18,161,80,0.10)] hover:-translate-y-1 ${className}`}
+    <TiltCard
+      tiltLimit={10}
+      scale={1.025}
+      perspective={1000}
+      effect="gravitate"
+      spotlight={true}
+      className={`rounded-[18px] sm:rounded-[24px] p-3.5 sm:p-6 transition-all duration-300 select-none relative overflow-hidden bg-white/75 backdrop-blur-2xl text-[var(--ink)] border border-white/80 shadow-[0_8px_32px_rgba(14,42,32,0.06),inset_0_1px_2px_rgba(255,255,255,0.85)] hover:border-emerald-300/80 hover:shadow-[0_16px_40px_rgba(18,161,80,0.14)] ${className}`}
     >
+      {/* Sleek top liquid glass accent */}
+      <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-[#12A150] to-[#0A803E] opacity-75 pointer-events-none" />
+
       <div className="flex items-center justify-between gap-2 sm:gap-4 mb-2 sm:mb-3 relative z-10">
         <span className="text-[10px] sm:text-xs font-sans font-bold uppercase tracking-wider text-slate-500 line-clamp-1">
           {title}
         </span>
         {Icon && (
-          <div className="w-8 h-8 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl flex items-center justify-center shrink-0 bg-emerald-50 text-[#12A150] border border-emerald-200/80 shadow-xs">
+          <div className="w-8 h-8 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl flex items-center justify-center shrink-0 bg-emerald-50 text-[#12A150] border border-emerald-200/80 shadow-xs group-hover:scale-110 transition-transform">
             <Icon className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2]" />
           </div>
         )}
       </div>
 
-      <div className="font-zen text-xl sm:text-2xl lg:text-3xl font-bold tracking-tight relative z-10 text-[var(--ink)] truncate">
+      <div className="font-sans text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-tight relative z-10 text-[var(--ink)] truncate">
         {displayValue}
       </div>
 
@@ -62,7 +71,7 @@ export function StatCard({
           )}
         </div>
       )}
-    </div>
+    </TiltCard>
   );
 }
 

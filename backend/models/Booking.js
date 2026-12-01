@@ -134,6 +134,18 @@ const Booking = sequelize.define('Booking', {
   checked_in_by: {
     type: DataTypes.STRING(36),
     allowNull: true
+  },
+  settlement_method: {
+    type: DataTypes.STRING(30),
+    allowNull: true
+  },
+  settled_by: {
+    type: DataTypes.STRING(36),
+    allowNull: true
+  },
+  settled_at: {
+    type: DataTypes.DATE,
+    allowNull: true
   }
 }, {
   tableName: 'bookings',

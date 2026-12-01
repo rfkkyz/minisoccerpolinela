@@ -5,7 +5,7 @@ import { PageHeader } from '../../components/layout/PageHeader';
 import { userMenuItems } from './userMenu';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../api';
-import { formatRupiah, formatDateIndo } from '../../utils/format';
+import { formatRupiah, formatDate, formatDateIndo } from '../../utils/format';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { Chip } from '../../components/ui/Chip';
@@ -18,10 +18,11 @@ import { Skeleton } from '../../components/ui/Skeleton';
 import { FileUpload } from '../../components/ui/FileUpload';
 import { Countdown } from '../../components/ui/Countdown';
 import { 
-  Calendar, Ticket, Clock, Upload, XCircle, 
-  PlusCircle, QrCode, Printer 
+  Calendar, Clock, Upload, XCircle, 
+  PlusCircle, MessageCircle, ImageDown 
 } from 'lucide-react';
-import { ETicketCard } from '../../components/ticket/ETicketCard';
+import { QRISCard } from '../../components/ui/QRISCard';
+import { downloadReceiptPhoto } from '../../utils/receiptImage';
 
 export function UserBookings() {
   const navigate = useNavigate();
@@ -29,9 +30,7 @@ export function UserBookings() {
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('active'); // 'active' | 'pending' | 'completed'
-
-  // Selected Booking for E-Ticket Modal
-  const [selectedTicket, setSelectedTicket] = useState(null);
+  const [adminWa, setAdminWa] = useState('6282188997766');
 
   // Re-upload proof modal state
   const [uploadModalBooking, setUploadModalBooking] = useState(null);
@@ -62,6 +61,14 @@ export function UserBookings() {
 
   useEffect(() => {
     fetchBookings();
+    apiClient.public.fields()
+      .then((res) => {
+        const list = Array.isArray(res.data) ? res.data : Array.isArray(res.data?.fields) ? res.data.fields : [];
+        if (list.length > 0 && list[0].admin_whatsapp) {
+          setAdminWa(list[0].admin_whatsapp.replace(/\D/g, '').replace(/^0/, '62'));
+        }
+      })
+      .catch(() => {});
   }, []);
 
   const handleUploadProof = async (e) => {
@@ -70,13 +77,26 @@ export function UserBookings() {
     setIsUploading(true);
 
     try {
+      const targetBooking = uploadModalBooking;
       const formData = new FormData();
-      formData.append('booking_code', uploadModalBooking.booking_code);
+      formData.append('booking_code', targetBooking.booking_code);
       formData.append('proof_of_payment', proofFile);
       await apiClient.bookings.uploadPayment(formData);
       setUploadModalBooking(null);
       setProofFile(null);
       fetchBookings();
+
+      // Langsung arahkan ke WhatsApp Admin setelah bukti pembayaran diunggah
+      const waText = encodeURIComponent(
+        `Halo Admin PoliSoccer Polinela, saya telah mengunggah bukti pembayaran QRIS untuk verifikasi booking:\n\n` +
+        `• Kode Booking: #${targetBooking.booking_code}\n` +
+        `• Lapangan: ${targetBooking.field_name || targetBooking.field?.name || 'Mini Soccer Polinela'}\n` +
+        `• Tanggal Main: ${formatDateIndo(targetBooking.booking_date || targetBooking.play_date)}\n` +
+        `• Jam Main: ${targetBooking.start_hour}:00 - ${targetBooking.end_hour}:00 WIB\n` +
+        `• Total Tagihan: ${formatRupiah(targetBooking.total_price)}\n\n` +
+        `Mohon segera diverifikasi dan dikonfirmasi jadwal booking kami. Terima kasih!`
+      );
+      window.open(`https://wa.me/${adminWa}?text=${waText}`, '_blank', 'noopener,noreferrer');
     } catch (err) {
       alert(getErrorMessage(err));
     } finally {
@@ -130,7 +150,7 @@ export function UserBookings() {
       <PageHeader
         title="Daftar Reservasi Saya"
         highlightWord="Reservasi"
-        subtitle="Kelola pesanan aktif, unggah bukti bayar, dan unduh tiket pertandingan"
+        subtitle="Kelola pesanan aktif, unggah bukti pembayaran QRIS, dan konfirmasi langsung ke WhatsApp Admin"
         breadcrumbs={[
           { label: 'BERANDA', path: '/' },
           { label: 'DASHBOARD', path: '/dashboard' },
@@ -166,7 +186,7 @@ export function UserBookings() {
           </div>
         ) : filteredBookings.length === 0 ? (
           <EmptyState
-            icon={Ticket}
+            icon={Calendar}
             title="Tidak Ada Reservasi Ditemukan"
             description={
               activeTab === 'pending'
@@ -197,9 +217,16 @@ export function UserBookings() {
                     {/* Header: Code & Status Badge */}
                     <div className="flex items-center justify-between gap-3 mb-4 pb-3 border-b border-[var(--line)]">
                       <div>
-                        <span className="font-mono text-[10px] text-[var(--ink-3)] uppercase block tracking-wider">
-                          KODE BOOKING
-                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-[10px] text-[var(--ink-3)] uppercase block tracking-wider">
+                            KODE BOOKING
+                          </span>
+                          {b.is_invited_member && (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-sans text-[10px] font-bold">
+                              Anggota Tim
+                            </span>
+                          )}
+                        </div>
                         <span className="font-mono text-base font-bold text-[var(--ink)]">
                           {b.booking_code}
                         </span>
@@ -262,17 +289,36 @@ export function UserBookings() {
                   </div>
 
                   {/* Action Buttons */}
-                  <div className="flex items-center gap-2 pt-2 border-t border-[var(--line)]">
-                    {/* E-Ticket button */}
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      block
-                      icon={<QrCode className="w-4 h-4" />}
-                      onClick={() => setSelectedTicket(b)}
+                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--line)]">
+                    {/* Download Photo Receipt (.PNG) for Confirmed Bookings */}
+                    {(st === 'fully_paid' || st === 'confirmed' || isDp) && (
+                      <button
+                        type="button"
+                        onClick={() => downloadReceiptPhoto(b)}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#0F7D55] hover:bg-[#0B6644] text-white font-bold text-xs transition-colors cursor-pointer"
+                      >
+                        <ImageDown className="w-3.5 h-3.5" />
+                        <span>Unduh Foto Struk</span>
+                      </button>
+                    )}
+
+                    {/* WhatsApp Confirmation button */}
+                    <a
+                      href={`https://wa.me/${adminWa}?text=${encodeURIComponent(
+                        `Halo Admin PoliSoccer Polinela, saya ingin menanyakan status reservasi lapangan:\n` +
+                        `• Kode Booking: #${b.booking_code}\n` +
+                        `• Lapangan: ${b.field_name || b.field?.name || 'Mini Soccer'}\n` +
+                        `• Jadwal: ${formatDate(b.booking_date)} (${b.start_hour}:00 - ${b.end_hour}:00 WIB)\n` +
+                        `• Status Saat Ini: ${b.status}\n\n` +
+                        `Mohon informasinya. Terima kasih!`
+                      )}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#0B7A3B] border border-emerald-300 font-bold text-xs transition-colors"
                     >
-                      E-Tiket
-                    </Button>
+                      <MessageCircle className="w-3.5 h-3.5 fill-[#0B7A3B]" />
+                      <span>Konfirmasi WA</span>
+                    </a>
 
                     {/* If pending, upload proof */}
                     {isPending && (
@@ -283,7 +329,7 @@ export function UserBookings() {
                         icon={<Upload className="w-4 h-4" />}
                         onClick={() => setUploadModalBooking(b)}
                       >
-                        Unggah Bukti
+                        Unggah Bukti QRIS
                       </Button>
                     )}
 
@@ -306,34 +352,23 @@ export function UserBookings() {
         )}
       </div>
 
-      {/* E-Tiket Modal (Match Pass Design) */}
-      {selectedTicket && (
-        <Modal
-          isOpen={!!selectedTicket}
-          onClose={() => setSelectedTicket(null)}
-          title="E-Tiket Resmi Pertandingan PoliSoccer"
-          maxWidth="max-w-4xl"
-        >
-          <div className="py-2">
-            <ETicketCard booking={selectedTicket} />
-          </div>
-        </Modal>
-      )}
-
-      {/* Upload Proof Modal */}
+      {/* Upload Proof Modal via QRIS */}
       {uploadModalBooking && (
         <Modal
           isOpen={!!uploadModalBooking}
           onClose={() => setUploadModalBooking(null)}
-          title="Unggah Bukti Transfer"
-          subtitle={`Kode: ${uploadModalBooking.booking_code}`}
+          title="Pembayaran QRIS & Bukti Pembayaran"
+          subtitle={`Kode: #${uploadModalBooking.booking_code}`}
         >
           <form onSubmit={handleUploadProof} className="space-y-4">
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-1">
-              <div className="font-bold text-[var(--ink)]">Rekening Resmi Pembayaran:</div>
-              <div>Bank Syariah Indonesia (BSI): <strong className="text-[#0B7A3B]">7144-8899-0011</strong></div>
-              <div>a.n. <strong>BPU POLITEKNIK NEGERI LAMPUNG</strong></div>
-            </div>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Scan barcode QRIS di bawah ini melalui aplikasi m-banking atau e-wallet, kemudian unggah tangkapan layar bukti pembayarannya.
+            </p>
+
+            <QRISCard 
+              amount={uploadModalBooking?.total_price} 
+              bookingCode={uploadModalBooking?.booking_code} 
+            />
 
             <FileUpload
               accept="image/*,application/pdf,.jpg,.jpeg,.png,.webp,.pdf"
@@ -356,7 +391,7 @@ export function UserBookings() {
                 loading={isUploading}
                 disabled={!proofFile}
               >
-                Kirim Bukti Pembayaran
+                Kirim Bukti QRIS
               </Button>
             </div>
           </form>

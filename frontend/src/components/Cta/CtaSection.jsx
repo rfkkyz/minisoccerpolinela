@@ -33,7 +33,7 @@ export function CtaSection() {
           </div>
 
           {/* Main Headline */}
-          <h2 className="font-zen text-2xl sm:text-4xl lg:text-5xl text-[#062319] tracking-tight leading-[1.25] mb-6">
+          <h2 className="font-sans font-extrabold text-2xl sm:text-4xl lg:text-5xl text-[#062319] tracking-tight leading-[1.25] mb-6">
             Siap Bertanding di Arena <br />
             <span className="text-[#12A150]">
               Mini Soccer Polinela?
@@ -54,28 +54,31 @@ export function CtaSection() {
                   else if (user.role === 'admin') navigate('/admin');
                   else navigate('/dashboard');
                 }}
-                className="group w-full sm:w-auto py-4 px-10 rounded-2xl bg-gradient-to-r from-[#12A150] to-[#0A803E] hover:from-[#0E9045] hover:to-[#086E34] text-white font-sans font-bold text-sm uppercase tracking-wider flex items-center justify-center gap-3 shadow-[0_10px_25px_rgba(18,161,80,0.32)] hover:shadow-[0_14px_32px_rgba(18,161,80,0.42)] hover:-translate-y-0.5 active:translate-y-0 transition-all duration-200 cursor-pointer border border-emerald-400/30"
+                className="group relative w-full sm:w-auto h-[54px] px-10 rounded-full bg-gradient-to-b from-[#18B85C]/95 via-[#12A150]/95 to-[#0A803E] text-white font-sans font-bold text-sm uppercase tracking-wider flex items-center justify-center gap-3 shadow-[0_10px_28px_rgba(18,161,80,0.38),inset_0_1.5px_2px_rgba(255,255,255,0.7),inset_0_-1.5px_1px_rgba(0,0,0,0.2)] hover:from-[#1FCA67] hover:to-[#0B9247] hover:shadow-[0_14px_36px_rgba(18,161,80,0.5),inset_0_1.5px_2.5px_rgba(255,255,255,0.9)] hover:-translate-y-0.5 active:translate-y-0 transition-all duration-300 cursor-pointer border border-white/40 backdrop-blur-xl overflow-hidden"
               >
-                <span>BUKA DASHBOARD ({user.role?.toUpperCase()})</span>
-                <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
+                <div className="pointer-events-none absolute top-0 inset-x-0 h-[45%] bg-gradient-to-b from-white/30 to-transparent rounded-t-full opacity-85" />
+                <span className="relative z-10">BUKA DASHBOARD ({user.role?.toUpperCase()})</span>
+                <ArrowRight className="relative z-10 w-4 h-4 transition-transform group-hover:translate-x-1" />
               </button>
             ) : (
               <>
                 <button
                   onClick={() => navigate('/daftar')}
-                  className="group w-full sm:w-auto py-4 px-10 rounded-2xl bg-gradient-to-r from-[#12A150] to-[#0A803E] hover:from-[#0E9045] hover:to-[#086E34] text-white font-sans font-bold text-sm uppercase tracking-wider flex items-center justify-center gap-3 shadow-[0_10px_25px_rgba(18,161,80,0.32)] hover:shadow-[0_14px_32px_rgba(18,161,80,0.42)] hover:-translate-y-0.5 active:translate-y-0 transition-all duration-200 cursor-pointer border border-emerald-400/30"
+                  className="group relative w-full sm:w-auto h-[54px] px-10 rounded-full bg-gradient-to-b from-[#18B85C]/95 via-[#12A150]/95 to-[#0A803E] text-white font-sans font-bold text-sm uppercase tracking-wider flex items-center justify-center gap-3 shadow-[0_10px_28px_rgba(18,161,80,0.38),inset_0_1.5px_2px_rgba(255,255,255,0.7),inset_0_-1.5px_1px_rgba(0,0,0,0.2)] hover:from-[#1FCA67] hover:to-[#0B9247] hover:shadow-[0_14px_36px_rgba(18,161,80,0.5),inset_0_1.5px_2.5px_rgba(255,255,255,0.9)] hover:-translate-y-0.5 active:translate-y-0 transition-all duration-300 cursor-pointer border border-white/40 backdrop-blur-xl overflow-hidden"
                 >
-                  <UserPlus className="w-4 h-4 transition-transform group-hover:scale-110" />
-                  <span>DAFTAR AKUN GRATIS</span>
-                  <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
+                  <div className="pointer-events-none absolute top-0 inset-x-0 h-[45%] bg-gradient-to-b from-white/30 to-transparent rounded-t-full opacity-85" />
+                  <UserPlus className="relative z-10 w-4 h-4 transition-transform group-hover:scale-110" />
+                  <span className="relative z-10">DAFTAR AKUN GRATIS</span>
+                  <ArrowRight className="relative z-10 w-4 h-4 transition-transform group-hover:translate-x-1" />
                 </button>
 
                 <button
                   onClick={() => navigate('/login')}
-                  className="group w-full sm:w-auto py-4 px-10 rounded-2xl bg-white/95 hover:bg-white text-[#0A4D2E] border border-emerald-200/80 font-sans font-bold text-sm uppercase tracking-wider flex items-center justify-center gap-3 shadow-[0_4px_16px_rgba(0,0,0,0.04)] hover:shadow-[0_8px_24px_rgba(18,161,80,0.12)] hover:-translate-y-0.5 active:translate-y-0 transition-all duration-200 cursor-pointer backdrop-blur-md"
+                  className="group relative w-full sm:w-auto h-[54px] px-10 rounded-full bg-gradient-to-b from-white/95 via-white/85 to-[#EBF9F2]/80 text-[#071F15] font-sans font-bold text-sm uppercase tracking-wider flex items-center justify-center gap-3 border border-white/90 shadow-[0_6px_22px_rgba(14,42,32,0.06),inset_0_1.5px_2px_rgba(255,255,255,0.95)] hover:bg-white hover:text-[#0B7A3B] hover:border-emerald-300/80 hover:shadow-[0_12px_32px_rgba(18,161,80,0.2),inset_0_1.5px_2px_rgba(255,255,255,1)] hover:-translate-y-0.5 active:translate-y-0 transition-all duration-300 cursor-pointer backdrop-blur-2xl overflow-hidden"
                 >
-                  <LogIn className="w-4 h-4 text-[#12A150] transition-transform group-hover:translate-x-0.5" />
-                  <span>MASUK SEBAGAI SIVITAS</span>
+                  <div className="pointer-events-none absolute top-0 inset-x-0 h-[45%] bg-gradient-to-b from-white/40 to-transparent rounded-t-full opacity-90" />
+                  <LogIn className="relative z-10 w-4 h-4 text-[#12A150] transition-transform group-hover:translate-x-0.5" />
+                  <span className="relative z-10">MASUK SEBAGAI SIVITAS</span>
                 </button>
               </>
             )}
@@ -93,7 +96,7 @@ export function CtaSection() {
             </div>
             <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/70 border border-emerald-500/15 backdrop-blur-xs shadow-2xs">
               <CheckCircle2 className="w-4 h-4 text-[#12A150]" />
-              <span>Gratis Lampu Sorot Malam</span>
+              <span>Lampu Sorot LED Stadion</span>
             </div>
           </div>
 

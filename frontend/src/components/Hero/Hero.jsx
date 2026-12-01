@@ -10,9 +10,9 @@ import {
   Calendar,
   UserCheck,
   Lock,
-  CreditCard,
-  FileCheck,
   QrCode,
+  MessageCircle,
+  ShieldCheck,
 } from 'lucide-react';
 
 /**
@@ -25,12 +25,12 @@ export function LandingPanel({ onStartBuilding, onReadDocs }) {
   const { badge, headline, subheading, ctaPrimary, ctaSecondary } = content.hero;
   const { steps } = content.about;
 
-  // Prepare Step Carousel items (6 Langkah Lengkap: Cek -> Daftar -> Kunci -> Bayar -> E-Tiket -> Scan)
-  const stepIcons = [Calendar, UserCheck, Lock, CreditCard, FileCheck, QrCode];
+  // Prepare Step Carousel items (6 Langkah Lengkap: Cek -> Daftar -> Kunci -> Bayar QRIS -> WhatsApp -> Verifikasi WA)
+  const stepIcons = [Calendar, UserCheck, Lock, QrCode, MessageCircle, ShieldCheck];
   const stepItems = useMemo(() => {
     return (steps || []).map((step, idx) => ({
       ...step,
-      ornamentIcon: stepIcons[idx] || QrCode,
+      ornamentIcon: stepIcons[idx] || ShieldCheck,
     }));
   }, [steps]);
 
@@ -64,18 +64,15 @@ export function LandingPanel({ onStartBuilding, onReadDocs }) {
             <span>{badge}</span>
           </motion.div>
 
-          {/* Main H1 Headline with Zen Dots modern techno typography */}
-          <motion.h1
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-            className="font-zen text-2xl sm:text-4xl lg:text-[54px] text-[#071F15] leading-snug sm:leading-[1.18] tracking-normal"
-          >
-            {headline.part1}{' '}
-            <span className="bg-gradient-to-r from-[#0EA250] to-[#0A803E] bg-clip-text text-transparent block sm:inline">
+          {/* Main H1 Headline */}
+          <h1 className="font-zen text-2xl sm:text-4xl lg:text-[54px] leading-snug sm:leading-[1.18] tracking-normal">
+            <span className="text-[#071F15] block">
+              {headline.part1}
+            </span>
+            <span className="text-[#0EA250] block mt-1 sm:mt-1.5">
               {headline.part2}
             </span>
-          </motion.h1>
+          </h1>
 
           {/* Subtitle */}
           <motion.p
@@ -97,8 +94,9 @@ export function LandingPanel({ onStartBuilding, onReadDocs }) {
             <Button
               size="md"
               variant="primary"
+              pill
               onClick={onStartBuilding}
-              className="!rounded-full !px-5 sm:!px-8 !py-2.5 sm:!py-3.5 !bg-[#12A150] hover:!bg-[#0D8741] !text-white font-sans font-bold text-xs sm:text-sm tracking-wide shadow-[0_10px_25px_rgba(18,161,80,0.30)] hover:shadow-[0_14px_30px_rgba(18,161,80,0.40)] transition-all duration-200 border-none"
+              className="px-6 sm:px-9 py-3 sm:py-3.5 text-xs sm:text-sm tracking-wide"
               iconRight={<ArrowRight className="w-4 h-4 text-white" />}
             >
               {ctaPrimary}
@@ -107,7 +105,8 @@ export function LandingPanel({ onStartBuilding, onReadDocs }) {
             <Button
               size="md"
               variant="secondary"
-              className="!rounded-full !px-5 sm:!px-8 !py-2.5 sm:!py-3.5 !bg-white/80 hover:!bg-white !text-[#0E2A20] font-sans font-bold text-xs sm:text-sm tracking-wide !border-[rgba(255,255,255,0.9)] shadow-xs backdrop-blur-md hover:shadow-md transition-all duration-200"
+              pill
+              className="px-6 sm:px-9 py-3 sm:py-3.5 text-xs sm:text-sm tracking-wide"
               onClick={onReadDocs}
             >
               {ctaSecondary}
@@ -132,7 +131,7 @@ export function LandingPanel({ onStartBuilding, onReadDocs }) {
             <span>Alur &amp; Keandalan Sistem</span>
           </div>
 
-          <h2 className="font-zen text-3xl sm:text-4xl lg:text-[46px] font-bold tracking-tight text-[#071F15] leading-[1.12]">
+          <h2 className="font-sans text-3xl sm:text-4xl lg:text-[44px] font-extrabold tracking-tight text-[#071F15] leading-[1.15]">
             Solusi Reservasi Digital <br />
             <span className="bg-gradient-to-r from-[#0EA250] to-[#0A803E] bg-clip-text text-transparent font-bold">
               Bebas Bentrok &amp; Transparan

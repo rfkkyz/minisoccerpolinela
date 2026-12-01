@@ -18,8 +18,8 @@ export function NotFoundPage() {
     <PublicLayout>
       <div className="min-h-[70vh] flex items-center justify-center px-4 py-20 bg-[var(--paper)]">
         <div className="max-w-md w-full text-center">
-          {/* Big Zen Dots 404 */}
-          <div className="font-zen text-7xl sm:text-8xl font-black text-[#12A150] tracking-tighter drop-shadow-sm mb-4">
+          {/* Big 404 */}
+          <div className="font-sans text-7xl sm:text-8xl font-black text-[#12A150] tracking-tighter drop-shadow-sm mb-4">
             404
           </div>
 

@@ -1,13 +1,14 @@
 import { 
   LayoutDashboard, CalendarCheck, CalendarRange, 
-  Newspaper, Users, UserCog, QrCode 
+  Newspaper, Users, UserCog, DollarSign, QrCode 
 } from 'lucide-react';
 
 export const adminMenuItems = [
   { path: '/admin', label: 'Ringkasan Admin', icon: LayoutDashboard, exact: true },
-  { path: '/admin/scan', label: 'Scan Tiket Lapangan', icon: QrCode },
   { path: '/admin/reservasi', label: 'Kelola Reservasi', icon: CalendarCheck },
+  { path: '/admin/verifikasi-scan', label: 'Scan QR & Pelunasan', icon: QrCode },
   { path: '/admin/jadwal', label: 'Jadwal & Blokir', icon: CalendarRange },
+  { path: '/admin/tarif', label: 'Edit Harga & Diskon', icon: DollarSign },
   { path: '/admin/berita', label: 'Berita & Galeri', icon: Newspaper },
   { path: '/admin/pengguna', label: 'Verifikasi Pengguna', icon: Users },
   { path: '/admin/profil', label: 'Profil Admin', icon: UserCog },

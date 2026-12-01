@@ -404,12 +404,31 @@ async function getActivityLogs(req, res, next) {
 }
 
 /**
- * CRUD /api/superadmin/fields/:id
- * Updates 3-tier prices for a field
+ * CRUD /api/superadmin/fields/:id & /api/admin/fields/:id
+ * Updates 3-tier prices (Pagi-Siang & Sore-Malam) and Discount settings for a field
  */
 async function updateFieldTariff(req, res, next) {
   try {
-    const { price_umum, price_mahasiswa, price_karyawan, status } = req.body;
+    const {
+      name,
+      price_umum,
+      price_mahasiswa,
+      price_karyawan,
+      price_umum_malam,
+      price_mahasiswa_malam,
+      price_karyawan_malam,
+      day_start_hour,
+      night_start_hour,
+      close_hour,
+      admin_whatsapp,
+      qris_image_path,
+      discount_active,
+      discount_percent,
+      discount_amount,
+      discount_label,
+      status
+    } = req.body;
+
     const field = await Field.findByPk(req.params.id);
     if (!field) return res.status(404).json({ success: false, code: 'NOT_FOUND', message: 'Lapangan tidak ditemukan.' });
 
@@ -417,18 +436,80 @@ async function updateFieldTariff(req, res, next) {
       price_umum: field.price_umum,
       price_mahasiswa: field.price_mahasiswa,
       price_karyawan: field.price_karyawan,
+      price_umum_malam: field.price_umum_malam,
+      price_mahasiswa_malam: field.price_mahasiswa_malam,
+      price_karyawan_malam: field.price_karyawan_malam,
+      day_start_hour: field.day_start_hour,
+      night_start_hour: field.night_start_hour,
+      close_hour: field.close_hour,
+      admin_whatsapp: field.admin_whatsapp,
+      qris_image_path: field.qris_image_path,
+      discount_active: field.discount_active,
+      discount_percent: field.discount_percent,
+      discount_amount: field.discount_amount,
+      discount_label: field.discount_label,
       status: field.status
     };
 
+    if (name !== undefined && String(name).trim()) {
+      field.name = String(name).trim();
+      field.nama = String(name).trim();
+    }
     if (price_umum !== undefined) field.price_umum = Math.max(1, Math.round(parseFloat(price_umum) || 150000));
     if (price_mahasiswa !== undefined) field.price_mahasiswa = Math.max(1, Math.round(parseFloat(price_mahasiswa) || 100000));
     if (price_karyawan !== undefined) field.price_karyawan = Math.max(1, Math.round(parseFloat(price_karyawan) || 120000));
+
+    if (price_umum_malam !== undefined) field.price_umum_malam = Math.max(1, Math.round(parseFloat(price_umum_malam) || 200000));
+    if (price_mahasiswa_malam !== undefined) field.price_mahasiswa_malam = Math.max(1, Math.round(parseFloat(price_mahasiswa_malam) || 135000));
+    if (price_karyawan_malam !== undefined) field.price_karyawan_malam = Math.max(1, Math.round(parseFloat(price_karyawan_malam) || 160000));
+
+    if (day_start_hour !== undefined) {
+      field.day_start_hour = Math.max(5, Math.min(14, parseInt(day_start_hour, 10) || 6));
+    }
+    if (night_start_hour !== undefined) {
+      field.night_start_hour = Math.max(12, Math.min(22, parseInt(night_start_hour, 10) || 15));
+    }
+    if (close_hour !== undefined) {
+      field.close_hour = Math.max(18, Math.min(24, parseInt(close_hour, 10) || 24));
+    }
+    // Pastikan urutan jam valid: day_start_hour < night_start_hour < close_hour
+    if (field.night_start_hour <= field.day_start_hour) {
+      field.night_start_hour = Math.min(22, field.day_start_hour + 2);
+    }
+    if (field.close_hour <= field.night_start_hour) {
+      field.close_hour = Math.min(24, field.night_start_hour + 2);
+    }
+    if (admin_whatsapp !== undefined && String(admin_whatsapp).trim()) {
+      const cleanWa = String(admin_whatsapp).replace(/\D/g, '').replace(/^0/, '62');
+      field.admin_whatsapp = cleanWa;
+      await updateSetting('ADMIN_WHATSAPP', cleanWa, req.user.id);
+    }
+    if (qris_image_path !== undefined) {
+      field.qris_image_path = qris_image_path || null;
+    }
+
+    // Sinkronkan OPEN_HOUR & CLOSE_HOUR
+    await updateSetting('OPEN_HOUR', String(field.day_start_hour), req.user.id);
+    await updateSetting('CLOSE_HOUR', String(field.close_hour), req.user.id);
+    if (discount_active !== undefined) {
+      field.discount_active = Boolean(discount_active === true || discount_active === 'true' || discount_active === 1 || discount_active === '1');
+    }
+    if (discount_percent !== undefined) {
+      field.discount_percent = Math.max(0, Math.min(95, parseInt(discount_percent, 10) || 0));
+    }
+    if (discount_amount !== undefined) {
+      field.discount_amount = Math.max(0, Math.round(parseFloat(discount_amount) || 0));
+    }
+    if (discount_label !== undefined) {
+      field.discount_label = discount_label ? String(discount_label).trim() : null;
+    }
     if (status !== undefined) field.status = status;
+
     await field.save();
 
     await logActivity({
       actorId: req.user.id,
-      actorRole: 'superadmin',
+      actorRole: req.user.role || 'admin',
       action: 'UBAH_TARIF_LAPANGAN',
       entityType: 'field',
       entityId: field.id,
@@ -438,6 +519,14 @@ async function updateFieldTariff(req, res, next) {
           price_umum: field.price_umum,
           price_mahasiswa: field.price_mahasiswa,
           price_karyawan: field.price_karyawan,
+          price_umum_malam: field.price_umum_malam,
+          price_mahasiswa_malam: field.price_mahasiswa_malam,
+          price_karyawan_malam: field.price_karyawan_malam,
+          night_start_hour: field.night_start_hour,
+          discount_active: field.discount_active,
+          discount_percent: field.discount_percent,
+          discount_amount: field.discount_amount,
+          discount_label: field.discount_label,
           status: field.status
         }
       },
@@ -446,7 +535,7 @@ async function updateFieldTariff(req, res, next) {
 
     return res.status(200).json({
       success: true,
-      message: 'Tarif lapangan 3 tingkat berhasil diperbarui (berlaku untuk pemesanan baru).',
+      message: 'Harga sewa (Pagi-Siang & Sore-Malam) serta konfigurasi diskon berhasil diperbarui!',
       data: field
     });
   } catch (err) {
@@ -479,6 +568,21 @@ async function updateSystemSettings(req, res, next) {
       await updateSetting(k, v, req.user.id);
     }
 
+    // Sinkronkan jam operasional & WA Admin ke tabel fields agar konsisten
+    const fieldSync = {};
+    if (entries.OPEN_HOUR || entries.operating_hours_start) {
+      fieldSync.day_start_hour = Math.max(0, Math.min(22, parseInt(entries.OPEN_HOUR || entries.operating_hours_start, 10) || 6));
+    }
+    if (entries.CLOSE_HOUR || entries.operating_hours_end) {
+      fieldSync.close_hour = Math.max(1, Math.min(24, parseInt(entries.CLOSE_HOUR || entries.operating_hours_end, 10) || 24));
+    }
+    if (entries.ADMIN_WHATSAPP || entries.admin_whatsapp) {
+      fieldSync.admin_whatsapp = String(entries.ADMIN_WHATSAPP || entries.admin_whatsapp).replace(/[^0-9]/g, '');
+    }
+    if (Object.keys(fieldSync).length > 0) {
+      await Field.update(fieldSync, { where: {} });
+    }
+
     await logActivity({
       actorId: req.user.id,
       actorRole: 'superadmin',
@@ -501,10 +605,10 @@ async function updateSystemSettings(req, res, next) {
  */
 async function getReports(req, res, next) {
   try {
-    const { from, to } = req.query;
+    const { from, to, start_date, end_date } = req.query;
     const today = new Date().toISOString().slice(0, 10);
-    const start = from || today.slice(0, 7) + '-01';
-    const end = to || today;
+    const start = from || start_date || today.slice(0, 7) + '-01';
+    const end = to || end_date || today;
 
     const bookings = await Booking.findAll({
       where: {
@@ -513,26 +617,53 @@ async function getReports(req, res, next) {
       include: [{ model: Field, as: 'field', attributes: ['id', 'name'] }]
     });
 
-    const revenueTotal = bookings
-      .filter(b => ['dp_paid_50', 'fully_paid'].includes(b.payment_status))
-      .reduce((sum, b) => sum + parseFloat(b.paid_amount || 0), 0);
+    const paidBookings = bookings.filter(b => ['dp_paid_50', 'fully_paid'].includes(b.payment_status));
+    const revenueTotal = paidBookings.reduce((sum, b) => sum + parseFloat(b.paid_amount || 0), 0);
+    const totalHours = paidBookings.reduce((sum, b) => sum + (parseInt(b.hours_count, 10) || Math.max(1, (b.end_hour - b.start_hour) || 1)), 0);
+    const avgDuration = paidBookings.length > 0 ? Number((totalHours / paidBookings.length).toFixed(1)) : 0;
 
     const byStatus = {};
     const byTariff = { umum: 0, mahasiswa: 0, karyawan: 0 };
     const byField = {};
+    const fieldRevenueMap = {};
+    const catMap = {
+      mahasiswa: { category: 'Mahasiswa', count: 0, revenue: 0, hours: 0 },
+      karyawan: { category: 'Karyawan', count: 0, revenue: 0, hours: 0 },
+      umum: { category: 'Umum', count: 0, revenue: 0, hours: 0 }
+    };
 
     bookings.forEach(b => {
       byStatus[b.payment_status] = (byStatus[b.payment_status] || 0) + 1;
-      const tier = b.tariff_tier || 'umum';
-      byTariff[tier] = (byTariff[tier] || 0) + 1;
+      const tier = (b.tariff_tier || 'umum').toLowerCase();
+      if (byTariff[tier] !== undefined) byTariff[tier] += 1;
       const fn = b.field?.name || `Lapangan ${b.field_id}`;
       byField[fn] = (byField[fn] || 0) + 1;
+
+      if (['dp_paid_50', 'fully_paid'].includes(b.payment_status)) {
+        const rev = parseFloat(b.paid_amount || 0);
+        const hrs = parseInt(b.hours_count, 10) || Math.max(1, (b.end_hour - b.start_hour) || 1);
+        fieldRevenueMap[fn] = (fieldRevenueMap[fn] || 0) + rev;
+        if (catMap[tier]) {
+          catMap[tier].count += 1;
+          catMap[tier].revenue += rev;
+          catMap[tier].hours += hrs;
+        }
+      }
     });
+
+    const breakdownByField = Object.entries(fieldRevenueMap).map(([name, total]) => ({ name, total, value: total }));
+    const breakdownByCategory = [catMap.mahasiswa, catMap.karyawan, catMap.umum];
 
     return res.status(200).json({
       success: true,
       data: {
         period: { from: start, to: end },
+        total_revenue: revenueTotal,
+        total_bookings: paidBookings.length,
+        total_hours: totalHours,
+        avg_duration: avgDuration,
+        breakdown_by_field: breakdownByField,
+        breakdown_by_category: breakdownByCategory,
         summary: {
           total_bookings: bookings.length,
           total_revenue: revenueTotal
@@ -541,6 +672,50 @@ async function getReports(req, res, next) {
         by_tariff: byTariff,
         by_category: byTariff,
         by_field: byField
+      }
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * POST /api/admin/fields/:id/qris
+ * Uploads official QRIS barcode image from Admin/Superadmin
+ */
+async function uploadFieldQris(req, res, next) {
+  try {
+    const field = await Field.findByPk(req.params.id);
+    if (!field) return res.status(404).json({ success: false, code: 'NOT_FOUND', message: 'Lapangan tidak ditemukan.' });
+
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        code: 'VALIDATION_ERROR',
+        message: 'Harap pilih file gambar QRIS terlebih dahulu.'
+      });
+    }
+
+    const qrisPath = `/uploads/qris/${req.file.filename}`;
+    field.qris_image_path = qrisPath;
+    await field.save();
+
+    await logActivity({
+      actorId: req.user.id,
+      actorRole: req.user.role || 'admin',
+      action: 'UPLOAD_QRIS_LAPANGAN',
+      entityType: 'field',
+      entityId: field.id,
+      detail: { qris_image_path: qrisPath },
+      req
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Gambar QRIS resmi berhasil diunggah dan aktif di halaman pembayaran!',
+      data: {
+        qris_image_path: qrisPath,
+        field
       }
     });
   } catch (err) {
@@ -557,6 +732,7 @@ module.exports = {
   deleteAdmin,
   getActivityLogs,
   updateFieldTariff,
+  uploadFieldQris,
   getSystemSettings,
   updateSystemSettings,
   getReports

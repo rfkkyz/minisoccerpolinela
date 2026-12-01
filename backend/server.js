@@ -40,8 +40,9 @@ app.use(morgan('dev'));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Serve ONLY public news images statically. Private KTM/KTA and receipts are protected via /api/admin/files/...
+// Serve public news images and official QRIS image statically. Private KTM/KTA and receipts are protected via /api/admin/files/...
 app.use('/uploads/news', express.static(path.join(__dirname, 'public/uploads/news')));
+app.use('/uploads/qris', express.static(path.join(__dirname, 'public/uploads/qris')));
 
 // Mount Modular API Routes
 app.use('/api', routes);

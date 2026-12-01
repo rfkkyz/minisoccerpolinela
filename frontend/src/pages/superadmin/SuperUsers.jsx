@@ -75,10 +75,10 @@ export function SuperUsers() {
   const safeUsers = Array.isArray(users) ? users : [];
 
   const filteredUsers = safeUsers.filter((u) => {
-    const matchSearch = (u.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+    const matchSearch = (u.full_name || u.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
       (u.username || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
       (u.email || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (u.whatsapp || '').includes(searchTerm);
+      (u.phone || u.whatsapp || '').includes(searchTerm);
     const matchCat = categoryFilter === 'all' || u.category === categoryFilter;
     return matchSearch && matchCat;
   });
@@ -86,11 +86,11 @@ export function SuperUsers() {
   const columns = [
     {
       header: 'PENGGUNA',
-      accessor: 'name',
+      accessor: 'full_name',
       render: (row) => (
         <div className="text-xs font-mono">
-          <div className="font-bold text-[var(--text)]">{row.name || row.username}</div>
-          <div className="text-slate-400">{row.email} • {row.whatsapp}</div>
+          <div className="font-bold text-[var(--text)]">{row.full_name || row.name || row.username || '-'}</div>
+          <div className="text-slate-400">{row.email} • {row.phone || row.whatsapp || '-'}</div>
         </div>
       ),
     },
@@ -105,10 +105,10 @@ export function SuperUsers() {
     },
     {
       header: 'VERIFIKASI KTM/KTA',
-      accessor: 'identity_verification_status',
+      accessor: 'identity_status',
       render: (row) => (
         <span className="text-[11px] font-mono uppercase text-slate-600">
-          {row.identity_verification_status || 'unverified'}
+          {row.identity_status || row.identity_verification_status || 'none'}
         </span>
       ),
     },
@@ -211,7 +211,7 @@ export function SuperUsers() {
         <Modal
           isOpen={!!editUser}
           onClose={() => setEditUser(null)}
-          title={`Ubah Kategori Pengguna: ${editUser.name || editUser.username}`}
+          title={`Ubah Kategori Pengguna: ${editUser.full_name || editUser.name || editUser.username}`}
         >
           <form onSubmit={handleUpdateCategory} className="space-y-4 font-mono text-xs">
             <div className="space-y-1">

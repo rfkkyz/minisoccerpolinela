@@ -1,15 +1,28 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
+import { apiClient } from '../../api';
 import { 
   LayoutDashboard, Calendar, History, Users, 
   HelpCircle, LogOut, X, ExternalLink, ShieldAlert,
   UserPlus, FileText, Settings, DollarSign, Activity,
-  SlidersHorizontal, CalendarRange, Newspaper, UserCog, CalendarCheck, User, QrCode
+  SlidersHorizontal, CalendarRange, Newspaper, UserCog, CalendarCheck, User
 } from 'lucide-react';
 
 export function DashboardSidebar({ isOpen, onClose, role = 'user', onLogout, menuItems: propMenuItems }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const [adminWa, setAdminWa] = useState('6282188997766');
+
+  useEffect(() => {
+    apiClient.public.fields()
+      .then((res) => {
+        const list = Array.isArray(res.data) ? res.data : Array.isArray(res.data?.fields) ? res.data.fields : [];
+        if (list.length > 0 && list[0].admin_whatsapp) {
+          setAdminWa(list[0].admin_whatsapp.replace(/\D/g, '').replace(/^0/, '62'));
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Role metadata
   const roleConfig = {
@@ -30,19 +43,19 @@ export function DashboardSidebar({ isOpen, onClose, role = 'user', onLogout, men
     ],
     admin: [
       { label: 'Ringkasan Admin', path: '/admin', icon: LayoutDashboard, exact: true },
-      { label: 'Scan Tiket Lapangan', path: '/admin/scan', icon: QrCode },
       { label: 'Kelola Reservasi', path: '/admin/reservasi', icon: CalendarCheck },
       { label: 'Jadwal & Blokir', path: '/admin/jadwal', icon: CalendarRange },
+      { label: 'Edit Harga & Diskon', path: '/admin/tarif', icon: DollarSign },
       { label: 'Berita & Galeri', path: '/admin/berita', icon: Newspaper },
       { label: 'Verifikasi Pengguna', path: '/admin/pengguna', icon: Users },
       { label: 'Profil Admin', path: '/admin/profil', icon: UserCog },
     ],
     superadmin: [
       { label: 'Ringkasan Sistem', path: '/superadmin', icon: LayoutDashboard, exact: true },
+      { label: 'Edit Harga & Diskon', path: '/superadmin/lapangan', icon: DollarSign },
       { label: 'Akun Pengelola', path: '/superadmin/admin', icon: UserPlus },
       { label: 'Semua Pengguna', path: '/superadmin/pengguna', icon: Users },
       { label: 'Log Audit Aktivitas', path: '/superadmin/aktivitas', icon: FileText },
-      { label: 'Kelola Data Lapangan', path: '/superadmin/lapangan', icon: DollarSign },
       { label: 'Laporan Keuangan', path: '/superadmin/laporan', icon: SlidersHorizontal },
       { label: 'Pengaturan Sistem', path: '/superadmin/pengaturan', icon: Settings },
     ],
@@ -152,7 +165,7 @@ export function DashboardSidebar({ isOpen, onClose, role = 'user', onLogout, men
         <div className="p-4 border-t border-[var(--line)] space-y-2 shrink-0">
           {/* Help link */}
           <a
-            href="https://wa.me/6282188997766?text=Halo%20Admin%20Polisoccer%2C%20saya%20butuh%20bantuan"
+            href={`https://wa.me/${adminWa}?text=Halo%20Admin%20Polisoccer%2C%20saya%20butuh%20bantuan`}
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center justify-between px-3 py-2 rounded-[10px] text-xs font-sans font-semibold text-[var(--ink-2)] hover:text-[var(--accent-text)] hover:bg-[var(--surface-tint)] transition-colors"

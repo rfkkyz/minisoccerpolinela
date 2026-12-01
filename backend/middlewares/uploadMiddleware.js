@@ -20,6 +20,7 @@ const subdirs = {
   identity: path.join(privateUploadBase, 'identity'),
   receipts: path.join(privateUploadBase, 'receipts'),
   news: path.join(publicUploadBase, 'news'),
+  qris: path.join(publicUploadBase, 'qris'),
   others: path.join(privateUploadBase, 'others')
 };
 
@@ -33,7 +34,9 @@ const storage = multer.diskStorage({
   destination: (req, file, cb) => {
     let target = subdirs.others;
     const f = file.fieldname.toLowerCase();
-    if (f.includes('identity') || f.includes('ktm') || f.includes('kta')) {
+    if (f.includes('qris')) {
+      target = subdirs.qris;
+    } else if (f.includes('identity') || f.includes('ktm') || f.includes('kta')) {
       target = subdirs.identity;
     } else if (f.includes('proof') || f.includes('payment') || f.includes('bukti') || f.includes('receipt')) {
       target = subdirs.receipts;

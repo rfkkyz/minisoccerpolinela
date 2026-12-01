@@ -15,7 +15,7 @@ import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
 import { 
   Users, Search, ShieldCheck, ShieldAlert, 
-  CheckCircle2, XCircle, Eye 
+  CheckCircle2, XCircle, Eye, KeyRound 
 } from 'lucide-react';
 
 export function AdminUsers() {
@@ -67,25 +67,49 @@ export function AdminUsers() {
     }
   };
 
+  const handleResetPassword = async (targetUser) => {
+    if (!targetUser) return;
+    const confirmReset = window.confirm(
+      `Reset kata sandi akun "${targetUser.name || targetUser.full_name || targetUser.email}" ke password default "Poli1234#"?\n\nPengguna akan diwajibkan mengganti kata sandi saat pertama kali login.`
+    );
+    if (!confirmReset) return;
+
+    try {
+      const res = await apiClient.admin.resetUserPassword(targetUser.id, {});
+      alert(res.message || 'Kata sandi berhasil direset ke "Poli1234#".');
+      fetchUsers();
+    } catch (err) {
+      alert(getErrorMessage(err));
+    }
+  };
+
   const safeUsers = Array.isArray(users) ? users : [];
 
   const filteredUsers = safeUsers.filter((u) => {
-    const matchSearch = (u.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+    const matchSearch = (u.full_name || u.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
       (u.username || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
       (u.email || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (u.whatsapp || '').includes(searchTerm);
+      (u.phone || u.whatsapp || '').includes(searchTerm);
     const matchCat = categoryFilter === 'all' || u.category === categoryFilter;
     return matchSearch && matchCat;
   });
 
+  const buildIdentityImageUrl = (rawPath) => {
+    if (!rawPath) return '';
+    if (String(rawPath).startsWith('http')) return rawPath;
+    const clean = String(rawPath).replace(/^\/?uploads\//, '').replace(/^\/+/, '');
+    if (clean.startsWith('identity/')) return `/api/admin/files/${clean}`;
+    return `/api/admin/files/identity/${clean}`;
+  };
+
   const columns = [
     {
       header: 'PENGGUNA',
-      accessor: 'name',
+      accessor: 'full_name',
       render: (row) => (
         <div className="text-xs font-mono">
-          <div className="font-bold text-[var(--text)]">{row.name || row.username}</div>
-          <div className="text-slate-400">{row.email} • {row.whatsapp}</div>
+          <div className="font-bold text-[var(--text)]">{row.full_name || row.name || row.username || '-'}</div>
+          <div className="text-slate-400">{row.email} • {row.phone || row.whatsapp || '-'}</div>
         </div>
       ),
     },
@@ -100,9 +124,9 @@ export function AdminUsers() {
     },
     {
       header: 'STATUS VERIFIKASI IDENTITAS',
-      accessor: 'identity_verification_status',
+      accessor: 'identity_status',
       render: (row) => {
-        const status = row.identity_verification_status || 'unverified';
+        const status = row.identity_status || row.identity_verification_status || 'none';
         if (row.category === 'umum') {
           return <span className="text-[11px] font-mono text-slate-400">Tidak Perlu (Umum)</span>;
         }
@@ -130,14 +154,24 @@ export function AdminUsers() {
       header: 'AKSI',
       accessor: 'id',
       render: (row) => (
-        row.category !== 'umum' && (
+        <div className="flex items-center gap-1.5">
+          {row.category !== 'umum' && (
+            <button
+              onClick={() => setSelectedUser(row)}
+              className="px-2.5 py-1.5 rounded-lg bg-[var(--text)] hover:bg-black text-white font-mono text-[11px] font-bold uppercase cursor-pointer"
+            >
+              Review KTM
+            </button>
+          )}
           <button
-            onClick={() => setSelectedUser(row)}
-            className="px-3 py-1.5 rounded-lg bg-[var(--text)] hover:bg-black text-white font-mono text-[11px] font-bold uppercase cursor-pointer"
+            onClick={() => handleResetPassword(row)}
+            className="px-2.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 font-mono text-[11px] font-bold uppercase cursor-pointer flex items-center gap-1"
+            title="Reset Password Pengguna"
           >
-            Review KTM
+            <KeyRound className="w-3 h-3" />
+            <span>Reset Sandi</span>
           </button>
-        )
+        </div>
       ),
     },
   ];
@@ -201,7 +235,7 @@ export function AdminUsers() {
         <Modal
           isOpen={!!selectedUser}
           onClose={() => setSelectedUser(null)}
-          title={`Review Dokumen: ${selectedUser.name || selectedUser.username}`}
+          title={`Review Dokumen: ${selectedUser.full_name || selectedUser.name || selectedUser.username}`}
         >
           <div className="space-y-4 font-mono text-xs">
             <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
@@ -213,7 +247,7 @@ export function AdminUsers() {
               <span className="text-slate-500 uppercase font-semibold block">FOTO KARTU IDENTITAS:</span>
               <div className="rounded-2xl overflow-hidden bg-slate-900 border border-slate-200">
                 <img
-                  src={`http://localhost:5000/api/admin/files/${selectedUser.identity_card_path}`}
+                  src={buildIdentityImageUrl(selectedUser.identity_card_path)}
                   alt="KTM/KTA"
                   className="w-full max-h-72 object-contain"
                   onError={(e) => {
@@ -228,14 +262,14 @@ export function AdminUsers() {
               <button
                 onClick={() => handleVerifyIdentity(false)}
                 disabled={actionLoading}
-                className="flex-1 py-2.5 px-4 rounded-xl border border-rose-300 text-rose-600 hover:bg-rose-50 font-bold uppercase cursor-pointer"
+                className="flex-1 py-2.5 px-4 rounded-xl bg-rose-50/80 hover:bg-rose-100 text-rose-700 font-bold uppercase cursor-pointer border border-rose-300 shadow-sm transition-all duration-200 active:scale-95"
               >
                 Tolak Identitas
               </button>
               <button
                 onClick={() => handleVerifyIdentity(true)}
                 disabled={actionLoading}
-                className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold uppercase cursor-pointer"
+                className="btn-liquid-primary flex-1 py-2.5 px-4 rounded-xl font-bold uppercase cursor-pointer"
               >
                 Setujui Identitas
               </button>

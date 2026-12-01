@@ -61,7 +61,7 @@ export function PageHeader({
         {/* Bottom / Main Header Row */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4 mt-auto">
           <div>
-            <h1 className="font-zen font-bold text-xl sm:text-3xl lg:text-4xl text-[var(--ink)] tracking-tight">
+            <h1 className="font-sans font-extrabold text-xl sm:text-3xl lg:text-4xl text-[var(--ink)] tracking-tight">
               {renderTitle()}
             </h1>
             {subtitle && (

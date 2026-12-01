@@ -38,7 +38,7 @@ class NavbarErrorBoundary extends Component {
             <Link to="/#tarif" className="hover:text-[#12A150]">Tarif</Link>
             <Link to="/#jadwal" className="hover:text-[#12A150]">Jadwal</Link>
             <Link to="/#berita" className="hover:text-[#12A150]">Berita</Link>
-            <Link to="/cek-tiket" className="hover:text-[#12A150]">Cek Tiket</Link>
+            <Link to="/cek-status" className="hover:text-[#12A150]">Cek Status</Link>
           </nav>
           <Link
             to="/login"

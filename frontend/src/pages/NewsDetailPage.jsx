@@ -39,14 +39,22 @@ export default function NewsDetailPage() {
     setTimeout(() => setCopied(false), 2000);
   };
 
-  const allImages = news ? [
+  const apiOrigin = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '');
+  const resolveMediaUrl = (raw) => {
+    if (!raw) return null;
+    if (/^https?:\/\//i.test(raw)) return raw;
+    return `${apiOrigin}${raw.startsWith('/') ? raw : `/${raw}`}`;
+  };
+
+  const rawImages = news ? [
     ...(news.cover_image ? [news.cover_image] : []),
     ...(Array.isArray(news.gallery_images)
-      ? news.gallery_images.map(g => typeof g === 'string' ? g : g.image_url)
+      ? news.gallery_images.map(g => typeof g === 'string' ? g : (g.image_path || g.image_url))
       : Array.isArray(news.images)
-        ? news.images.map(g => typeof g === 'string' ? g : g.image_url)
+        ? news.images.map(g => typeof g === 'string' ? g : (g.image_path || g.image_url))
         : [])
   ] : [];
+  const allImages = Array.from(new Set(rawImages.map(resolveMediaUrl).filter(Boolean)));
 
   return (
     <PublicLayout>
@@ -82,7 +90,7 @@ export default function NewsDetailPage() {
             <div className="p-6 sm:p-10 border-b border-[var(--line)] space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <span className="px-3 py-1 rounded-full bg-[var(--accent-soft)] border border-[var(--accent-strong)]/30 text-[var(--accent-strong)] font-mono text-[11px] font-bold uppercase tracking-wider">
-                  {news.category || 'BERITA'}
+                  {news.type || news.category || 'BERITA'}
                 </span>
 
                 <button

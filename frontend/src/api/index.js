@@ -57,7 +57,9 @@ export const apiClient = {
     logout: () => api.post('/auth/logout'),
     me: () => api.get('/auth/me'),
     updateProfile: (data) => api.patch('/auth/profile', data),
-    changePassword: (data) => api.patch('/auth/password', data)
+    changePassword: (data) => api.patch('/auth/password', data),
+    forgotPassword: (data) => api.post('/auth/forgot-password', data),
+    resetPassword: (data) => api.post('/auth/reset-password', data)
   },
 
   // 2. PUBLIC ENDPOINTS
@@ -84,6 +86,7 @@ export const apiClient = {
 
   // 3. BOOKINGS
   bookings: {
+    searchCivitas: (q = '', tier = 'mahasiswa') => api.get(`/bookings/search-civitas?q=${encodeURIComponent(q)}&tier=${encodeURIComponent(tier)}`),
     lock: (data) => api.post('/bookings/lock', data),
     releaseLock: (data) => api.post('/bookings/lock/release', data),
     quote: (data) => api.post('/bookings/quote', data),
@@ -113,8 +116,8 @@ export const apiClient = {
     getSummary: () => api.get('/admin/summary'),
     getBookings: (params) => api.get('/admin/bookings', { params }),
     getBookingDetail: (id) => api.get(`/admin/bookings/${id}`),
-    scanTicket: (code) => api.get(`/admin/bookings/scan/${encodeURIComponent(code)}`),
-    checkInTicket: (data) => api.post('/admin/bookings/check-in', data),
+    scanBooking: (code) => api.get(`/admin/bookings/scan/${encodeURIComponent(code)}`),
+    settleOrCheckIn: (data) => api.post('/admin/bookings/check-in', data),
     confirmDp: (id) => api.patch(`/admin/bookings/${id}/confirm-dp`),
     confirmPayment: (id) => api.patch(`/admin/bookings/${id}/confirm-payment`),
     rejectProof: (id, data) => api.patch(`/admin/bookings/${id}/reject-proof`, data),
@@ -123,12 +126,13 @@ export const apiClient = {
     downgradeToUmum: (id, data) => api.patch(`/admin/bookings/${id}/change-to-umum`, typeof data === 'string' ? { reason: data } : data),
     cancelBooking: (id, reason) => api.patch(`/admin/bookings/${id}/cancel`, { reason }),
     manualBooking: (data) => api.post('/admin/bookings/manual', data),
-    getSchedule: (fieldId, week) => api.get(`/admin/schedule?field_id=${fieldId}${week ? `&week=${week}` : ''}`),
-    getBlockedSlots: (fieldId) => api.get(`/admin/schedule?field_id=${fieldId}`).then(res => ({ data: res.data?.blocked_slots || [] })),
+    getSchedule: (fieldId, date) => api.get(`/admin/schedule?field_id=${fieldId}${date ? `&date=${encodeURIComponent(date)}` : ''}`),
+    getBlockedSlots: (fieldId, date) => api.get(`/admin/schedule?field_id=${fieldId}${date ? `&date=${encodeURIComponent(date)}` : ''}`).then(res => ({ data: res.data?.blocked_slots || [] })),
     blockSlot: (data) => api.post('/admin/blocked-slots', data),
     unblockSlot: (id) => api.delete(`/admin/blocked-slots/${id}`),
     getUsers: (params) => api.get('/admin/users', { params }),
     verifyUserIdentity: (id, data) => api.patch(`/admin/users/${id}/identity`, data),
+    resetUserPassword: (id, data) => api.post(`/admin/users/${id}/reset-password`, data),
     createNews: (formData) => api.post('/admin/news', formData, {
       headers: { 'Content-Type': 'multipart/form-data' }
     }),
@@ -136,6 +140,11 @@ export const apiClient = {
       headers: { 'Content-Type': 'multipart/form-data' }
     }),
     deleteNews: (id) => api.delete(`/admin/news/${id}`),
+    getFields: () => api.get('/public/fields'),
+    updateFieldTariff: (id, data) => api.patch(`/admin/fields/${id}`, data),
+    uploadFieldQris: (id, formData) => api.post(`/admin/fields/${id}/qris`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    }),
     getFileUrl: (type, filename) => `${import.meta.env.VITE_API_URL || 'http://localhost:5000/api'}/admin/files/${type}/${filename}`
   },
 
@@ -150,8 +159,11 @@ export const apiClient = {
     deleteAdmin: (id) => api.delete(`/superadmin/admins/${id}`),
     getActivityLogs: (params) => api.get('/superadmin/activity', { params }),
     getFields: () => api.get('/public/fields'),
-    updateField: (id, data) => api.patch(`/superadmin/fields/${id}`, data),
-    updateFieldTariff: (id, data) => api.patch(`/superadmin/fields/${id}`, data),
+    updateField: (id, data) => api.patch(`/admin/fields/${id}`, data),
+    updateFieldTariff: (id, data) => api.patch(`/admin/fields/${id}`, data),
+    uploadFieldQris: (id, formData) => api.post(`/admin/fields/${id}/qris`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    }),
     getUsers: (params) => api.get('/admin/users', { params }),
     updateUserCategory: (id, data) => api.patch(`/admin/users/${id}/identity`, data),
     toggleUserStatus: (id) => api.patch(`/admin/users/${id}/identity`, { toggle_active: true }),

@@ -89,9 +89,9 @@ export default {
       },
       fontFamily: {
         sans: ['"Plus Jakarta Sans"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
-        display: ['"Zen Dots"', 'cursive', 'sans-serif'],
+        display: ['"Plus Jakarta Sans"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
         zen: ['"Zen Dots"', 'cursive', 'sans-serif'],
-        quantico: ['"Zen Dots"', 'cursive', 'sans-serif'],
+        quantico: ['"Plus Jakarta Sans"', 'sans-serif'],
         mono: ['"Plus Jakarta Sans"', 'monospace'],
       },
       boxShadow: {

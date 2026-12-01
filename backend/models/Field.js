@@ -34,6 +34,66 @@ const Field = sequelize.define('Field', {
     allowNull: false,
     defaultValue: 120000
   },
+  price_umum_malam: {
+    type: DataTypes.DECIMAL(12, 0),
+    allowNull: false,
+    defaultValue: 200000
+  },
+  price_mahasiswa_malam: {
+    type: DataTypes.DECIMAL(12, 0),
+    allowNull: false,
+    defaultValue: 135000
+  },
+  price_karyawan_malam: {
+    type: DataTypes.DECIMAL(12, 0),
+    allowNull: false,
+    defaultValue: 160000
+  },
+  day_start_hour: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 6
+  },
+  night_start_hour: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 15
+  },
+  close_hour: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 24
+  },
+  qris_image_path: {
+    type: DataTypes.STRING(255),
+    allowNull: true,
+    defaultValue: null
+  },
+  admin_whatsapp: {
+    type: DataTypes.STRING(30),
+    allowNull: true,
+    defaultValue: '6282188997766'
+  },
+  discount_active: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false
+  },
+  discount_percent: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 0
+  },
+  discount_amount: {
+    type: DataTypes.DECIMAL(12, 0),
+    allowNull: false,
+    defaultValue: 0
+  },
+  discount_label: {
+    type: DataTypes.STRING(100),
+    allowNull: true,
+    defaultValue: null
+  },
   status: {
     type: DataTypes.STRING(20),
     allowNull: false,

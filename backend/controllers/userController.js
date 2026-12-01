@@ -3,7 +3,7 @@
  * User dashboard endpoints (/api/me/*) restricted to logged-in users.
  */
 const { Op } = require('sequelize');
-const { Booking, BookingSlot, Field, News, User } = require('../models');
+const { Booking, BookingSlot, BookingMember, Field, News, User } = require('../models');
 const { getSetting } = require('../services/settings.service');
 const { logActivity } = require('../services/activity.service');
 
@@ -13,11 +13,26 @@ const { logActivity } = require('../services/activity.service');
 async function getSummary(req, res, next) {
   try {
     const userId = req.user.id;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Jakarta',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).format(new Date());
+
+    // Include bookings where user is either the creator OR an invited Polinela teammate
+    const memberRows = await BookingMember.findAll({
+      where: { user_id: userId },
+      attributes: ['booking_id']
+    });
+    const invitedBookingIds = memberRows.map((m) => m.booking_id);
+    const ownerOrMemberWhere = invitedBookingIds.length > 0
+      ? { [Op.or]: [{ user_id: userId }, { id: { [Op.in]: invitedBookingIds } }] }
+      : { user_id: userId };
 
     const activeBookingsCount = await Booking.count({
       where: {
-        user_id: userId,
+        ...ownerOrMemberWhere,
         payment_status: { [Op.in]: ['dp_paid_50', 'fully_paid'] },
         booking_date: { [Op.gte]: today }
       }
@@ -25,13 +40,13 @@ async function getSummary(req, res, next) {
 
     const pendingPaymentCount = await Booking.count({
       where: {
-        user_id: userId,
+        ...ownerOrMemberWhere,
         payment_status: 'pending_hold'
       }
     });
 
     const totalBookingsCount = await Booking.count({
-      where: { user_id: userId }
+      where: ownerOrMemberWhere
     });
 
     const totalExpenditure = await Booking.sum('paid_amount', {
@@ -41,10 +56,10 @@ async function getSummary(req, res, next) {
       }
     }) || 0;
 
-    // Nearest upcoming booking
+    // Nearest upcoming booking (own or invited)
     const nearestBooking = await Booking.findOne({
       where: {
-        user_id: userId,
+        ...ownerOrMemberWhere,
         booking_date: { [Op.gte]: today },
         payment_status: { [Op.ne]: 'expired_cancelled' }
       },
@@ -94,36 +109,72 @@ async function getBookings(req, res, next) {
     const limitNum = Math.min(50, Math.max(1, parseInt(limit, 10) || 10));
     const offset = (pageNum - 1) * limitNum;
 
-    const where = { user_id: userId };
+    const memberRows = await BookingMember.findAll({
+      where: { user_id: userId },
+      attributes: ['booking_id']
+    });
+    const invitedBookingIds = memberRows.map((m) => m.booking_id);
+
+    const conditions = [];
+    if (invitedBookingIds.length > 0) {
+      conditions.push({ [Op.or]: [{ user_id: userId }, { id: { [Op.in]: invitedBookingIds } }] });
+    } else {
+      conditions.push({ user_id: userId });
+    }
+
     if (status && status !== 'all') {
-      where.payment_status = status;
+      conditions.push({ payment_status: status });
     }
     if (from && to) {
-      where.booking_date = { [Op.between]: [from, to] };
+      conditions.push({ booking_date: { [Op.between]: [from, to] } });
     } else if (from) {
-      where.booking_date = { [Op.gte]: from };
+      conditions.push({ booking_date: { [Op.gte]: from } });
     } else if (to) {
-      where.booking_date = { [Op.lte]: to };
+      conditions.push({ booking_date: { [Op.lte]: to } });
     }
     if (q) {
-      where[Op.or] = [
-        { booking_code: { [Op.like]: `%${q.trim()}%` } },
-        { customer_name: { [Op.like]: `%${q.trim()}%` } }
-      ];
+      conditions.push({
+        [Op.or]: [
+          { booking_code: { [Op.like]: `%${q.trim()}%` } },
+          { customer_name: { [Op.like]: `%${q.trim()}%` } }
+        ]
+      });
     }
+
+    const where = conditions.length === 1 ? conditions[0] : { [Op.and]: conditions };
 
     const { count, rows } = await Booking.findAndCountAll({
       where,
-      include: [{ model: Field, as: 'field', attributes: ['id', 'name', 'price_umum', 'price_mahasiswa', 'price_karyawan'] }],
+      include: [
+        { model: Field, as: 'field', attributes: ['id', 'name', 'price_umum', 'price_mahasiswa', 'price_karyawan'] },
+        {
+          model: BookingMember,
+          as: 'members',
+          include: [{
+            model: User,
+            as: 'user',
+            attributes: ['id', 'full_name', 'email', 'category', 'identity_number']
+          }]
+        }
+      ],
+      distinct: true,
       order: [['booking_date', 'DESC'], ['start_hour', 'DESC']],
       limit: limitNum,
       offset
     });
 
+    const formattedRows = rows.map((r) => {
+      const json = r.toJSON();
+      return {
+        ...json,
+        is_invited_member: json.user_id !== userId
+      };
+    });
+
     return res.status(200).json({
       success: true,
       data: {
-        bookings: rows,
+        bookings: formattedRows,
         pagination: {
           total: count,
           page: pageNum,

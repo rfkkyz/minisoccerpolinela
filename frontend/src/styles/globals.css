@@ -25,8 +25,9 @@
   }
 
   h1, h2, h3 {
-    font-family: 'Zen Dots', cursive, sans-serif;
-    letter-spacing: -0.01em;
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    letter-spacing: -0.02em;
+    font-weight: 700;
   }
 
   h4, h5, h6 {
@@ -95,6 +96,49 @@
   }
   .drop-glow-accent {
     filter: drop-shadow(0 0 25px var(--accent-glow));
+  }
+
+  /* Liquid Glass Button Utilities */
+  .btn-liquid-primary {
+    position: relative;
+    background: linear-gradient(180deg, rgba(24, 184, 92, 0.95) 0%, rgba(18, 161, 80, 0.95) 50%, #0A803E 100%);
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    box-shadow: 0 8px 25px rgba(18, 161, 80, 0.35), inset 0 1.5px 2px rgba(255, 255, 255, 0.7), inset 0 -1.5px 1px rgba(0, 0, 0, 0.2);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    transition: all 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    overflow: hidden;
+  }
+  .btn-liquid-primary:hover {
+    background: linear-gradient(180deg, #1FCA67 0%, #12A150 50%, #0B9247 100%);
+    box-shadow: 0 12px 32px rgba(18, 161, 80, 0.48), inset 0 1.5px 2.5px rgba(255, 255, 255, 0.9);
+    transform: translateY(-2px);
+  }
+  .btn-liquid-primary:active {
+    transform: translateY(0) scale(0.98);
+  }
+
+  .btn-liquid-secondary {
+    position: relative;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.85) 50%, rgba(235, 249, 242, 0.80) 100%);
+    color: #071F15;
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    box-shadow: 0 6px 20px rgba(14, 42, 32, 0.06), inset 0 1.5px 2px rgba(255, 255, 255, 0.95), inset 0 -1px 1px rgba(0, 0, 0, 0.04);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    transition: all 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+    overflow: hidden;
+  }
+  .btn-liquid-secondary:hover {
+    background: #ffffff;
+    color: #0B7A3B;
+    border-color: rgba(110, 231, 183, 0.8);
+    box-shadow: 0 10px 28px rgba(18, 161, 80, 0.18), inset 0 1.5px 2px rgba(255, 255, 255, 1);
+    transform: translateY(-2px);
+  }
+  .btn-liquid-secondary:active {
+    transform: translateY(0) scale(0.98);
   }
 }
 

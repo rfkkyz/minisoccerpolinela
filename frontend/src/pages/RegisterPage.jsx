@@ -27,7 +27,7 @@ export function RegisterPage() {
   const [email, setEmail] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
   const [category, setCategory] = useState(
-    ['umum', 'mahasiswa', 'karyawan'].includes(initialCategory) ? initialCategory : 'umum'
+    ['mahasiswa', 'karyawan'].includes(initialCategory) ? initialCategory : 'mahasiswa'
   );
   const [identityNumber, setIdentityNumber] = useState('');
   const [identityFile, setIdentityFile] = useState(null);
@@ -41,14 +41,33 @@ export function RegisterPage() {
   const [error, setError] = useState('');
 
   const categoryOptions = [
-    { value: 'umum', label: 'Umum (Masyarakat Luas)' },
-    { value: 'mahasiswa', label: 'Mahasiswa (Politeknik Negeri Lampung)' },
-    { value: 'karyawan', label: 'Karyawan / Dosen (Politeknik Negeri Lampung)' }
+    { value: 'mahasiswa', label: 'Mahasiswa Polinela (@student.polinela.ac.id)' },
+    { value: 'karyawan', label: 'Karyawan / Dosen Polinela (@polinela.ac.id)' }
   ];
+
+  const handleEmailChange = (val) => {
+    setEmail(val);
+    const lower = val.trim().toLowerCase();
+    if (lower.endsWith('@student.polinela.ac.id')) {
+      setCategory('mahasiswa');
+    } else if (lower.endsWith('@polinela.ac.id')) {
+      setCategory('karyawan');
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+
+    const lowerEmail = (email || '').trim().toLowerCase();
+    const isCampusEmail =
+      lowerEmail.endsWith('@student.polinela.ac.id') || lowerEmail.endsWith('@polinela.ac.id');
+    if (!isCampusEmail) {
+      setError(
+        'Pendaftaran akun khusus Civitas Polinela menggunakan email kampus (@student.polinela.ac.id atau @polinela.ac.id). Untuk masyarakat Umum, silakan klik tombol "Booking Langsung Tanpa Akun" di atas.'
+      );
+      return;
+    }
 
     if (password !== confirmPassword) {
       setError('Konfirmasi kata sandi tidak cocok.');
@@ -120,11 +139,25 @@ export function RegisterPage() {
 
   return (
     <AuthLayout
-      title="Daftar Akun Baru"
-      subtitle="Lengkapi formulir untuk membuat akun reservasi resmi"
-      badge="REGISTRASI AKUN"
-      className="max-w-[560px]"
+      title="Daftar Akun Polinela"
+      subtitle="Khusus email kampus @student.polinela.ac.id / @polinela.ac.id"
+      badge="CIVITAS POLINELA"
+      className="max-w-[540px]"
     >
+      {/* Shortcut Banner for Masyarakat Umum (No Login Needed!) */}
+      <div className="mb-4 px-3.5 py-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-emerald-900">
+          Masyarakat Umum? Langsung pesan tanpa akun.
+        </span>
+        <Link
+          to="/booking"
+          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#0F7D55] hover:bg-[#0B6644] text-white font-bold text-xs shrink-0 transition-colors"
+        >
+          <span>Booking Umum</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </Link>
+      </div>
+
       <form onSubmit={handleSubmit} className="space-y-4">
         {error && (
           <div className="p-3.5 rounded-[12px] bg-rose-50 border border-rose-200 text-[var(--danger)] text-xs font-medium flex items-start gap-2">
@@ -145,13 +178,14 @@ export function RegisterPage() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Input
-            label="Email"
+            label="Email Kampus Polinela"
             type="email"
             required
-            placeholder="nama@email.com"
+            placeholder="npm@student.polinela.ac.id"
             icon={Mail}
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => handleEmailChange(e.target.value)}
+            hint="Wajib @student.polinela.ac.id atau @polinela.ac.id"
           />
 
           <Input

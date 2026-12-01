@@ -6,8 +6,29 @@ import { apiClient } from '../../api';
 import { 
   Menu, X, ChevronDown, ChevronRight, 
   MapPin, Phone, Layers, CheckCircle2, User, LogOut, LayoutDashboard,
-  Calendar, Clock, ShieldCheck, Sparkles, Newspaper
+  Calendar, Clock, ShieldCheck, Sparkles, Newspaper, Info, Tag, Search
 } from 'lucide-react';
+
+const navButtonVariants = {
+  initial: {
+    gap: 0,
+    paddingLeft: ".6rem",
+    paddingRight: ".6rem",
+  },
+  animate: (isExpanded) => ({
+    gap: isExpanded ? ".4rem" : 0,
+    paddingLeft: isExpanded ? ".85rem" : ".6rem",
+    paddingRight: isExpanded ? ".85rem" : ".6rem",
+  }),
+};
+
+const navSpanVariants = {
+  initial: { width: 0, opacity: 0 },
+  animate: { width: "auto", opacity: 1 },
+  exit: { width: 0, opacity: 0 },
+};
+
+const navTransition = { delay: 0.05, type: "spring", bounce: 0.25, duration: 0.45 };
 
 export function PublicNavbar() {
   const navigate = useNavigate();
@@ -22,6 +43,7 @@ export function PublicNavbar() {
 
   // Dropdowns state: 'tentang' | 'tarif' | 'jadwal' | 'berita' | 'booking' | 'user' | null
   const [activeDropdown, setActiveDropdown] = useState(null);
+  const [hoveredTab, setHoveredTab] = useState(null);
   const hoverTimeoutRef = useRef(null);
   const navRef = useRef(null);
 
@@ -36,6 +58,7 @@ export function PublicNavbar() {
   // Fields state for Tarif dropdown
   const [fields, setFields] = useState([]);
   const [fieldsLoading, setFieldsLoading] = useState(true);
+  const hasMultipleFields = Array.isArray(fields) && fields.length > 1;
 
   // 1. Fetch fields for the Tarif dropdown on mount
   useEffect(() => {
@@ -148,7 +171,7 @@ export function PublicNavbar() {
     return false;
   };
 
-  const bookingTargetUrl = user ? '/dashboard/booking' : '/#jadwal';
+  const bookingTargetUrl = user ? '/dashboard/booking' : '/booking';
 
   return (
     <>
@@ -160,13 +183,13 @@ export function PublicNavbar() {
         Lewati ke konten
       </a>
 
-      {/* Main Navbar Bar */}
+      {/* Main Navbar Bar with Liquid Glass */}
       <header
         ref={navRef}
-        className={`sticky top-0 z-[100] w-full transition-all duration-200 ease-out select-none ${
+        className={`sticky top-0 z-[100] w-full transition-all duration-300 ease-out select-none ${
           scrolled
-            ? 'h-[62px] bg-white/95 backdrop-blur-md border-b border-[#DCE8E0] shadow-[0_4px_20px_rgba(14,42,32,0.06)]'
-            : 'h-[64px] lg:h-[68px] bg-white/90 backdrop-blur-md border-b border-black/[0.06]'
+            ? 'h-[64px] bg-white/80 backdrop-blur-2xl border-b border-white/60 shadow-[0_8px_32px_rgba(14,42,32,0.06)]'
+            : 'h-[66px] lg:h-[70px] bg-white/70 backdrop-blur-xl border-b border-white/50 shadow-xs'
         }`}
       >
         <div className="max-w-[1440px] h-full mx-auto px-5 sm:px-8 flex items-center justify-between">
@@ -174,7 +197,7 @@ export function PublicNavbar() {
           {/* ======================================================== */}
           {/* LEFT GROUP: LOGO + ADJACENT NAVIGATION LINKS (Mistral)   */}
           {/* ======================================================== */}
-          <div className="flex items-center gap-7 lg:gap-9">
+          <div className="flex items-center gap-5 lg:gap-7">
             
             {/* Logo */}
             <Link
@@ -188,7 +211,7 @@ export function PublicNavbar() {
               aria-label="Polisoccer Beranda"
               className="inline-flex items-center gap-2.5 group cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#12A150] rounded-lg"
             >
-              <div className="w-8 h-8 rounded-lg bg-white p-1 border border-[#DCE8E0] shadow-2xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-200">
+              <div className="w-8 h-8 rounded-lg bg-white p-1 border border-white/80 shadow-2xs flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform duration-200">
                 <img src="/logo-polinela.png" alt="Logo Polinela" className="w-full h-full object-contain" />
               </div>
               <span className="font-extrabold text-[20px] lg:text-[22px] tracking-tight uppercase leading-none font-sans flex items-center">
@@ -197,298 +220,495 @@ export function PublicNavbar() {
               </span>
             </Link>
 
-            {/* Navigation Links directly adjacent to Logo */}
+            {/* Liquid Glass Expandable Navigation Tabs */}
             <nav
               aria-label="Navigasi Utama"
-              className="hidden md:flex items-center gap-1 lg:gap-1.5"
+              className="hidden md:flex items-center gap-0.5 p-1 rounded-full bg-white/60 backdrop-blur-xl border border-white/80 shadow-[0_4px_20px_rgba(14,42,32,0.05),inset_0_1px_1px_rgba(255,255,255,0.9)] ring-1 ring-black/[0.04]"
             >
               {/* 1. TENTANG (with chevron) */}
-              <div
-                className="relative"
-                onMouseEnter={() => handleMouseEnter('tentang')}
-                onMouseLeave={handleMouseLeave}
-              >
-                <button
-                  type="button"
-                  onClick={() => setActiveDropdown(activeDropdown === 'tentang' ? null : 'tentang')}
-                  className={`h-9 px-3 rounded-lg font-sans text-[14px] transition-colors duration-150 inline-flex items-center gap-1.5 cursor-pointer ${
-                    isItemActive('tentang') || activeDropdown === 'tentang'
-                      ? 'font-semibold text-[#0E2A20] bg-black/[0.04]'
-                      : 'font-medium text-[#2C3E35] hover:text-[#0E2A20] hover:bg-black/[0.03]'
-                  }`}
-                >
-                  <span>Tentang</span>
-                  <ChevronDown
-                    className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                      activeDropdown === 'tentang' ? 'rotate-180 text-[#12A150]' : 'text-slate-400'
-                    }`}
-                  />
-                </button>
-
-                {/* Dropdown Panel "Tentang" */}
-                <AnimatePresence>
-                  {activeDropdown === 'tentang' && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: 6 }}
-                      transition={{ duration: 0.15 }}
-                      className="absolute top-[calc(100%+6px)] left-0 w-[340px] bg-white rounded-2xl p-2 border border-[#DCE8E0] shadow-[0_20px_50px_rgba(14,42,32,0.12)] z-50 space-y-1"
+              {(() => {
+                const isSelected = isItemActive('tentang') || activeDropdown === 'tentang';
+                const isExpanded = isSelected || hoveredTab === 'tentang';
+                return (
+                  <div
+                    className="relative"
+                    onMouseEnter={() => {
+                      setHoveredTab('tentang');
+                      handleMouseEnter('tentang');
+                    }}
+                    onMouseLeave={() => {
+                      setHoveredTab(null);
+                      handleMouseLeave();
+                    }}
+                  >
+                    <motion.button
+                      type="button"
+                      variants={navButtonVariants}
+                      initial={false}
+                      animate="animate"
+                      custom={isExpanded}
+                      transition={navTransition}
+                      onClick={() => setActiveDropdown(activeDropdown === 'tentang' ? null : 'tentang')}
+                      className={`h-8 sm:h-9 rounded-full font-sans text-xs sm:text-[13px] inline-flex items-center transition-all duration-200 cursor-pointer select-none ${
+                        isSelected
+                          ? 'bg-emerald-500/15 text-[#0A803E] font-bold shadow-xs border border-emerald-500/20'
+                          : 'text-slate-600 hover:text-[#0E2A20] hover:bg-black/[0.04]'
+                      }`}
                     >
-                      <button
-                        type="button"
-                        onClick={(e) => handleNavClick('#tentang', e)}
-                        className="w-full text-left p-2.5 rounded-xl flex items-center gap-3 transition-colors hover:bg-[#F0F8F3] group cursor-pointer"
-                      >
-                        <div className="w-9 h-9 rounded-lg bg-[#E1ECE6] flex items-center justify-center text-[#0E2A20] group-hover:bg-[#12A150] group-hover:text-white transition-colors shrink-0">
-                          <Layers className="w-4 h-4" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="text-[14px] font-semibold text-[#0E2A20] leading-tight">Cara Kerja</div>
-                          <div className="text-[12px] text-slate-500 truncate">Alur reservasi online bebas bentrok</div>
-                        </div>
-                        <ChevronRight className="w-4 h-4 text-[#12A150] opacity-0 group-hover:opacity-100 transition-opacity" />
-                      </button>
+                      <Info size={16} className="shrink-0" />
+                      <AnimatePresence initial={false}>
+                        {isExpanded && (
+                          <motion.span
+                            variants={navSpanVariants}
+                            initial="initial"
+                            animate="animate"
+                            exit="exit"
+                            transition={navTransition}
+                            className="overflow-hidden whitespace-nowrap inline-flex items-center gap-1"
+                          >
+                            <span>Tentang</span>
+                            <ChevronDown
+                              className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                                activeDropdown === 'tentang' ? 'rotate-180 text-[#12A150]' : 'text-slate-400'
+                              }`}
+                            />
+                          </motion.span>
+                        )}
+                      </AnimatePresence>
+                    </motion.button>
 
-                      <a
-                        href="https://wa.me/628117200000?text=Halo%20Admin%20Polisoccer%2C%20saya%20ingin%20bertanya%20tentang%20reservasi%20lapangan"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={() => setActiveDropdown(null)}
-                        className="w-full text-left p-2.5 rounded-xl flex items-center gap-3 transition-colors hover:bg-[#F0F8F3] group cursor-pointer"
-                      >
-                        <div className="w-9 h-9 rounded-lg bg-[#E1ECE6] flex items-center justify-center text-[#0E2A20] group-hover:bg-[#12A150] group-hover:text-white transition-colors shrink-0">
-                          <Phone className="w-4 h-4" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="text-[14px] font-semibold text-[#0E2A20] leading-tight">Kontak Admin</div>
-                          <div className="text-[12px] text-slate-500 truncate">Layanan WhatsApp BPU Polinela</div>
-                        </div>
-                        <ChevronRight className="w-4 h-4 text-[#12A150] opacity-0 group-hover:opacity-100 transition-opacity" />
-                      </a>
-
-                      <button
-                        type="button"
-                        onClick={(e) => handleNavClick('#tentang', e)}
-                        className="w-full text-left p-2.5 rounded-xl flex items-center gap-3 transition-colors hover:bg-[#F0F8F3] group cursor-pointer"
-                      >
-                        <div className="w-9 h-9 rounded-lg bg-[#E1ECE6] flex items-center justify-center text-[#0E2A20] group-hover:bg-[#12A150] group-hover:text-white transition-colors shrink-0">
-                          <MapPin className="w-4 h-4" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="text-[14px] font-semibold text-[#0E2A20] leading-tight">Lokasi Lapangan</div>
-                          <div className="text-[12px] text-slate-500 truncate">Kampus Politeknik Negeri Lampung</div>
-                        </div>
-                        <ChevronRight className="w-4 h-4 text-[#12A150] opacity-0 group-hover:opacity-100 transition-opacity" />
-                      </button>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-
-              {/* 2. TARIF (with chevron) */}
-              <div
-                className="relative"
-                onMouseEnter={() => handleMouseEnter('tarif')}
-                onMouseLeave={handleMouseLeave}
-              >
-                <button
-                  type="button"
-                  onClick={() => setActiveDropdown(activeDropdown === 'tarif' ? null : 'tarif')}
-                  className={`h-9 px-3 rounded-lg font-sans text-[14px] transition-colors duration-150 inline-flex items-center gap-1.5 cursor-pointer ${
-                    isItemActive('tarif') || activeDropdown === 'tarif'
-                      ? 'font-semibold text-[#0E2A20] bg-black/[0.04]'
-                      : 'font-medium text-[#2C3E35] hover:text-[#0E2A20] hover:bg-black/[0.03]'
-                  }`}
-                >
-                  <span>Tarif</span>
-                  <ChevronDown
-                    className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                      activeDropdown === 'tarif' ? 'rotate-180 text-[#12A150]' : 'text-slate-400'
-                    }`}
-                  />
-                </button>
-
-                {/* Dropdown Panel "Tarif" */}
-                <AnimatePresence>
-                  {activeDropdown === 'tarif' && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: 6 }}
-                      transition={{ duration: 0.15 }}
-                      className="absolute top-[calc(100%+6px)] left-0 w-[340px] bg-white rounded-2xl p-2 border border-[#DCE8E0] shadow-[0_20px_50px_rgba(14,42,32,0.12)] z-50 space-y-1"
-                    >
-                      {fieldsLoading ? (
-                        <div className="p-3 space-y-2">
-                          <div className="h-10 bg-slate-50 rounded-lg animate-pulse" />
-                        </div>
-                      ) : (
-                        fields.slice(0, 3).map((f) => {
-                          const lowestPrice = Math.min(
-                            Number(f.price_mahasiswa || f.prices?.mahasiswa || 100000),
-                            Number(f.price_karyawan || f.prices?.karyawan || 120000),
-                            Number(f.price_umum || f.prices?.umum || 150000)
-                          );
-                          return (
-                            <button
-                              key={f.id}
-                              type="button"
-                              onClick={(e) => handleNavClick('#tarif', e)}
-                              className="w-full text-left p-2.5 rounded-xl flex items-center gap-3 transition-colors hover:bg-[#F0F8F3] group cursor-pointer"
-                            >
-                              <div className="w-9 h-9 rounded-lg bg-[#E1ECE6] flex items-center justify-center text-[#0E2A20] group-hover:bg-[#12A150] group-hover:text-white transition-colors shrink-0">
-                                <CheckCircle2 className="w-4 h-4" />
-                              </div>
-                              <div className="flex-1 min-w-0">
-                                <div className="text-[14px] font-semibold text-[#0E2A20] leading-tight truncate">
-                                  {f.name || f.nama}
-                                </div>
-                                <div className="text-[12px] text-slate-500 truncate">
-                                  Mulai Rp{lowestPrice.toLocaleString('id-ID')} / jam
-                                </div>
-                              </div>
-                              <ChevronRight className="w-4 h-4 text-[#12A150] opacity-0 group-hover:opacity-100 transition-opacity" />
-                            </button>
-                          );
-                        })
-                      )}
-
-                      <div className="pt-2 border-t border-slate-100 px-2 pb-1">
-                        <button
-                          type="button"
-                          onClick={(e) => handleNavClick('#tarif', e)}
-                          className="w-full text-left text-[12px] font-bold text-[#12A150] hover:text-[#0E2A20] flex items-center justify-between cursor-pointer py-1"
+                    {/* Dropdown Panel "Tentang" with Liquid Glass */}
+                    <AnimatePresence>
+                      {activeDropdown === 'tentang' && (
+                        <motion.div
+                          initial={{ opacity: 0, y: 6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={{ opacity: 0, y: 6 }}
+                          transition={{ duration: 0.15 }}
+                          className="absolute top-[calc(100%+8px)] left-0 w-[340px] bg-white/90 backdrop-blur-2xl rounded-2xl p-2 border border-white/80 shadow-[0_20px_50px_rgba(14,42,32,0.12)] z-50 space-y-1"
                         >
-                          <span>Lihat Kalkulator Tarif Lengkap</span>
-                          <ChevronRight className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
+                          <button
+                            type="button"
+                            onClick={(e) => handleNavClick('#tentang', e)}
+                            className="w-full text-left p-2.5 rounded-xl flex items-center gap-3 transition-colors hover:bg-[#F0F8F3] group cursor-pointer"
+                          >
+                            <div className="w-9 h-9 rounded-lg bg-[#E1ECE6] flex items-center justify-center text-[#0E2A20] group-hover:bg-[#12A150] group-hover:text-white transition-colors shrink-0">
+                              <Layers className="w-4 h-4" />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <div className="text-[14px] font-semibold text-[#0E2A20] leading-tight">Cara Kerja</div>
+                              <div className="text-[12px] text-slate-500 truncate">Alur reservasi online bebas bentrok</div>
+                            </div>
+                            <ChevronRight className="w-4 h-4 text-[#12A150] opacity-0 group-hover:opacity-100 transition-opacity" />
+                          </button>
 
-              {/* 3. JADWAL (with chevron indicator) */}
-              <div
-                className="relative"
-                onMouseEnter={() => handleMouseEnter('jadwal')}
-                onMouseLeave={handleMouseLeave}
-              >
-                <button
-                  type="button"
-                  onClick={(e) => handleNavClick('#jadwal', e)}
-                  className={`h-9 px-3 rounded-lg font-sans text-[14px] transition-colors duration-150 inline-flex items-center gap-1.5 cursor-pointer ${
-                    isItemActive('jadwal') || activeDropdown === 'jadwal'
-                      ? 'font-semibold text-[#0E2A20] bg-black/[0.04]'
-                      : 'font-medium text-[#2C3E35] hover:text-[#0E2A20] hover:bg-black/[0.03]'
-                  }`}
-                >
-                  <span>Jadwal</span>
-                  <ChevronDown
-                    className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                      activeDropdown === 'jadwal' ? 'rotate-180 text-[#12A150]' : 'text-slate-400'
-                    }`}
-                  />
-                </button>
+                          <a
+                            href="https://wa.me/628117200000?text=Halo%20Admin%20Polisoccer%2C%20saya%20ingin%20bertanya%20tentang%20reservasi%20lapangan"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={() => setActiveDropdown(null)}
+                            className="w-full text-left p-2.5 rounded-xl flex items-center gap-3 transition-colors hover:bg-[#F0F8F3] group cursor-pointer"
+                          >
+                            <div className="w-9 h-9 rounded-lg bg-[#E1ECE6] flex items-center justify-center text-[#0E2A20] group-hover:bg-[#12A150] group-hover:text-white transition-colors shrink-0">
+                              <Phone className="w-4 h-4" />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <div className="text-[14px] font-semibold text-[#0E2A20] leading-tight">Kontak Admin</div>
+                              <div className="text-[12px] text-slate-500 truncate">Layanan WhatsApp BPU Polinela</div>
+                            </div>
+                            <ChevronRight className="w-4 h-4 text-[#12A150] opacity-0 group-hover:opacity-100 transition-opacity" />
+                          </a>
 
-                {/* Dropdown Panel "Jadwal" */}
-                <AnimatePresence>
-                  {activeDropdown === 'jadwal' && (
-                    <motion.div
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: 6 }}
-                      transition={{ duration: 0.15 }}
-                      className="absolute top-[calc(100%+6px)] left-0 w-[300px] bg-white rounded-2xl p-2 border border-[#DCE8E0] shadow-[0_20px_50px_rgba(14,42,32,0.12)] z-50 space-y-1"
+                          <button
+                            type="button"
+                            onClick={(e) => handleNavClick('#tentang', e)}
+                            className="w-full text-left p-2.5 rounded-xl flex items-center gap-3 transition-colors hover:bg-[#F0F8F3] group cursor-pointer"
+                          >
+                            <div className="w-9 h-9 rounded-lg bg-[#E1ECE6] flex items-center justify-center text-[#0E2A20] group-hover:bg-[#12A150] group-hover:text-white transition-colors shrink-0">
+                              <MapPin className="w-4 h-4" />
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <div className="text-[14px] font-semibold text-[#0E2A20] leading-tight">Lokasi Lapangan</div>
+                              <div className="text-[12px] text-slate-500 truncate">Kampus Politeknik Negeri Lampung</div>
+                            </div>
+                            <ChevronRight className="w-4 h-4 text-[#12A150] opacity-0 group-hover:opacity-100 transition-opacity" />
+                          </button>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                );
+              })()}
+
+              {/* 2. TARIF (Dropdown if > 1 lapangan, direct link if only 1) */}
+              {(() => {
+                const isSelected = isItemActive('tarif') || activeDropdown === 'tarif';
+                const isExpanded = isSelected || hoveredTab === 'tarif';
+
+                if (hasMultipleFields) {
+                  return (
+                    <div
+                      className="relative"
+                      onMouseEnter={() => {
+                        setHoveredTab('tarif');
+                        handleMouseEnter('tarif');
+                      }}
+                      onMouseLeave={() => {
+                        setHoveredTab(null);
+                        handleMouseLeave();
+                      }}
                     >
-                      <button
+                      <motion.button
                         type="button"
+                        variants={navButtonVariants}
+                        initial={false}
+                        animate="animate"
+                        custom={isExpanded}
+                        transition={navTransition}
+                        onClick={() => setActiveDropdown(activeDropdown === 'tarif' ? null : 'tarif')}
+                        className={`h-8 sm:h-9 rounded-full font-sans text-xs sm:text-[13px] inline-flex items-center transition-all duration-200 cursor-pointer select-none ${
+                          isSelected
+                            ? 'bg-emerald-500/15 text-[#0A803E] font-bold shadow-xs border border-emerald-500/20'
+                            : 'text-slate-600 hover:text-[#0E2A20] hover:bg-black/[0.04]'
+                        }`}
+                      >
+                        <Tag size={16} className="shrink-0" />
+                        <AnimatePresence initial={false}>
+                          {isExpanded && (
+                            <motion.span
+                              variants={navSpanVariants}
+                              initial="initial"
+                              animate="animate"
+                              exit="exit"
+                              transition={navTransition}
+                              className="overflow-hidden whitespace-nowrap inline-flex items-center gap-1"
+                            >
+                              <span>Tarif</span>
+                              <ChevronDown
+                                className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                                  activeDropdown === 'tarif' ? 'rotate-180 text-[#12A150]' : 'text-slate-400'
+                                }`}
+                              />
+                            </motion.span>
+                          )}
+                        </AnimatePresence>
+                      </motion.button>
+
+                      {/* Dropdown Panel "Tarif" with Liquid Glass */}
+                      <AnimatePresence>
+                        {activeDropdown === 'tarif' && (
+                          <motion.div
+                            initial={{ opacity: 0, y: 6 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: 6 }}
+                            transition={{ duration: 0.15 }}
+                            className="absolute top-[calc(100%+8px)] left-0 w-[340px] bg-white/90 backdrop-blur-2xl rounded-2xl p-2 border border-white/80 shadow-[0_20px_50px_rgba(14,42,32,0.12)] z-50 space-y-1"
+                          >
+                            {fieldsLoading ? (
+                              <div className="p-3 space-y-2">
+                                <div className="h-10 bg-slate-50 rounded-lg animate-pulse" />
+                              </div>
+                            ) : (
+                              fields.slice(0, 3).map((f) => {
+                                const lowestPrice = Math.min(
+                                  Number(f.price_mahasiswa || f.prices?.mahasiswa || 100000),
+                                  Number(f.price_karyawan || f.prices?.karyawan || 120000),
+                                  Number(f.price_umum || f.prices?.umum || 150000)
+                                );
+                                return (
+                                  <button
+                                    key={f.id}
+                                    type="button"
+                                    onClick={(e) => handleNavClick('#tarif', e)}
+                                    className="w-full text-left p-2.5 rounded-xl flex items-center gap-3 transition-colors hover:bg-[#F0F8F3] group cursor-pointer"
+                                  >
+                                    <div className="w-9 h-9 rounded-lg bg-[#E1ECE6] flex items-center justify-center text-[#0E2A20] group-hover:bg-[#12A150] group-hover:text-white transition-colors shrink-0">
+                                      <CheckCircle2 className="w-4 h-4" />
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                      <div className="text-[14px] font-semibold text-[#0E2A20] leading-tight truncate">
+                                        {f.name || f.nama}
+                                      </div>
+                                      <div className="text-[12px] text-slate-500 truncate">
+                                        Mulai Rp{lowestPrice.toLocaleString('id-ID')} / jam
+                                      </div>
+                                    </div>
+                                    <ChevronRight className="w-4 h-4 text-[#12A150] opacity-0 group-hover:opacity-100 transition-opacity" />
+                                  </button>
+                                );
+                              })
+                            )}
+
+                            <div className="pt-2 border-t border-slate-100 px-2 pb-1">
+                              <button
+                                type="button"
+                                onClick={(e) => handleNavClick('#tarif', e)}
+                                className="w-full text-left text-[12px] font-bold text-[#12A150] hover:text-[#0E2A20] flex items-center justify-between cursor-pointer py-1"
+                              >
+                                <span>Lihat Kalkulator Tarif Lengkap</span>
+                                <ChevronRight className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  );
+                }
+
+                // If only 1 field: clean direct link with Expandable animation
+                return (
+                  <motion.button
+                    key="tarif-direct"
+                    type="button"
+                    variants={navButtonVariants}
+                    initial={false}
+                    animate="animate"
+                    custom={isExpanded}
+                    transition={navTransition}
+                    onMouseEnter={() => setHoveredTab('tarif')}
+                    onMouseLeave={() => setHoveredTab(null)}
+                    onClick={(e) => handleNavClick('#tarif', e)}
+                    className={`h-8 sm:h-9 rounded-full font-sans text-xs sm:text-[13px] inline-flex items-center transition-all duration-200 cursor-pointer select-none ${
+                      isSelected
+                        ? 'bg-emerald-500/15 text-[#0A803E] font-bold shadow-xs border border-emerald-500/20'
+                        : 'text-slate-600 hover:text-[#0E2A20] hover:bg-black/[0.04]'
+                    }`}
+                  >
+                    <Tag size={16} className="shrink-0" />
+                    <AnimatePresence initial={false}>
+                      {isExpanded && (
+                        <motion.span
+                          variants={navSpanVariants}
+                          initial="initial"
+                          animate="animate"
+                          exit="exit"
+                          transition={navTransition}
+                          className="overflow-hidden whitespace-nowrap"
+                        >
+                          Tarif
+                        </motion.span>
+                      )}
+                    </AnimatePresence>
+                  </motion.button>
+                );
+              })()}
+
+              {/* 3. JADWAL (Dropdown if > 1 lapangan, direct link if only 1) */}
+              {(() => {
+                const isSelected = isItemActive('jadwal') || activeDropdown === 'jadwal';
+                const isExpanded = isSelected || hoveredTab === 'jadwal';
+
+                if (hasMultipleFields) {
+                  return (
+                    <div
+                      className="relative"
+                      onMouseEnter={() => {
+                        setHoveredTab('jadwal');
+                        handleMouseEnter('jadwal');
+                      }}
+                      onMouseLeave={() => {
+                        setHoveredTab(null);
+                        handleMouseLeave();
+                      }}
+                    >
+                      <motion.button
+                        type="button"
+                        variants={navButtonVariants}
+                        initial={false}
+                        animate="animate"
+                        custom={isExpanded}
+                        transition={navTransition}
                         onClick={(e) => handleNavClick('#jadwal', e)}
-                        className="w-full text-left p-2.5 rounded-xl flex items-center gap-3 transition-colors hover:bg-[#F0F8F3] group cursor-pointer"
+                        className={`h-8 sm:h-9 rounded-full font-sans text-xs sm:text-[13px] inline-flex items-center transition-all duration-200 cursor-pointer select-none ${
+                          isSelected
+                            ? 'bg-emerald-500/15 text-[#0A803E] font-bold shadow-xs border border-emerald-500/20'
+                            : 'text-slate-600 hover:text-[#0E2A20] hover:bg-black/[0.04]'
+                        }`}
                       >
-                        <div className="w-9 h-9 rounded-lg bg-[#E1ECE6] flex items-center justify-center text-[#0E2A20] group-hover:bg-[#12A150] group-hover:text-white transition-colors shrink-0">
-                          <Calendar className="w-4 h-4" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="text-[14px] font-semibold text-[#0E2A20] leading-tight">Kalender Lapangan</div>
-                          <div className="text-[12px] text-slate-500 truncate">Cek slot ketersediaan per jam</div>
-                        </div>
-                        <ChevronRight className="w-4 h-4 text-[#12A150] opacity-0 group-hover:opacity-100 transition-opacity" />
-                      </button>
+                        <Calendar size={16} className="shrink-0" />
+                        <AnimatePresence initial={false}>
+                          {isExpanded && (
+                            <motion.span
+                              variants={navSpanVariants}
+                              initial="initial"
+                              animate="animate"
+                              exit="exit"
+                              transition={navTransition}
+                              className="overflow-hidden whitespace-nowrap inline-flex items-center gap-1"
+                            >
+                              <span>Jadwal</span>
+                              <ChevronDown
+                                className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                                  activeDropdown === 'jadwal' ? 'rotate-180 text-[#12A150]' : 'text-slate-400'
+                                }`}
+                              />
+                            </motion.span>
+                          )}
+                        </AnimatePresence>
+                      </motion.button>
 
-                      <div className="px-3 py-2 bg-emerald-50/60 rounded-xl flex items-center gap-2 text-xs text-[#0A803E] font-medium">
-                        <Clock className="w-3.5 h-3.5 shrink-0" />
-                        <span>Operasional: 06:00 – 24:00 WIB</span>
-                      </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
+                      {/* Dropdown Panel "Jadwal" with Liquid Glass */}
+                      <AnimatePresence>
+                        {activeDropdown === 'jadwal' && (
+                          <motion.div
+                            initial={{ opacity: 0, y: 6 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: 6 }}
+                            transition={{ duration: 0.15 }}
+                            className="absolute top-[calc(100%+8px)] left-0 w-[300px] bg-white/90 backdrop-blur-2xl rounded-2xl p-2 border border-white/80 shadow-[0_20px_50px_rgba(14,42,32,0.12)] z-50 space-y-1"
+                          >
+                            {fields.slice(0, 3).map((f) => (
+                              <button
+                                key={f.id}
+                                type="button"
+                                onClick={(e) => handleNavClick('#jadwal', e)}
+                                className="w-full text-left p-2.5 rounded-xl flex items-center gap-3 transition-colors hover:bg-[#F0F8F3] group cursor-pointer"
+                              >
+                                <div className="w-9 h-9 rounded-lg bg-[#E1ECE6] flex items-center justify-center text-[#0E2A20] group-hover:bg-[#12A150] group-hover:text-white transition-colors shrink-0">
+                                  <Calendar className="w-4 h-4" />
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <div className="text-[14px] font-semibold text-[#0E2A20] leading-tight truncate">
+                                    {f.name || f.nama}
+                                  </div>
+                                  <div className="text-[12px] text-slate-500 truncate">
+                                    Cek slot ketersediaan per jam
+                                  </div>
+                                </div>
+                                <ChevronRight className="w-4 h-4 text-[#12A150] opacity-0 group-hover:opacity-100 transition-opacity" />
+                              </button>
+                            ))}
+                          </motion.div>
+                        )}
+                      </AnimatePresence>
+                    </div>
+                  );
+                }
 
-              {/* 4. BERITA (with chevron indicator) */}
-              <div
-                className="relative"
-                onMouseEnter={() => handleMouseEnter('berita')}
-                onMouseLeave={handleMouseLeave}
-              >
-                <button
-                  type="button"
-                  onClick={(e) => handleNavClick('#berita', e)}
-                  className={`h-9 px-3 rounded-lg font-sans text-[14px] transition-colors duration-150 inline-flex items-center gap-1.5 cursor-pointer ${
-                    isItemActive('berita') || activeDropdown === 'berita'
-                      ? 'font-semibold text-[#0E2A20] bg-black/[0.04]'
-                      : 'font-medium text-[#2C3E35] hover:text-[#0E2A20] hover:bg-black/[0.03]'
-                  }`}
-                >
-                  <span>Berita</span>
-                  <ChevronDown
-                    className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                      activeDropdown === 'berita' ? 'rotate-180 text-[#12A150]' : 'text-slate-400'
+                // If only 1 field: clean direct link with Expandable animation
+                return (
+                  <motion.button
+                    key="jadwal-direct"
+                    type="button"
+                    variants={navButtonVariants}
+                    initial={false}
+                    animate="animate"
+                    custom={isExpanded}
+                    transition={navTransition}
+                    onMouseEnter={() => setHoveredTab('jadwal')}
+                    onMouseLeave={() => setHoveredTab(null)}
+                    onClick={(e) => handleNavClick('#jadwal', e)}
+                    className={`h-8 sm:h-9 rounded-full font-sans text-xs sm:text-[13px] inline-flex items-center transition-all duration-200 cursor-pointer select-none ${
+                      isSelected
+                        ? 'bg-emerald-500/15 text-[#0A803E] font-bold shadow-xs border border-emerald-500/20'
+                        : 'text-slate-600 hover:text-[#0E2A20] hover:bg-black/[0.04]'
                     }`}
-                  />
-                </button>
+                  >
+                    <Calendar size={16} className="shrink-0" />
+                    <AnimatePresence initial={false}>
+                      {isExpanded && (
+                        <motion.span
+                          variants={navSpanVariants}
+                          initial="initial"
+                          animate="animate"
+                          exit="exit"
+                          transition={navTransition}
+                          className="overflow-hidden whitespace-nowrap"
+                        >
+                          Jadwal
+                        </motion.span>
+                      )}
+                    </AnimatePresence>
+                  </motion.button>
+                );
+              })()}
 
-                {/* Dropdown Panel "Berita" */}
-                <AnimatePresence>
-                  {activeDropdown === 'berita' && (
+              {/* 4. BERITA (Direct link with Expandable animation) */}
+              {(() => {
+                const isSelected = isItemActive('berita') || activeDropdown === 'berita';
+                const isExpanded = isSelected || hoveredTab === 'berita';
+                return (
+                  <motion.button
+                    type="button"
+                    variants={navButtonVariants}
+                    initial={false}
+                    animate="animate"
+                    custom={isExpanded}
+                    transition={navTransition}
+                    onMouseEnter={() => setHoveredTab('berita')}
+                    onMouseLeave={() => setHoveredTab(null)}
+                    onClick={(e) => handleNavClick('#berita', e)}
+                    className={`h-8 sm:h-9 rounded-full font-sans text-xs sm:text-[13px] inline-flex items-center transition-all duration-200 cursor-pointer select-none ${
+                      isSelected
+                        ? 'bg-emerald-500/15 text-[#0A803E] font-bold shadow-xs border border-emerald-500/20'
+                        : 'text-slate-600 hover:text-[#0E2A20] hover:bg-black/[0.04]'
+                    }`}
+                  >
+                    <Newspaper size={16} className="shrink-0" />
+                    <AnimatePresence initial={false}>
+                      {isExpanded && (
+                        <motion.span
+                          variants={navSpanVariants}
+                          initial="initial"
+                          animate="animate"
+                          exit="exit"
+                          transition={navTransition}
+                          className="overflow-hidden whitespace-nowrap"
+                        >
+                          Berita
+                        </motion.span>
+                      )}
+                    </AnimatePresence>
+                  </motion.button>
+                );
+              })()}
+
+              {/* Separator */}
+              <div className="mx-1 h-[18px] w-[1px] bg-slate-300/60" aria-hidden="true" />
+
+              {/* 5. CEK STATUS (Direct link with Expandable animation) */}
+              {(() => {
+                const isSelected = isItemActive('', '/cek-status');
+                const isExpanded = isSelected || hoveredTab === 'status';
+                return (
+                  <Link
+                    to="/cek-status"
+                    onMouseEnter={() => setHoveredTab('status')}
+                    onMouseLeave={() => setHoveredTab(null)}
+                    className="inline-block"
+                  >
                     <motion.div
-                      initial={{ opacity: 0, y: 6 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: 6 }}
-                      transition={{ duration: 0.15 }}
-                      className="absolute top-[calc(100%+6px)] left-0 w-[300px] bg-white rounded-2xl p-2 border border-[#DCE8E0] shadow-[0_20px_50px_rgba(14,42,32,0.12)] z-50 space-y-1"
+                      variants={navButtonVariants}
+                      initial={false}
+                      animate="animate"
+                      custom={isExpanded}
+                      transition={navTransition}
+                      className={`h-8 sm:h-9 rounded-full font-sans text-xs sm:text-[13px] inline-flex items-center transition-all duration-200 cursor-pointer select-none ${
+                        isSelected
+                          ? 'bg-emerald-500/15 text-[#0A803E] font-bold shadow-xs border border-emerald-500/20'
+                          : 'text-slate-600 hover:text-[#0E2A20] hover:bg-black/[0.04]'
+                      }`}
                     >
-                      <button
-                        type="button"
-                        onClick={(e) => handleNavClick('#berita', e)}
-                        className="w-full text-left p-2.5 rounded-xl flex items-center gap-3 transition-colors hover:bg-[#F0F8F3] group cursor-pointer"
-                      >
-                        <div className="w-9 h-9 rounded-lg bg-[#E1ECE6] flex items-center justify-center text-[#0E2A20] group-hover:bg-[#12A150] group-hover:text-white transition-colors shrink-0">
-                          <Newspaper className="w-4 h-4" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="text-[14px] font-semibold text-[#0E2A20] leading-tight">Pengumuman & Liputan</div>
-                          <div className="text-[12px] text-slate-500 truncate">Kabar kegiatan & turnamen</div>
-                        </div>
-                        <ChevronRight className="w-4 h-4 text-[#12A150] opacity-0 group-hover:opacity-100 transition-opacity" />
-                      </button>
+                      <Search size={15} className="shrink-0" />
+                      <AnimatePresence initial={false}>
+                        {isExpanded && (
+                          <motion.span
+                            variants={navSpanVariants}
+                            initial="initial"
+                            animate="animate"
+                            exit="exit"
+                            transition={navTransition}
+                            className="overflow-hidden whitespace-nowrap"
+                          >
+                            Cek Status
+                          </motion.span>
+                        )}
+                      </AnimatePresence>
                     </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-
-              {/* 5. CEK TIKET (Direct link) */}
-              <Link
-                to="/cek-tiket"
-                className={`h-9 px-3 rounded-lg font-sans text-[14px] transition-colors duration-150 inline-flex items-center cursor-pointer ${
-                  isItemActive('', '/cek-tiket')
-                    ? 'font-semibold text-[#0E2A20] bg-black/[0.04]'
-                    : 'font-medium text-[#2C3E35] hover:text-[#0E2A20] hover:bg-black/[0.03]'
-                }`}
-              >
-                Cek Tiket
-              </Link>
+                  </Link>
+                );
+              })()}
             </nav>
 
           </div>
@@ -500,16 +720,16 @@ export function PublicNavbar() {
             
             {!user ? (
               <>
-                {/* Button 1: Masuk > (Clean rectangular with right chevron) */}
+                {/* Button 1: Masuk (Liquid Glass White Capsule) */}
                 <Link
                   to="/login"
-                  className="group hidden sm:inline-flex items-center gap-1.5 h-9 px-3.5 lg:px-4 rounded-lg bg-black/[0.04] hover:bg-black/[0.08] text-[#0E2A20] font-sans font-medium text-xs lg:text-[13px] border border-black/[0.08] transition-all duration-150 cursor-pointer"
+                  className="group hidden sm:inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-gradient-to-b from-white/95 via-white/85 to-[#EBF9F2]/80 hover:bg-white text-[#0E2A20] hover:text-[#0B7A3B] font-sans font-bold text-xs lg:text-[13px] border border-white/90 shadow-[0_4px_12px_rgba(14,42,32,0.05),inset_0_1.5px_2px_rgba(255,255,255,0.95)] hover:shadow-[0_6px_20px_rgba(18,161,80,0.16)] hover:-translate-y-0.5 active:translate-y-0 backdrop-blur-xl transition-all duration-300 cursor-pointer"
                 >
                   <span>Masuk</span>
-                  <ChevronRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-[#0E2A20] group-hover:translate-x-0.5 transition-transform" />
+                  <ChevronRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-[#0B7A3B] group-hover:translate-x-0.5 transition-transform" />
                 </Link>
 
-                {/* Button 2: Booking Sekarang v (Clean dark button with down chevron) */}
+                {/* Button 2: Booking Sekarang (Emerald Liquid Glass Capsule) */}
                 <div
                   className="relative hidden sm:block"
                   onMouseEnter={() => handleMouseEnter('booking')}
@@ -518,11 +738,12 @@ export function PublicNavbar() {
                   <button
                     type="button"
                     onClick={(e) => handleNavClick('#jadwal', e)}
-                    className="group inline-flex items-center gap-2 h-9 px-3.5 lg:px-4 rounded-lg bg-[#0E2A20] hover:bg-[#12A150] text-white font-sans font-medium text-xs lg:text-[13px] shadow-xs hover:shadow-sm transition-all duration-150 cursor-pointer"
+                    className="group relative inline-flex items-center gap-2 h-9 px-4 lg:px-5 rounded-full bg-gradient-to-b from-[#18B85C]/95 via-[#12A150]/95 to-[#0A803E] text-white font-sans font-bold text-xs lg:text-[13px] border border-white/40 shadow-[0_4px_16px_rgba(18,161,80,0.32),inset_0_1.5px_2px_rgba(255,255,255,0.7)] hover:from-[#1FCA67] hover:to-[#0B9247] hover:shadow-[0_8px_24px_rgba(18,161,80,0.48)] hover:-translate-y-0.5 active:translate-y-0 backdrop-blur-xl transition-all duration-300 cursor-pointer overflow-hidden"
                   >
-                    <span>Booking Lapangan</span>
+                    <div className="pointer-events-none absolute top-0 inset-x-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent rounded-t-full opacity-80" />
+                    <span className="relative z-10">Booking Lapangan</span>
                     <ChevronDown
-                      className={`w-3.5 h-3.5 text-white/80 transition-transform duration-200 ${
+                      className={`relative z-10 w-3.5 h-3.5 text-white/90 transition-transform duration-200 ${
                         activeDropdown === 'booking' ? 'rotate-180' : ''
                       }`}
                     />
@@ -572,7 +793,7 @@ export function PublicNavbar() {
               </>
             ) : (
               <>
-                {/* User is logged in: Dashboard Button > */}
+                {/* User is logged in: Dashboard Button (Liquid Glass White Capsule) */}
                 <button
                   type="button"
                   onClick={() => {
@@ -580,14 +801,14 @@ export function PublicNavbar() {
                     else if (user.role === 'admin') navigate('/admin');
                     else navigate('/dashboard');
                   }}
-                  className="group hidden sm:inline-flex items-center gap-1.5 h-9 px-3.5 lg:px-4 rounded-lg bg-black/[0.04] hover:bg-black/[0.08] text-[#0E2A20] font-sans font-medium text-xs lg:text-[13px] border border-black/[0.08] transition-all duration-150 cursor-pointer"
+                  className="group hidden sm:inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-gradient-to-b from-white/95 via-white/85 to-[#EBF9F2]/80 hover:bg-white text-[#0E2A20] hover:text-[#0B7A3B] font-sans font-bold text-xs lg:text-[13px] border border-white/90 shadow-[0_4px_12px_rgba(14,42,32,0.05),inset_0_1.5px_2px_rgba(255,255,255,0.95)] hover:shadow-[0_6px_20px_rgba(18,161,80,0.16)] hover:-translate-y-0.5 active:translate-y-0 backdrop-blur-xl transition-all duration-300 cursor-pointer"
                 >
                   <LayoutDashboard className="w-3.5 h-3.5 text-[#12A150]" />
                   <span>Dashboard</span>
-                  <ChevronRight className="w-3.5 h-3.5 text-slate-500 group-hover:translate-x-0.5 transition-transform" />
+                  <ChevronRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-[#0B7A3B] group-hover:translate-x-0.5 transition-transform" />
                 </button>
 
-                {/* User Dropdown Button v */}
+                {/* User Dropdown Button (Emerald Liquid Glass Capsule) */}
                 <div
                   className="relative hidden sm:block"
                   onMouseEnter={() => handleMouseEnter('user')}
@@ -596,15 +817,16 @@ export function PublicNavbar() {
                   <button
                     type="button"
                     onClick={() => setActiveDropdown(activeDropdown === 'user' ? null : 'user')}
-                    className="h-9 px-3 rounded-lg bg-[#0E2A20] hover:bg-[#12A150] text-white flex items-center gap-2 cursor-pointer transition-colors shadow-xs"
+                    className="group relative h-9 px-3.5 rounded-full bg-gradient-to-b from-[#18B85C]/95 via-[#12A150]/95 to-[#0A803E] hover:from-[#1FCA67] hover:to-[#0B9247] text-white flex items-center gap-2 cursor-pointer border border-white/40 shadow-[0_4px_16px_rgba(18,161,80,0.32),inset_0_1.5px_2px_rgba(255,255,255,0.7)] hover:shadow-[0_8px_24px_rgba(18,161,80,0.48)] hover:-translate-y-0.5 active:translate-y-0 backdrop-blur-xl transition-all duration-300 overflow-hidden"
                   >
-                    <div className="w-5 h-5 rounded-full bg-white/20 text-white flex items-center justify-center font-bold text-[10px] uppercase">
+                    <div className="pointer-events-none absolute top-0 inset-x-0 h-1/2 bg-gradient-to-b from-white/30 to-transparent rounded-t-full opacity-80" />
+                    <div className="relative z-10 w-5 h-5 rounded-full bg-white/20 text-white flex items-center justify-center font-bold text-[10px] uppercase">
                       {(user.full_name || user.username || 'U').slice(0, 2)}
                     </div>
-                    <span className="font-sans text-[13px] font-medium max-w-[90px] truncate">
+                    <span className="relative z-10 font-sans text-[13px] font-bold max-w-[90px] truncate">
                       {user.full_name?.split(' ')[0] || user.username}
                     </span>
-                    <ChevronDown className="w-3.5 h-3.5 text-white/80" />
+                    <ChevronDown className="relative z-10 w-3.5 h-3.5 text-white/90" />
                   </button>
 
                   <AnimatePresence>
@@ -754,11 +976,11 @@ export function PublicNavbar() {
                 Berita & Kegiatan
               </button>
               <Link
-                to="/cek-tiket"
+                to="/cek-status"
                 onClick={() => setMobileMenuOpen(false)}
                 className="block px-3 py-2.5 rounded-lg text-sm font-semibold text-[#0E2A20] hover:bg-[#F0F8F3]"
               >
-                Cek Status Tiket
+                Cek Status Booking
               </Link>
             </div>
 

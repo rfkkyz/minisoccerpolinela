@@ -118,19 +118,19 @@ export function SuperAdmins() {
   const columns = [
     {
       header: 'ADMIN',
-      accessor: 'name',
+      accessor: 'full_name',
       render: (row) => (
         <div className="text-xs font-mono">
-          <div className="font-bold text-[var(--text)]">{row.name || row.username}</div>
+          <div className="font-bold text-[var(--text)]">{row.full_name || row.name || row.username || '-'}</div>
           <div className="text-slate-400">{row.email}</div>
         </div>
       ),
     },
     {
-      header: 'USERNAME',
-      accessor: 'username',
+      header: 'KONTAK / ID',
+      accessor: 'phone',
       render: (row) => (
-        <span className="font-mono text-xs font-bold text-slate-700">@{row.username}</span>
+        <span className="font-mono text-xs font-bold text-slate-700">{row.phone || `@${row.username || row.email?.split('@')[0] || 'admin'}`}</span>
       ),
     },
     {

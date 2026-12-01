@@ -3,6 +3,7 @@ const User = require('./User');
 const Field = require('./Field');
 const Booking = require('./Booking');
 const BookingSlot = require('./BookingSlot');
+const BookingMember = require('./BookingMember');
 const LockTimer = require('./LockTimer');
 const BlockedSlot = require('./BlockedSlot');
 const News = require('./News');
@@ -50,12 +51,19 @@ News.belongsTo(User, { foreignKey: 'created_by', as: 'author' });
 User.hasMany(ActivityLog, { foreignKey: 'actor_id', as: 'activities' });
 ActivityLog.belongsTo(User, { foreignKey: 'actor_id', as: 'actor' });
 
+// 11. Bookings & BookingMembers (Min. 5 Civitas Polinela)
+Booking.hasMany(BookingMember, { foreignKey: 'booking_id', as: 'members', onDelete: 'CASCADE' });
+BookingMember.belongsTo(Booking, { foreignKey: 'booking_id', as: 'booking' });
+User.hasMany(BookingMember, { foreignKey: 'user_id', as: 'team_memberships', onDelete: 'CASCADE' });
+BookingMember.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+
 module.exports = {
   sequelize,
   User,
   Field,
   Booking,
   BookingSlot,
+  BookingMember,
   LockTimer,
   BlockedSlot,
   News,

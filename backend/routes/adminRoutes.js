@@ -1,6 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const adminController = require('../controllers/adminController');
+const superadminController = require('../controllers/superadminController');
+const publicController = require('../controllers/publicController');
 const { requireAuth, requireRole } = require('../middlewares/authMiddleware');
 const upload = require('../middlewares/uploadMiddleware');
 const { magicBytesGuard } = upload;
@@ -31,9 +33,15 @@ router.delete('/blocked-slots/:id', adminController.unblockSlot);
 
 router.get('/users', adminController.getUsers);
 router.patch('/users/:id/identity', adminController.verifyUserIdentity);
+router.post('/users/:id/reset-password', adminController.resetUserPassword);
 
 // Secure private file streaming
 router.get('/files/:type/:filename', adminController.getPrivateFile);
+
+// Field Tariff & Discount Management (Accessible by both Admin and Superadmin)
+router.get('/fields', publicController.getFields);
+router.patch('/fields/:id', superadminController.updateFieldTariff);
+router.post('/fields/:id/qris', upload.single('qris_image'), magicBytesGuard, superadminController.uploadFieldQris);
 
 // News CRUD
 router.post('/news', upload.array('photos', 10), magicBytesGuard, adminController.createNews);

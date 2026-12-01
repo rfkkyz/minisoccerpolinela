@@ -2,7 +2,7 @@ import React, { useState, useRef } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { 
   Menu, Bell, ChevronDown, User, LogOut, LayoutDashboard, 
-  CalendarPlus, Ticket, History, ShieldCheck, Sparkles, 
+  CalendarPlus, CalendarCheck, History, ShieldCheck, Sparkles, 
   CheckCheck, Clock, ExternalLink, Calendar
 } from 'lucide-react';
 import { Avatar } from '../ui/Avatar';
@@ -47,19 +47,17 @@ export function DashboardTopbar({
     },
     {
       id: 2,
-      title: 'Verifikasi Akun Sivitas',
-      desc: userCategory === 'mahasiswa' 
-        ? 'KTM Mahasiswa Anda telah terdaftar. Nikmati tarif khusus Rp 100.000/jam.'
-        : 'Akun Anda aktif dan siap melakukan reservasi lapangan online.',
-      time: '1 jam lalu',
+      title: 'Pembayaran QRIS & Verifikasi WA',
+      desc: 'Lakukan pembayaran DP 50% / Lunas via Scan QRIS, lalu konfirmasi langsung ke WhatsApp Admin.',
+      time: 'Aktif',
       unread: unreadCount > 1,
       icon: ShieldCheck,
       color: 'bg-emerald-50 text-[#12A150] border-emerald-200'
     },
     {
       id: 3,
-      title: 'Fasilitas Lampu Sorot Malam',
-      desc: 'Pertandingan sesi malam (18:00 - 24:00 WIB) bebas biaya tambahan lampu penerangan arena.',
+      title: 'Tarif Sesi Pagi–Siang & Sore–Malam',
+      desc: 'Harga bermain otomatis menyesuaikan sesi Pagi–Siang atau Sore–Malam serta diskon promo yang aktif.',
       time: 'Hari ini',
       unread: false,
       icon: Sparkles,
@@ -310,11 +308,11 @@ export function DashboardTopbar({
                   className="w-full text-left p-2.5 rounded-xl flex items-center gap-3 transition-colors hover:bg-emerald-50 group cursor-pointer"
                 >
                   <div className="w-8 h-8 rounded-lg bg-slate-100 group-hover:bg-[#12A150] text-slate-700 group-hover:text-white flex items-center justify-center shrink-0 transition-colors">
-                    <Ticket className="w-4 h-4" />
+                    <CalendarCheck className="w-4 h-4" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="text-xs font-sans font-bold text-[var(--ink)]">Pesanan &amp; E-Tiket</div>
-                    <div className="text-[10px] font-sans text-slate-400">Jadwal aktif &amp; bukti bayar</div>
+                    <div className="text-xs font-sans font-bold text-[var(--ink)]">Pesanan &amp; Verifikasi WA</div>
+                    <div className="text-[10px] font-sans text-slate-400">Jadwal aktif &amp; konfirmasi WhatsApp</div>
                   </div>
                 </button>
 

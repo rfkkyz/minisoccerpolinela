@@ -1,42 +1,42 @@
-import React, { Suspense } from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { AuthGuard, RoleGuard } from './routes/Guards';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { Skeleton } from './components/ui/Skeleton';
 
-// 1. HALAMAN 1: LANDING PAGE & PUBLIK
+// 1. HALAMAN 1: LANDING PAGE & PUBLIK (LandingPage eager untuk FCP cepat)
 import LandingPage from './pages/LandingPage';
-import LoginPage from './pages/LoginPage';
-import RegisterPage from './pages/RegisterPage';
-import NewsDetailPage from './pages/NewsDetailPage';
-import CheckStatusPage from './pages/CheckStatusPage';
-import NotFoundPage from './pages/NotFoundPage';
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const RegisterPage = lazy(() => import('./pages/RegisterPage'));
+const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
+const NewsDetailPage = lazy(() => import('./pages/NewsDetailPage'));
+const CheckStatusPage = lazy(() => import('./pages/CheckStatusPage'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
-// 2. HALAMAN 2: USER DASHBOARD
-import UserDashboard from './pages/user/UserDashboard';
-import UserBookingWizard from './pages/user/UserBookingWizard';
-import UserBookings from './pages/user/UserBookings';
-import UserHistory from './pages/user/UserHistory';
-import UserProfile from './pages/user/UserProfile';
+// 2. HALAMAN 2: USER DASHBOARD (Lazy-loaded)
+const UserDashboard = lazy(() => import('./pages/user/UserDashboard'));
+const UserBookingWizard = lazy(() => import('./pages/user/UserBookingWizard'));
+const UserBookings = lazy(() => import('./pages/user/UserBookings'));
+const UserHistory = lazy(() => import('./pages/user/UserHistory'));
+const UserProfile = lazy(() => import('./pages/user/UserProfile'));
 
-// 3. HALAMAN 3: ADMIN DASHBOARD
-import AdminSummary from './pages/admin/AdminSummary';
-import AdminReservations from './pages/admin/AdminReservations';
-import AdminSchedule from './pages/admin/AdminSchedule';
-import AdminNews from './pages/admin/AdminNews';
-import AdminUsers from './pages/admin/AdminUsers';
-import AdminProfile from './pages/admin/AdminProfile';
-import AdminTicketScanner from './pages/admin/AdminTicketScanner';
+// 3. HALAMAN 3: ADMIN DASHBOARD (Lazy-loaded)
+const AdminSummary = lazy(() => import('./pages/admin/AdminSummary'));
+const AdminReservations = lazy(() => import('./pages/admin/AdminReservations'));
+const AdminSchedule = lazy(() => import('./pages/admin/AdminSchedule'));
+const AdminVerifyScan = lazy(() => import('./pages/admin/AdminVerifyScan'));
+const AdminNews = lazy(() => import('./pages/admin/AdminNews'));
+const AdminUsers = lazy(() => import('./pages/admin/AdminUsers'));
+const AdminProfile = lazy(() => import('./pages/admin/AdminProfile'));
 
-// 4. HALAMAN 4: SUPERADMIN DASHBOARD
-import SuperSummary from './pages/superadmin/SuperSummary';
-import SuperAdmins from './pages/superadmin/SuperAdmins';
-import SuperUsers from './pages/superadmin/SuperUsers';
-import SuperActivity from './pages/superadmin/SuperActivity';
-import SuperFields from './pages/superadmin/SuperFields';
-import SuperReports from './pages/superadmin/SuperReports';
-import SuperSettings from './pages/superadmin/SuperSettings';
+// 4. HALAMAN 4: SUPERADMIN DASHBOARD (Lazy-loaded)
+const SuperSummary = lazy(() => import('./pages/superadmin/SuperSummary'));
+const SuperAdmins = lazy(() => import('./pages/superadmin/SuperAdmins'));
+const SuperUsers = lazy(() => import('./pages/superadmin/SuperUsers'));
+const SuperActivity = lazy(() => import('./pages/superadmin/SuperActivity'));
+const SuperFields = lazy(() => import('./pages/superadmin/SuperFields'));
+const SuperReports = lazy(() => import('./pages/superadmin/SuperReports'));
+const SuperSettings = lazy(() => import('./pages/superadmin/SuperSettings'));
 
 function PageLoader() {
   return (
@@ -64,6 +64,9 @@ export default function App() {
               <Route path="/" element={<LandingPage />} />
               <Route path="/login" element={<LoginPage />} />
               <Route path="/daftar" element={<RegisterPage />} />
+              <Route path="/lupa-password" element={<ForgotPasswordPage />} />
+              <Route path="/forgot-password" element={<Navigate to="/lupa-password" replace />} />
+              <Route path="/reset-password" element={<Navigate to="/lupa-password" replace />} />
               <Route path="/berita/:id" element={<NewsDetailPage />} />
               <Route path="/berita" element={<Navigate to="/#berita" replace />} />
               <Route path="/berita-kegiatan" element={<Navigate to="/#berita" replace />} />
@@ -80,14 +83,14 @@ export default function App() {
               <Route path="/kontak" element={<Navigate to="/#kontak" replace />} />
               <Route path="/hubungi-kami" element={<Navigate to="/#kontak" replace />} />
               <Route path="/bantuan" element={<Navigate to="/#kontak" replace />} />
-              <Route path="/cek-tiket" element={<CheckStatusPage />} />
               <Route path="/cek-status" element={<CheckStatusPage />} />
-              <Route path="/tiket" element={<Navigate to="/cek-tiket" replace />} />
-              <Route path="/status" element={<Navigate to="/cek-tiket" replace />} />
-              <Route path="/ticket" element={<Navigate to="/cek-tiket" replace />} />
-              <Route path="/check-ticket" element={<Navigate to="/cek-tiket" replace />} />
-              <Route path="/booking" element={<Navigate to="/#jadwal" replace />} />
-              <Route path="/pesan" element={<Navigate to="/#jadwal" replace />} />
+              <Route path="/cek-tiket" element={<Navigate to="/cek-status" replace />} />
+              <Route path="/tiket" element={<Navigate to="/cek-status" replace />} />
+              <Route path="/status" element={<Navigate to="/cek-status" replace />} />
+              <Route path="/ticket" element={<Navigate to="/cek-status" replace />} />
+              <Route path="/check-ticket" element={<Navigate to="/cek-status" replace />} />
+              <Route path="/booking" element={<UserBookingWizard guestMode />} />
+              <Route path="/pesan" element={<Navigate to="/booking" replace />} />
 
               {/* ======================================================== */}
               {/* 2. HALAMAN 2: USER DASHBOARD (/dashboard/*)             */}
@@ -160,12 +163,21 @@ export default function App() {
               {/* 3. HALAMAN 3: ADMIN DASHBOARD (/admin/*)                 */}
               {/* ======================================================== */}
               <Route path="/admin/dashboard" element={<Navigate to="/admin" replace />} />
-              <Route path="/admin/scanner" element={<Navigate to="/admin/scan" replace />} />
+              <Route path="/admin/scanner" element={<Navigate to="/admin/verifikasi-scan" replace />} />
+              <Route path="/admin/scan" element={<Navigate to="/admin/verifikasi-scan" replace />} />
               <Route
-                path="/admin/scan"
+                path="/admin/verifikasi-scan"
                 element={
                   <RoleGuard allowedRoles={['admin', 'superadmin']}>
-                    <AdminTicketScanner />
+                    <AdminVerifyScan />
+                  </RoleGuard>
+                }
+              />
+              <Route
+                path="/admin/verifikasi-scan/:code"
+                element={
+                  <RoleGuard allowedRoles={['admin', 'superadmin']}>
+                    <AdminVerifyScan />
                   </RoleGuard>
                 }
               />
@@ -188,11 +200,21 @@ export default function App() {
               <Route
                 path="/admin/jadwal"
                 element={
-                  <RoleGuard allowedRoles={['admin']}>
+                  <RoleGuard allowedRoles={['admin', 'superadmin']}>
                     <AdminSchedule />
                   </RoleGuard>
                 }
               />
+              <Route
+                path="/admin/tarif"
+                element={
+                  <RoleGuard allowedRoles={['admin', 'superadmin']}>
+                    <SuperFields />
+                  </RoleGuard>
+                }
+              />
+              <Route path="/admin/lapangan" element={<Navigate to="/admin/tarif" replace />} />
+              <Route path="/admin/harga" element={<Navigate to="/admin/tarif" replace />} />
               <Route
                 path="/admin/berita"
                 element={

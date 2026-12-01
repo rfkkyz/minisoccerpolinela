@@ -1,10 +1,12 @@
 import React from 'react';
+import { TiltCard } from './tilt-card';
 
 export function Card({
   children,
   className = '',
   variant = 'surface', // 'surface' | 'neon' | 'tinted' | 'outline' | 'glass'
   hoverable = false,
+  tilt = false,
   padding = 'normal', // 'normal' (24px) | 'compact' (16px) | 'none'
   ...props
 }) {
@@ -24,9 +26,27 @@ export function Card({
     night: 'bg-[var(--surface)] text-[var(--ink)] border border-[var(--line)] shadow-sm'
   };
 
-  const hoverStyles = hoverable
+  const hoverStyles = hoverable && !tilt
     ? 'cursor-pointer hover:shadow-md hover:translate-y-[-2px] hover:border-[var(--line-strong)]'
     : '';
+
+  const shouldTilt = tilt || hoverable;
+
+  if (shouldTilt) {
+    return (
+      <TiltCard
+        tiltLimit={8}
+        scale={1.02}
+        perspective={1000}
+        effect="gravitate"
+        spotlight={true}
+        className={`rounded-[20px] transition-all duration-300 ${paddingStyles[padding] || paddingStyles.normal} ${variantStyles[variant] || variantStyles.surface} cursor-pointer ${className}`}
+        {...props}
+      >
+        {children}
+      </TiltCard>
+    );
+  }
 
   return (
     <div

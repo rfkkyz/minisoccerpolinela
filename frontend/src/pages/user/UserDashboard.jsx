@@ -7,9 +7,9 @@ import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../api';
 import { formatRupiah, formatDateIndo, formatHourRange } from '../../utils/format';
 import { 
-  Calendar, Ticket, Clock, CheckCircle2, 
+  Calendar, Clock, CheckCircle2, 
   ArrowRight, ShieldAlert, ShieldCheck, PlusCircle, CreditCard,
-  QrCode, Printer, MapPin
+  MapPin, MessageCircle, CalendarCheck
 } from 'lucide-react';
 import { StatCard } from '../../components/ui/StatCard';
 import { StatusBadge } from '../../components/ui/StatusBadge';
@@ -17,9 +17,7 @@ import { Countdown } from '../../components/ui/Countdown';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { Chip } from '../../components/ui/Chip';
-import { Modal } from '../../components/ui/Modal';
 import { Skeleton } from '../../components/ui/Skeleton';
-import { ETicketCard } from '../../components/ticket/ETicketCard';
 
 export function UserDashboard() {
   const navigate = useNavigate();
@@ -28,27 +26,29 @@ export function UserDashboard() {
   const [loading, setLoading] = useState(true);
   const [upcomingBooking, setUpcomingBooking] = useState(null);
   const [pendingBooking, setPendingBooking] = useState(null);
-
-  // E-Ticket Modal State
-  const [selectedTicket, setSelectedTicket] = useState(null);
+  const [adminWa, setAdminWa] = useState('6282188997766');
 
   useEffect(() => {
     setLoading(true);
+    apiClient.public.fields()
+      .then((res) => {
+        const list = Array.isArray(res.data) ? res.data : Array.isArray(res.data?.fields) ? res.data.fields : [];
+        if (list.length > 0 && list[0].admin_whatsapp) {
+          setAdminWa(list[0].admin_whatsapp.replace(/\D/g, '').replace(/^0/, '62'));
+        }
+      })
+      .catch(() => {});
     Promise.all([
       apiClient.user.getSummary(),
-      apiClient.user.getBookings({ status: 'confirmed', limit: 1 }),
       apiClient.user.getBookings({ status: 'pending_hold', limit: 1 })
     ])
-      .then(([summaryRes, confirmedRes, pendingRes]) => {
+      .then(([summaryRes, pendingRes]) => {
         const payload = summaryRes?.data?.data || summaryRes?.data;
-        if (payload) setSummary(payload);
-        const confirmedList = Array.isArray(confirmedRes?.data)
-          ? confirmedRes.data
-          : Array.isArray(confirmedRes?.data?.bookings)
-            ? confirmedRes.data.bookings
-            : [];
-        if (confirmedList.length > 0) {
-          setUpcomingBooking(confirmedList[0]);
+        if (payload) {
+          setSummary(payload);
+          if (payload.nearest_booking) {
+            setUpcomingBooking(payload.nearest_booking);
+          }
         }
         const pendingList = Array.isArray(pendingRes?.data)
           ? pendingRes.data
@@ -65,8 +65,9 @@ export function UserDashboard() {
 
   const stats = summary?.stats || summary?.data?.stats || summary || {};
 
-  const identityStatus = user?.identity_verification_status || 'unverified';
+  const identityStatus = user?.identity_status || user?.identity_verification_status || 'none';
   const category = user?.category || 'umum';
+  const displayName = user?.full_name || user?.name || user?.username || 'Pengguna';
 
   return (
     <DashboardLayout
@@ -75,8 +76,8 @@ export function UserDashboard() {
     >
       {/* 1. Standard PageHeader (Neon band with 2-color heading) */}
       <PageHeader
-        title={`Ringkasan Akun ${user?.name || user?.username || 'Pengguna'}`}
-        highlightWord={user?.name ? user.name.split(' ')[0] : 'Pengguna'}
+        title={`Ringkasan Akun ${displayName}`}
+        highlightWord={displayName.split(' ')[0]}
         subtitle={`Kategori Akun: ${category.toUpperCase()} • Sistem Reservasi Mini Soccer Polinela`}
         breadcrumbs={[
           { label: 'BERANDA', path: '/' },
@@ -126,7 +127,7 @@ export function UserDashboard() {
         )}
 
         {/* 3. Identity Verification Banner (if Mahasiswa/Karyawan pending) */}
-        {category !== 'umum' && identityStatus === 'unverified' && (
+        {category !== 'umum' && identityStatus !== 'verified' && (
           <div className="p-4 sm:p-5 rounded-[20px] bg-blue-50 border border-blue-200 text-blue-900 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
             <div className="flex items-start gap-3">
               <ShieldAlert className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
@@ -162,7 +163,7 @@ export function UserDashboard() {
             variant="light"
             title="JADWAL AKTIF"
             value={stats.active_bookings ?? 0}
-            icon={Ticket}
+            icon={CalendarCheck}
             subtitle="Menunggu & terkonfirmasi"
           />
 
@@ -200,7 +201,7 @@ export function UserDashboard() {
             </div>
 
             {upcomingBooking && (
-              <StatusBadge status={upcomingBooking.status} />
+              <StatusBadge status={upcomingBooking.payment_status || upcomingBooking.status} />
             )}
           </div>
 
@@ -223,47 +224,51 @@ export function UserDashboard() {
                   <div className="p-4 rounded-[14px] bg-[var(--paper-2)] space-y-1">
                     <span className="font-mono text-[10px] text-[var(--ink-3)] uppercase block">LAPANGAN</span>
                     <span className="font-semibold text-sm text-[var(--ink)] block">
-                      {upcomingBooking.field_name || upcomingBooking.field?.name || 'Lapangan Utama'}
+                      {upcomingBooking.field?.name || upcomingBooking.field_name || 'Lapangan Utama'}
                     </span>
                   </div>
 
                   <div className="p-4 rounded-[14px] bg-[var(--paper-2)] space-y-1">
                     <span className="font-mono text-[10px] text-[var(--ink-3)] uppercase block">TANGGAL MAIN</span>
                     <span className="font-semibold text-sm text-[var(--ink)] block">
-                      {upcomingBooking.play_date ? formatDateIndo(upcomingBooking.play_date) : '-'}
+                      {(upcomingBooking.booking_date || upcomingBooking.play_date) ? formatDateIndo(upcomingBooking.booking_date || upcomingBooking.play_date) : '-'}
                     </span>
                   </div>
 
                   <div className="p-4 rounded-[14px] bg-[var(--paper-2)] space-y-1">
                     <span className="font-mono text-[10px] text-[var(--ink-3)] uppercase block">WAKTU PERTANDINGAN</span>
                     <span className="font-semibold text-sm text-[var(--ink)] block">
-                      {upcomingBooking.start_time?.slice(0, 5)} - {upcomingBooking.end_time?.slice(0, 5)} WIB
+                      {upcomingBooking.start_hour !== undefined
+                        ? `${String(upcomingBooking.start_hour).padStart(2, '0')}:00 - ${String(upcomingBooking.end_hour).padStart(2, '0')}:00 WIB`
+                        : `${upcomingBooking.start_time?.slice(0, 5) || '-'} - ${upcomingBooking.end_time?.slice(0, 5) || '-'} WIB`}
                     </span>
                   </div>
                 </div>
               </div>
 
-              {/* Action Column: E-Ticket preview & Button */}
-              <div className="lg:col-span-4 flex flex-col justify-center items-center p-6 rounded-[20px] bg-[var(--surface-tint)] border border-[var(--line-strong)] text-center">
-                <div className="w-12 h-12 rounded-full bg-[var(--surface)] text-[var(--accent-strong)] flex items-center justify-center mb-3 shadow-xs">
-                  <QrCode className="w-6 h-6" />
+              {/* Action Column: WhatsApp Confirmation & Button */}
+              <div className="lg:col-span-4 flex flex-col justify-center items-center p-6 rounded-[20px] bg-[var(--surface-tint)] border border-[var(--line-strong)] text-center space-y-2">
+                <div className="w-12 h-12 rounded-full bg-emerald-100 text-[#0B7A3B] flex items-center justify-center mb-1 shadow-xs">
+                  <MessageCircle className="w-6 h-6 fill-[#0B7A3B]" />
                 </div>
                 <h4 className="font-sans font-bold text-sm text-[var(--ink)]">
-                  E-Tiket Siap Digunakan
+                  Konfirmasi WhatsApp Resmi
                 </h4>
-                <p className="text-xs text-[var(--ink-2)] mt-1 mb-4">
-                  Tunjukkan barcode kepada pengawas lapangan sebelum kick-off.
+                <p className="text-xs text-[var(--ink-2)] mt-1 mb-3">
+                  Tiket fisik ditiadakan. Tunjukkan riwayat chat WhatsApp konfirmasi kepada pengawas lapangan saat tiba.
                 </p>
 
-                <Button
-                  variant="accent"
-                  size="md"
-                  block
-                  icon={<QrCode className="w-4 h-4" />}
-                  onClick={() => setSelectedTicket(upcomingBooking)}
+                <a
+                  href={`https://wa.me/${adminWa}?text=${encodeURIComponent(
+                    `Halo Admin PoliSoccer, saya ingin konfirmasi jadwal main:\n• Kode Booking: #${upcomingBooking.booking_code}\n• Lapangan: ${upcomingBooking.field?.name || upcomingBooking.field_name || 'Lapangan Mini Soccer'}\n• Tanggal: ${formatDateIndo(upcomingBooking.booking_date || upcomingBooking.play_date)} (${upcomingBooking.start_hour !== undefined ? `${String(upcomingBooking.start_hour).padStart(2, '0')}:00 - ${String(upcomingBooking.end_hour).padStart(2, '0')}:00` : `${upcomingBooking.start_time?.slice(0, 5)} - ${upcomingBooking.end_time?.slice(0, 5)}`} WIB)`
+                  )}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-[#12A150] hover:bg-[#0E8A43] text-white font-bold text-xs uppercase tracking-wide shadow-sm hover:shadow-md transition-all cursor-pointer"
                 >
-                  Buka E-Tiket
-                </Button>
+                  <MessageCircle className="w-4 h-4 fill-white" />
+                  <span>Chat Admin WhatsApp</span>
+                </a>
               </div>
             </div>
           ) : (
@@ -289,20 +294,6 @@ export function UserDashboard() {
           )}
         </div>
       </div>
-
-      {/* E-Ticket Modal (Reusing ETicketCard Component) */}
-      {selectedTicket && (
-        <Modal
-          isOpen={!!selectedTicket}
-          onClose={() => setSelectedTicket(null)}
-          title="E-Tiket Resmi Pertandingan PoliSoccer"
-          maxWidth="max-w-4xl"
-        >
-          <div className="py-2">
-            <ETicketCard booking={selectedTicket} />
-          </div>
-        </Modal>
-      )}
     </DashboardLayout>
   );
 }

@@ -5,6 +5,7 @@
 const { Op } = require('sequelize');
 const { Field, BookingSlot, LockTimer, BlockedSlot, News, GalleryImage } = require('../models');
 const { getSetting } = require('../services/settings.service');
+const { applyFieldDiscount } = require('../services/pricing.service');
 
 /**
  * GET /api/fields
@@ -14,20 +15,58 @@ async function getFields(req, res, next) {
     const fields = await Field.findAll({
       order: [['id', 'ASC']]
     });
-    const formatted = fields.map(f => ({
-      id: f.id,
-      name: f.name || f.nama,
-      status: f.status,
-      prices: {
-        umum: Math.round(parseFloat(f.price_umum) || 150000),
-        mahasiswa: Math.round(parseFloat(f.price_mahasiswa) || 100000),
-        karyawan: Math.round(parseFloat(f.price_karyawan) || 120000)
-      },
-      price_umum: Math.round(parseFloat(f.price_umum) || 150000),
-      price_mahasiswa: Math.round(parseFloat(f.price_mahasiswa) || 100000),
-      price_karyawan: Math.round(parseFloat(f.price_karyawan) || 120000),
-      jenis_rumput: f.jenis_rumput
-    }));
+    const settingWa = await getSetting('ADMIN_WHATSAPP', '6282188997766');
+    const formatted = fields.map(f => {
+      const pUmum = Math.round(parseFloat(f.price_umum) || 150000);
+      const pMhs = Math.round(parseFloat(f.price_mahasiswa) || 100000);
+      const pKar = Math.round(parseFloat(f.price_karyawan) || 120000);
+
+      const pUmumMalam = Math.round(parseFloat(f.price_umum_malam) || 200000);
+      const pMhsMalam = Math.round(parseFloat(f.price_mahasiswa_malam) || 135000);
+      const pKarMalam = Math.round(parseFloat(f.price_karyawan_malam) || 160000);
+
+      return {
+        id: f.id,
+        name: f.name || f.nama,
+        status: f.status,
+        day_start_hour: parseInt(f.day_start_hour, 10) || 6,
+        night_start_hour: parseInt(f.night_start_hour, 10) || 15,
+        close_hour: parseInt(f.close_hour, 10) || 24,
+        qris_image_path: f.qris_image_path || null,
+        admin_whatsapp: f.admin_whatsapp || settingWa || '6282188997766',
+        discount_active: Boolean(f.discount_active),
+        discount_percent: parseInt(f.discount_percent, 10) || 0,
+        discount_amount: Math.round(parseFloat(f.discount_amount) || 0),
+        discount_label: f.discount_label || '',
+        prices: {
+          umum: pUmum,
+          mahasiswa: pMhs,
+          karyawan: pKar
+        },
+        prices_malam: {
+          umum: pUmumMalam,
+          mahasiswa: pMhsMalam,
+          karyawan: pKarMalam
+        },
+        final_prices: {
+          umum: applyFieldDiscount(pUmum, f).final_price,
+          mahasiswa: applyFieldDiscount(pMhs, f).final_price,
+          karyawan: applyFieldDiscount(pKar, f).final_price
+        },
+        final_prices_malam: {
+          umum: applyFieldDiscount(pUmumMalam, f).final_price,
+          mahasiswa: applyFieldDiscount(pMhsMalam, f).final_price,
+          karyawan: applyFieldDiscount(pKarMalam, f).final_price
+        },
+        price_umum: pUmum,
+        price_mahasiswa: pMhs,
+        price_karyawan: pKar,
+        price_umum_malam: pUmumMalam,
+        price_mahasiswa_malam: pMhsMalam,
+        price_karyawan_malam: pKarMalam,
+        jenis_rumput: f.jenis_rumput
+      };
+    });
     return res.status(200).json({
       success: true,
       data: formatted
@@ -54,8 +93,13 @@ async function getAvailability(req, res, next) {
 
     const fieldId = parseInt(field_id, 10);
     const dateStr = String(date).trim();
-    const openHour = parseInt(await getSetting('OPEN_HOUR', 8), 10);
-    const closeHour = parseInt(await getSetting('CLOSE_HOUR', 22), 10);
+    const fieldRecord = await Field.findByPk(fieldId);
+    const openHour = fieldRecord?.day_start_hour
+      ? parseInt(fieldRecord.day_start_hour, 10)
+      : parseInt(await getSetting('OPEN_HOUR', 6), 10);
+    const closeHour = fieldRecord?.close_hour
+      ? parseInt(fieldRecord.close_hour, 10)
+      : parseInt(await getSetting('CLOSE_HOUR', 24), 10);
 
     // 1. Fetch active booked slots
     const bookedSlots = await BookingSlot.findAll({
@@ -136,12 +180,25 @@ async function getAvailability(req, res, next) {
 async function getMonthAvailability(req, res, next) {
   try {
     const { field_id = 1, month } = req.query;
-    const targetMonth = month || new Date().toISOString().slice(0, 7);
+    const now = new Date();
+    const todayStr = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Jakarta',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).format(now);
+
+    const targetMonth = month || todayStr.slice(0, 7);
     const fieldId = parseInt(field_id, 10);
 
-    const openHour = parseInt(await getSetting('OPEN_HOUR', 8), 10);
-    const closeHour = parseInt(await getSetting('CLOSE_HOUR', 22), 10);
-    const totalDailyHours = closeHour - openHour; // 14 hours
+    const fieldRecord = await Field.findByPk(fieldId);
+    const openHour = fieldRecord?.day_start_hour
+      ? parseInt(fieldRecord.day_start_hour, 10)
+      : parseInt(await getSetting('OPEN_HOUR', 6), 10);
+    const closeHour = fieldRecord?.close_hour
+      ? parseInt(fieldRecord.close_hour, 10)
+      : parseInt(await getSetting('CLOSE_HOUR', 24), 10);
+    const totalDailyHours = Math.max(1, closeHour - openHour);
 
     const startDate = `${targetMonth}-01`;
     const [year, m] = targetMonth.split('-').map(Number);
@@ -155,31 +212,55 @@ async function getMonthAvailability(req, res, next) {
         booking_date: { [Op.between]: [startDate, endDate] },
         is_active: true
       },
-      attributes: ['booking_date', 'hour']
+      attributes: ['booking_date', 'hour'],
+      order: [['booking_date', 'ASC'], ['hour', 'ASC']]
     });
 
+    // Helper: merge consecutive hours [16, 17, 19] -> ['16:00–18:00', '19:00–20:00']
+    const mergeRanges = (hoursArr) => {
+      if (!hoursArr || hoursArr.length === 0) return [];
+      const sorted = [...new Set(hoursArr)].sort((a, b) => a - b);
+      const ranges = [];
+      let start = sorted[0];
+      let prev = sorted[0];
+      for (let i = 1; i < sorted.length; i++) {
+        if (sorted[i] === prev + 1) {
+          prev = sorted[i];
+        } else {
+          ranges.push(`${String(start).padStart(2, '0')}:00–${String(prev + 1).padStart(2, '0')}:00`);
+          start = sorted[i];
+          prev = sorted[i];
+        }
+      }
+      ranges.push(`${String(start).padStart(2, '0')}:00–${String(prev + 1).padStart(2, '0')}:00`);
+      return ranges;
+    };
+
     // Group booked hours by date
-    const bookedByDate = {};
+    const bookedHoursByDate = {};
     for (const b of booked) {
       const d = b.booking_date;
-      bookedByDate[d] = (bookedByDate[d] || 0) + 1;
+      if (!bookedHoursByDate[d]) bookedHoursByDate[d] = [];
+      bookedHoursByDate[d].push(Number(b.hour));
     }
 
-    const todayStr = new Date().toISOString().slice(0, 10);
     const days = [];
+    const booked_summary = [];
 
     for (let day = 1; day <= daysInMonth; day++) {
       const dStr = `${targetMonth}-${String(day).padStart(2, '0')}`;
-      const bookedCount = bookedByDate[dStr] || 0;
+      const hoursList = bookedHoursByDate[dStr] || [];
+      const bookedCount = hoursList.length;
       const availableCount = Math.max(0, totalDailyHours - bookedCount);
+      const bookedRanges = mergeRanges(hoursList);
 
       let level = 'green';
       if (dStr < todayStr) {
         level = 'gray'; // Past date
       } else if (availableCount === 0) {
         level = 'red'; // Fully booked
-      } else if (availableCount <= 4) {
-        level = 'yellow'; // Few slots left
+      } else if (bookedCount > 0) {
+        level = 'yellow'; // Partially booked
       }
 
       days.push({
@@ -188,8 +269,18 @@ async function getMonthAvailability(req, res, next) {
         total_slots: totalDailyHours,
         booked_slots: bookedCount,
         available_slots: availableCount,
+        booked_hours: hoursList,
+        booked_ranges: bookedRanges,
         level
       });
+
+      if (bookedCount > 0 && dStr >= todayStr) {
+        booked_summary.push({
+          date: dStr,
+          booked_slots: bookedCount,
+          booked_ranges: bookedRanges
+        });
+      }
     }
 
     return res.status(200).json({
@@ -197,7 +288,8 @@ async function getMonthAvailability(req, res, next) {
       data: {
         field_id: fieldId,
         month: targetMonth,
-        days
+        days,
+        booked_summary
       }
     });
   } catch (err) {

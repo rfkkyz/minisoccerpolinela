@@ -132,6 +132,31 @@ async function register(req, res, next) {
     const cleanEmail = String(email).trim().toLowerCase();
     const cleanPhone = normalizePhone(phone);
 
+    // Enforce Polinela campus email domain for account registration
+    const isStudentEmail = cleanEmail.endsWith('@student.polinela.ac.id');
+    const isStaffEmail = cleanEmail.endsWith('@polinela.ac.id') && !isStudentEmail;
+    if (!isStudentEmail && !isStaffEmail) {
+      return res.status(400).json({
+        success: false,
+        code: 'CAMPUS_EMAIL_REQUIRED',
+        message: 'Pendaftaran akun khusus Civitas Polinela menggunakan email kampus (@student.polinela.ac.id atau @polinela.ac.id). Untuk masyarakat Umum, silakan langsung reservasi tanpa login di halaman Booking.'
+      });
+    }
+
+    // Derive authoritative campus category from domain
+    const resolvedCategory = isStudentEmail
+      ? 'mahasiswa'
+      : (['mahasiswa', 'karyawan'].includes(category) ? category : 'karyawan');
+
+    const identityErrCampus = validateIdentityNumber(resolvedCategory, identity_number);
+    if (identityErrCampus) {
+      return res.status(400).json({
+        success: false,
+        code: 'VALIDATION_ERROR',
+        message: identityErrCampus
+      });
+    }
+
     // Check existing email
     const existingEmail = await User.findOne({ where: { email: cleanEmail } });
     if (existingEmail) {
@@ -158,12 +183,11 @@ async function register(req, res, next) {
     const salt = await bcrypt.genSalt(12);
     const hashedPassword = await bcrypt.hash(password, salt);
 
-    // Handle uploaded identity card if any
+    // Trust-First Auto-Active for Polinela campus accounts with KTM/KTA + NPM/NIP
     let identityCardPath = null;
-    let identityStatus = 'none';
+    let identityStatus = 'verified';
     if (req.file) {
       identityCardPath = `/uploads/identity/${req.file.filename}`;
-      identityStatus = 'pending';
     }
 
     const newUser = await User.create({
@@ -174,10 +198,11 @@ async function register(req, res, next) {
       role: 'user',
       is_active: true,
       must_change_password: false,
-      category: ['mahasiswa', 'karyawan'].includes(category) ? category : 'umum',
+      category: resolvedCategory,
       identity_number: identity_number ? identity_number.trim() : null,
       identity_card_path: identityCardPath,
-      identity_status: identityStatus
+      identity_status: identityStatus,
+      identity_verified_at: new Date()
     });
 
     const token = generateToken(newUser);
@@ -484,6 +509,176 @@ async function changePassword(req, res, next) {
   }
 }
 
+/**
+ * POST /api/auth/forgot-password
+ * Step 1: Verify user identity via Email/NPM/NIP + registered WhatsApp Phone
+ */
+async function forgotPassword(req, res, next) {
+  try {
+    const { identifier, phone } = req.body;
+    const cleanId = String(identifier || '').trim();
+    const cleanRawPhone = String(phone || '').trim();
+
+    if (!cleanId || !cleanRawPhone) {
+      return res.status(400).json({
+        success: false,
+        code: 'VALIDATION_ERROR',
+        message: 'Email / NPM / NIP dan nomor WhatsApp wajib diisi.'
+      });
+    }
+
+    const cleanIdentifier = cleanId.toLowerCase();
+    const cleanPhone = normalizePhone(cleanRawPhone);
+
+    // Search user by email, polinela email alias, or identity_number (NPM/NIP)
+    const searchConditions = [
+      { email: cleanIdentifier },
+      cleanIdentifier.includes('@') ? null : { email: `${cleanIdentifier}@polinela.ac.id` },
+      { identity_number: cleanId }
+    ].filter(Boolean);
+
+    const user = await User.findOne({
+      where: {
+        [Op.or]: searchConditions
+      }
+    });
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        code: 'USER_NOT_FOUND',
+        message: 'Akun dengan Email atau NPM/NIP tersebut tidak ditemukan di sistem.'
+      });
+    }
+
+    // Verify phone match
+    const userNormalizedPhone = normalizePhone(user.phone);
+    if (!userNormalizedPhone || userNormalizedPhone !== cleanPhone) {
+      return res.status(400).json({
+        success: false,
+        code: 'PHONE_MISMATCH',
+        message: 'Nomor WhatsApp tidak cocok dengan nomor yang terdaftar pada akun ini.'
+      });
+    }
+
+    if (!user.is_active) {
+      return res.status(403).json({
+        success: false,
+        code: 'ACCOUNT_INACTIVE',
+        message: 'Akun Anda berstatus nonaktif. Silakan hubungi Superadmin / BPU.'
+      });
+    }
+
+    // Generate short-lived reset token (valid for 15 minutes)
+    const resetToken = jwt.sign(
+      {
+        id: user.id,
+        email: user.email,
+        action: 'reset_password'
+      },
+      process.env.JWT_SECRET || 'polisoccer_secret_fallback',
+      { expiresIn: '15m' }
+    );
+
+    // Mask email for display security (e.g. m****a@polinela.ac.id)
+    const emailParts = user.email.split('@');
+    const maskedEmail = emailParts[0].length > 2
+      ? emailParts[0][0] + '****' + emailParts[0].slice(-1) + '@' + emailParts[1]
+      : user.email;
+
+    return res.status(200).json({
+      success: true,
+      message: 'Identitas akun berhasil diverifikasi.',
+      reset_token: resetToken,
+      user: {
+        id: user.id,
+        full_name: user.full_name,
+        category: user.category,
+        identity_number: user.identity_number,
+        masked_email: maskedEmail
+      }
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * POST /api/auth/reset-password
+ * Step 2: Set new password using verified reset token
+ */
+async function resetPassword(req, res, next) {
+  try {
+    const { reset_token, new_password } = req.body;
+
+    if (!reset_token || !new_password) {
+      return res.status(400).json({
+        success: false,
+        code: 'VALIDATION_ERROR',
+        message: 'Token reset dan kata sandi baru wajib diisi.'
+      });
+    }
+
+    // Verify token
+    let decoded;
+    try {
+      decoded = jwt.verify(reset_token, process.env.JWT_SECRET || 'polisoccer_secret_fallback');
+    } catch (err) {
+      return res.status(401).json({
+        success: false,
+        code: 'INVALID_TOKEN',
+        message: 'Sesi reset password telah kedaluwarsa atau tidak valid. Silakan ulangi proses verifikasi.'
+      });
+    }
+
+    if (decoded.action !== 'reset_password') {
+      return res.status(401).json({
+        success: false,
+        code: 'INVALID_TOKEN',
+        message: 'Token tidak valid untuk pengaturan ulang sandi.'
+      });
+    }
+
+    const passError = validatePasswordStrength(new_password);
+    if (passError) {
+      return res.status(400).json({
+        success: false,
+        code: 'VALIDATION_ERROR',
+        message: passError
+      });
+    }
+
+    const user = await User.findByPk(decoded.id);
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        code: 'USER_NOT_FOUND',
+        message: 'Pengguna tidak ditemukan.'
+      });
+    }
+
+    const salt = await bcrypt.genSalt(12);
+    user.password = await bcrypt.hash(new_password, salt);
+    user.must_change_password = false;
+    await user.save();
+
+    await logActivity({
+      actorId: user.id,
+      actorRole: user.role,
+      action: 'RESET_PASSWORD_SELF',
+      detail: { email: user.email },
+      req
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: 'Kata sandi Anda berhasil diperbarui. Silakan masuk menggunakan kata sandi baru.'
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   register,
   login,
@@ -491,5 +686,7 @@ module.exports = {
   me,
   updateProfile,
   changePassword,
+  forgotPassword,
+  resetPassword,
   adminLogin: login // Alias for legacy /api/admin/login
 };

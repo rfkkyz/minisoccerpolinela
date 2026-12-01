@@ -1,5 +1,6 @@
 import React, { useState, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { TiltCard } from './tilt-card';
 import { CheckCircle2, Check, Sparkles } from 'lucide-react';
 
 /**
@@ -50,31 +51,37 @@ export function GlassCard({
   };
 
   return (
-    <motion.div
-      ref={cardRef}
-      onPointerDown={handlePointerDown}
-      onClick={handleClick}
-      whileTap={{ scale: 0.97 }}
-      whileHover={{ y: isActive ? -4 : -2 }}
-      transition={{ type: 'spring', stiffness: 450, damping: 28 }}
-      className={`relative w-full h-full min-h-[200px] sm:min-h-[300px] p-4 sm:p-9 rounded-[18px] sm:rounded-[28px] flex flex-col justify-between overflow-hidden select-none cursor-pointer transition-shadow duration-300 ${
-        isPressed
-          ? 'shadow-[0_0_0_2px_#12A150,0_20px_50px_rgba(18,161,80,0.25)]'
-          : isActive
-          ? 'shadow-[0_1px_0_rgba(255,255,255,0.8)_inset,0_18px_50px_rgba(14,42,32,0.12)]'
-          : 'shadow-[0_1px_0_rgba(255,255,255,0.8)_inset,0_10px_30px_rgba(14,42,32,0.06)]'
-      } ${className}`}
-      style={{
-        background: isPressed
-          ? 'linear-gradient(135deg, rgba(255, 255, 255, 0.98) 0%, rgba(215, 247, 227, 0.90) 50%, rgba(182, 236, 206, 0.75) 100%)'
-          : 'linear-gradient(135deg, rgba(250, 254, 251, 0.94) 0%, rgba(227, 248, 235, 0.85) 50%, rgba(192, 239, 213, 0.60) 100%)',
-        backdropFilter: 'blur(14px) saturate(130%)',
-        WebkitBackdropFilter: 'blur(14px) saturate(130%)',
-        border: isPressed ? '1px solid #12A150' : '1px solid rgba(255, 255, 255, 0.75)',
-        ...props.style,
-      }}
-      {...props}
+    <TiltCard
+      tiltLimit={8}
+      scale={isActive ? 1.02 : 1}
+      perspective={1000}
+      effect="gravitate"
+      spotlight={true}
+      className={`w-full h-full rounded-[18px] sm:rounded-[28px] overflow-hidden ${className}`}
     >
+      <motion.div
+        ref={cardRef}
+        onPointerDown={handlePointerDown}
+        onClick={handleClick}
+        whileTap={{ scale: 0.98 }}
+        className={`relative w-full h-full min-h-[200px] sm:min-h-[300px] p-4 sm:p-9 rounded-[18px] sm:rounded-[28px] flex flex-col justify-between overflow-hidden select-none cursor-pointer transition-shadow duration-300 ${
+          isPressed
+            ? 'shadow-[0_0_0_2px_#12A150,0_20px_50px_rgba(18,161,80,0.25)]'
+            : isActive
+            ? 'shadow-[0_1px_0_rgba(255,255,255,0.8)_inset,0_18px_50px_rgba(14,42,32,0.12)]'
+            : 'shadow-[0_1px_0_rgba(255,255,255,0.8)_inset,0_10px_30px_rgba(14,42,32,0.06)]'
+        }`}
+        style={{
+          background: isPressed
+            ? 'linear-gradient(135deg, rgba(255, 255, 255, 0.98) 0%, rgba(215, 247, 227, 0.90) 50%, rgba(182, 236, 206, 0.75) 100%)'
+            : 'linear-gradient(135deg, rgba(250, 254, 251, 0.94) 0%, rgba(227, 248, 235, 0.85) 50%, rgba(192, 239, 213, 0.60) 100%)',
+          backdropFilter: 'blur(14px) saturate(130%)',
+          WebkitBackdropFilter: 'blur(14px) saturate(130%)',
+          border: isPressed ? '1px solid #12A150' : '1px solid rgba(255, 255, 255, 0.75)',
+          ...props.style,
+        }}
+        {...props}
+      >
       {/* 1. Subtle Glass Radial Sheen at Top-Left */}
       <div
         className="pointer-events-none absolute -top-12 -left-12 w-48 h-48 rounded-full opacity-40"
@@ -179,8 +186,8 @@ export function GlassCard({
           )}
         </div>
 
-        {/* Card Title: Zen Dots */}
-        <h4 className="font-display font-bold text-lg sm:text-2xl lg:text-[28px] text-[#071F15] tracking-tight leading-snug">
+        {/* Card Title: Plus Jakarta Sans */}
+        <h4 className="font-sans font-bold text-lg sm:text-2xl lg:text-[26px] text-[#071F15] tracking-tight leading-snug">
           {title}
         </h4>
 
@@ -227,6 +234,7 @@ export function GlassCard({
         <Check className={`w-3.5 h-3.5 stroke-[2.5] ${isPressed ? 'text-white' : 'text-[#12A150]'}`} />
       </motion.div>
     </motion.div>
+    </TiltCard>
   );
 }
 

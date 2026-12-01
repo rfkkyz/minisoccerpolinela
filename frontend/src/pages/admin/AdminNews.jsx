@@ -86,23 +86,25 @@ export function AdminNews() {
     try {
       const formData = new FormData();
       formData.append('title', form.title);
+      formData.append('type', form.category);
       formData.append('category', form.category);
       formData.append('excerpt', form.excerpt);
       formData.append('content', form.content);
 
-      if (coverFile) {
-        formData.append('cover_image', coverFile);
-      }
-
-      if (galleryFiles.length > 0) {
-        Array.from(galleryFiles).forEach((file) => {
-          formData.append('gallery_images', file);
-        });
-      }
-
       if (editingItem) {
+        if (coverFile) {
+          formData.append('photo', coverFile);
+        }
         await apiClient.admin.updateNews(editingItem.id, formData);
       } else {
+        if (coverFile) {
+          formData.append('photos', coverFile);
+        }
+        if (galleryFiles.length > 0) {
+          Array.from(galleryFiles).forEach((file) => {
+            formData.append('photos', file);
+          });
+        }
         await apiClient.admin.createNews(formData);
       }
 
@@ -137,7 +139,13 @@ export function AdminNews() {
       render: (row) => (
         <div className="flex items-center gap-3">
           <img
-            src={row.cover_image || 'https://placehold.co/100x60?text=News'}
+            src={
+              (row.image_path || row.cover_image)
+                ? ((row.image_path || row.cover_image).startsWith('http')
+                    ? (row.image_path || row.cover_image)
+                    : `${(import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '')}${row.image_path || row.cover_image}`)
+                : 'https://placehold.co/100x60?text=News'
+            }
             alt={row.title}
             className="w-16 h-10 object-cover rounded-lg shrink-0 border border-slate-200"
           />

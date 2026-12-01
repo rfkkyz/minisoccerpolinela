@@ -2,10 +2,11 @@ const express = require('express');
 const router = express.Router();
 const bookingController = require('../controllers/bookingController');
 const { lockLimiter, statusLimiter } = require('../middlewares/rateLimiter');
-const { optionalAuth } = require('../middlewares/authMiddleware');
+const { requireAuth, optionalAuth } = require('../middlewares/authMiddleware');
 const upload = require('../middlewares/uploadMiddleware');
 const { magicBytesGuard } = upload;
 
+router.get('/search-civitas', requireAuth, bookingController.searchCivitas);
 router.post('/lock', lockLimiter, optionalAuth, bookingController.lockSlot);
 router.post('/lock/release', optionalAuth, bookingController.releaseLock);
 router.post('/quote', bookingController.getQuote);

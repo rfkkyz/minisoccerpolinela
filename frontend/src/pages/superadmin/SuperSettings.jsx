@@ -21,7 +21,7 @@ export function SuperSettings() {
     hold_duration_minutes: '60',
     cancel_min_hours_before: '24',
     operating_hours_start: '6',
-    operating_hours_end: '23',
+    operating_hours_end: '24',
     system_maintenance_mode: '0',
     app_name: 'POLISOCCER POLINELA',
   });
@@ -98,7 +98,7 @@ export function SuperSettings() {
       <PageHeader
         title="Konfigurasi Parameter Sistem"
         highlightWord="Parameter"
-        subtitle="Atur durasi lock slot atomik, rekening pembayaran resmi, dan jam operasional lapangan"
+        subtitle="Atur durasi lock slot atomik, informasi merchant QRIS & WhatsApp verifikasi, serta jam operasional lapangan"
         breadcrumbs={[
           { label: 'BERANDA', path: '/' },
           { label: 'SUPER ADMIN', path: '/superadmin' },
@@ -122,41 +122,41 @@ export function SuperSettings() {
         )}
 
         <form onSubmit={handleSubmit} className="space-y-6">
-          {/* 1. Rekening Bank & Kontak BPU */}
+          {/* 1. Merchant QRIS & Kontak WhatsApp Verifikasi BPU */}
           <div className="bg-[var(--surface)] p-6 sm:p-8 rounded-[24px] border border-[var(--line)] shadow-sm space-y-4">
             <div className="border-b border-[var(--line)] pb-3">
               <h3 className="font-sans font-bold text-base text-[var(--ink)]">
-                Rekening Pembayaran & Kontak Resmi
+                Merchant QRIS &amp; Nomor WhatsApp Verifikasi Resmi
               </h3>
               <p className="text-xs text-[var(--ink-2)] mt-0.5">
-                Rekening resmi tujuan transfer DP / pelunasan yang tampil pada halaman reservasi pengguna.
+                Identitas pembayaran QRIS dan nomor WhatsApp Admin BPU Polinela yang menjadi tujuan verifikasi langsung setelah reservasi pengguna.
               </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Input
-                label="Nama Bank"
+                label="Penyelenggara / Bank Merchant QRIS"
                 value={settings.bank_name}
                 onChange={(e) => handleChange('bank_name', e.target.value)}
                 required
               />
 
               <Input
-                label="Nomor Rekening"
+                label="NMID / ID Merchant QRIS"
                 value={settings.bank_account_number}
                 onChange={(e) => handleChange('bank_account_number', e.target.value)}
                 required
               />
 
               <Input
-                label="Nama Pemilik Rekening"
+                label="Nama Merchant QRIS Resmi"
                 value={settings.bank_account_holder}
                 onChange={(e) => handleChange('bank_account_holder', e.target.value)}
                 required
               />
 
               <Input
-                label="Nomor WhatsApp Admin BPU"
+                label="Nomor WhatsApp Admin Verifikasi"
                 value={settings.admin_whatsapp}
                 onChange={(e) => handleChange('admin_whatsapp', e.target.value)}
                 required
@@ -213,7 +213,7 @@ export function SuperSettings() {
               />
 
               <Input
-                label="Jam Tutup Operasional (23:00)"
+                label="Jam Tutup Operasional (24:00)"
                 type="number"
                 min={1}
                 max={24}

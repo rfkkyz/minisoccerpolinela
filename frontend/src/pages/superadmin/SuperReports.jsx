@@ -27,9 +27,10 @@ export function SuperReports() {
 
   const fetchReports = () => {
     setLoading(true);
-    apiClient.superadmin.getReports({ start_date: startDate, end_date: endDate })
+    apiClient.superadmin.getReports({ from: startDate, to: endDate, start_date: startDate, end_date: endDate })
       .then((res) => {
-        if (res.data) setReport(res.data);
+        const payload = res?.data?.data || res?.data;
+        if (payload) setReport(payload);
       })
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -39,14 +40,15 @@ export function SuperReports() {
     fetchReports();
   }, [startDate, endDate]);
 
-  const chartData = (report?.breakdown_by_field || [
-    { name: 'Lapangan Mini Soccer Polinela', value: 15200000 },
-  ]).map(f => ({ name: f.name, value: f.total || f.value || 0 }));
+  const chartData = (report?.breakdown_by_field && report.breakdown_by_field.length > 0
+    ? report.breakdown_by_field
+    : [{ name: 'Lapangan Mini Soccer Polinela', value: report?.total_revenue ?? report?.summary?.total_revenue ?? 0 }]
+  ).map(f => ({ name: f.name, value: f.total ?? f.value ?? 0 }));
 
   const categoryBreakdown = report?.breakdown_by_category || [
-    { category: 'Mahasiswa', count: 28, revenue: 5600000, hours: 56 },
-    { category: 'Karyawan', count: 14, revenue: 3920000, hours: 28 },
-    { category: 'Umum', count: 24, revenue: 9600000, hours: 48 },
+    { category: 'Mahasiswa', count: 0, revenue: 0, hours: 0 },
+    { category: 'Karyawan', count: 0, revenue: 0, hours: 0 },
+    { category: 'Umum', count: 0, revenue: 0, hours: 0 },
   ];
 
   return (
@@ -113,7 +115,7 @@ export function SuperReports() {
           <StatCard
             variant="dark"
             title="TOTAL OMSET BERSIH"
-            value={report?.total_revenue || 0}
+            value={report?.total_revenue ?? report?.summary?.total_revenue ?? 0}
             isCurrency
             icon={DollarSign}
             subtitle="Periode terpilih"
@@ -122,7 +124,7 @@ export function SuperReports() {
           <StatCard
             variant="light"
             title="TOTAL JAM TERPAKAI"
-            value={report?.total_hours || 0}
+            value={report?.total_hours ?? 0}
             suffix=" Jam"
             icon={Clock}
             subtitle="Jam operasional lapangan"
@@ -131,7 +133,7 @@ export function SuperReports() {
           <StatCard
             variant="light"
             title="TOTAL RESERVASI"
-            value={report?.total_bookings || 0}
+            value={report?.total_bookings ?? report?.summary?.total_bookings ?? 0}
             icon={Calendar}
             subtitle="Transaksi terkonfirmasi"
           />
@@ -139,7 +141,7 @@ export function SuperReports() {
           <StatCard
             variant="light"
             title="RATA-RATA DURASI"
-            value={report?.avg_duration || 2}
+            value={report?.avg_duration ?? 0}
             suffix=" Jam"
             icon={Users}
             subtitle="Per reservasi"

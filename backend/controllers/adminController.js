@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const { Op } = require('sequelize');
 const { v4: uuidv4 } = require('uuid');
-const { sequelize, Booking, BookingSlot, BlockedSlot, Field, User, News, GalleryImage } = require('../models');
+const { sequelize, Booking, BookingSlot, BookingMember, BlockedSlot, Field, User, News, GalleryImage } = require('../models');
 const { getTariffPrice, calculateTariffQuote } = require('../services/pricing.service');
 const { logActivity } = require('../services/activity.service');
 const { generateBookingCode } = require('../utils/bookingCodeGenerator');
@@ -133,8 +133,18 @@ async function getBookings(req, res, next) {
       where,
       include: [
         { model: Field, as: 'field', attributes: ['id', 'name', 'price_umum', 'price_mahasiswa', 'price_karyawan'] },
-        { model: User, as: 'user', attributes: ['id', 'full_name', 'email', 'identity_status'] }
+        { model: User, as: 'user', attributes: ['id', 'full_name', 'email', 'identity_status'] },
+        {
+          model: BookingMember,
+          as: 'members',
+          include: [{
+            model: User,
+            as: 'user',
+            attributes: ['id', 'full_name', 'email', 'category', 'identity_number', 'identity_status']
+          }]
+        }
       ],
+      distinct: true,
       order: [['created_at', 'DESC']],
       limit: limitNum,
       offset
@@ -166,7 +176,16 @@ async function getBookingDetail(req, res, next) {
       include: [
         { model: Field, as: 'field' },
         { model: User, as: 'user', attributes: ['id', 'full_name', 'email', 'phone', 'identity_status', 'identity_card_path'] },
-        { model: BookingSlot, as: 'slots' }
+        { model: BookingSlot, as: 'slots' },
+        {
+          model: BookingMember,
+          as: 'members',
+          include: [{
+            model: User,
+            as: 'user',
+            attributes: ['id', 'full_name', 'email', 'category', 'identity_number', 'identity_card_path', 'identity_status']
+          }]
+        }
       ]
     });
 
@@ -349,9 +368,17 @@ async function changeToUmum(req, res, next) {
     const oldPerHour = parseFloat(booking.price_per_hour);
     const oldTotal = parseFloat(booking.total_price);
     const hoursCount = booking.hours_count || Math.max(1, (booking.end_hour - booking.start_hour) || 1);
+    const hoursList = [];
+    for (let h = booking.start_hour; h < booking.end_hour; h++) hoursList.push(h);
 
-    const priceUmum = Math.round(parseFloat(booking.field?.price_umum) || 150000);
-    const newTotal = priceUmum * hoursCount;
+    const quoteUmum = calculateTariffQuote({
+      field: booking.field,
+      hours: hoursList.length > 0 ? hoursList : null,
+      hoursCount,
+      tariffTier: 'umum'
+    });
+    const priceUmum = quoteUmum.price_per_hour;
+    const newTotal = quoteUmum.total;
     const diff = newTotal - oldTotal;
 
     booking.tariff_tier = 'umum';
@@ -549,9 +576,16 @@ async function manualBooking(req, res, next) {
     const bookingCode = await generateBookingCode(targetDate);
     const bookingId = uuidv4();
     const tier = String(req.body.tariff_tier || category || 'umum').toLowerCase().trim();
-    const pricePerHour = getTariffPrice(field, tier);
     const hoursCount = hours.length;
-    const finalPrice = parseFloat(total_price) || (pricePerHour * hoursCount);
+    const quote = calculateTariffQuote({
+      field,
+      hours,
+      hoursCount,
+      paymentType: payment_type,
+      tariffTier: tier
+    });
+    const pricePerHour = quote.price_per_hour;
+    const finalPrice = parseFloat(total_price) || quote.total;
 
     const newBooking = await Booking.create({
       id: bookingId,
@@ -615,46 +649,58 @@ async function manualBooking(req, res, next) {
  */
 async function getSchedule(req, res, next) {
   try {
-    const { field_id = 1, week } = req.query;
+    const { field_id = 1, week, date } = req.query;
     const targetFieldId = parseInt(field_id, 10);
 
-    // Calculate Monday of target week
-    let baseDate = new Date();
-    if (week) baseDate = new Date(week);
-    const day = baseDate.getDay();
-    const diff = baseDate.getDate() - day + (day === 0 ? -6 : 1); // Monday
-    const monday = new Date(baseDate.setDate(diff));
+    let dateFilter;
+    let weekDays = [];
 
-    const weekDays = [];
-    for (let i = 0; i < 7; i++) {
-      const d = new Date(monday);
-      d.setDate(monday.getDate() + i);
-      weekDays.push(d.toISOString().slice(0, 10));
+    if (date) {
+      dateFilter = String(date).trim();
+      weekDays = [dateFilter];
+    } else {
+      // Calculate Monday of target week
+      let baseDate = new Date();
+      if (week) baseDate = new Date(week);
+      const day = baseDate.getDay();
+      const diff = baseDate.getDate() - day + (day === 0 ? -6 : 1); // Monday
+      const monday = new Date(baseDate.setDate(diff));
+
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(monday);
+        d.setDate(monday.getDate() + i);
+        weekDays.push(d.toISOString().slice(0, 10));
+      }
+      dateFilter = { [Op.in]: weekDays };
     }
 
     const slots = await BookingSlot.findAll({
       where: {
         field_id: targetFieldId,
-        booking_date: { [Op.in]: weekDays }
+        booking_date: dateFilter,
+        is_active: true
       },
       include: [{
         model: Booking,
         as: 'booking',
-        attributes: ['id', 'booking_code', 'customer_name', 'whatsapp', 'payment_status', 'category']
-      }]
+        attributes: ['id', 'booking_code', 'customer_name', 'whatsapp', 'payment_status', 'tariff_tier']
+      }],
+      order: [['booking_date', 'ASC'], ['hour', 'ASC']]
     });
 
     const blocked = await BlockedSlot.findAll({
       where: {
         field_id: targetFieldId,
-        booking_date: { [Op.in]: weekDays }
-      }
+        booking_date: dateFilter
+      },
+      order: [['booking_date', 'ASC'], ['hour', 'ASC']]
     });
 
     return res.status(200).json({
       success: true,
       data: {
         field_id: targetFieldId,
+        date: date || null,
         week_days: weekDays,
         slots,
         blocked_slots: blocked
@@ -670,16 +716,54 @@ async function getSchedule(req, res, next) {
  */
 async function blockSlot(req, res, next) {
   try {
-    const { field_id, booking_date, hour, reason = 'Pemeliharaan Lapangan' } = req.body;
-    const targetFieldId = parseInt(field_id, 10);
-    const targetHour = parseInt(hour, 10);
+    const {
+      field_id = 1,
+      booking_date,
+      date,
+      hour,
+      start_hour,
+      end_hour,
+      reason = 'Pemeliharaan Lapangan'
+    } = req.body;
 
-    // Ensure slot not already active
+    const targetFieldId = parseInt(field_id, 10);
+    const targetDate = String(booking_date || date || '').trim();
+    if (!targetDate) {
+      return res.status(400).json({
+        success: false,
+        code: 'VALIDATION_ERROR',
+        message: 'Tanggal wajib diisi.'
+      });
+    }
+
+    let hoursToBlock = [];
+    if (hour !== undefined && hour !== null && hour !== '') {
+      hoursToBlock = [parseInt(hour, 10)];
+    } else if (start_hour !== undefined && end_hour !== undefined) {
+      const s = parseInt(start_hour, 10);
+      const e = parseInt(end_hour, 10);
+      if (isNaN(s) || isNaN(e) || e <= s) {
+        return res.status(400).json({
+          success: false,
+          code: 'VALIDATION_ERROR',
+          message: 'Jam selesai harus lebih besar dari jam mulai.'
+        });
+      }
+      for (let h = s; h < e; h++) hoursToBlock.push(h);
+    } else {
+      return res.status(400).json({
+        success: false,
+        code: 'VALIDATION_ERROR',
+        message: 'Jam yang akan diblokir wajib diisi.'
+      });
+    }
+
+    // Ensure none of the requested hours are already booked
     const activeBooking = await BookingSlot.findOne({
       where: {
         field_id: targetFieldId,
-        booking_date,
-        hour: targetHour,
+        booking_date: targetDate,
+        hour: { [Op.in]: hoursToBlock },
         is_active: true
       }
     });
@@ -688,32 +772,47 @@ async function blockSlot(req, res, next) {
       return res.status(409).json({
         success: false,
         code: 'SLOT_TAKEN',
-        message: 'Tidak dapat memblokir jam yang sudah dipesan oleh pengguna.'
+        message: `Jam ${String(activeBooking.hour).padStart(2, '0')}:00 sudah dipesan oleh pengguna dan tidak dapat diblokir.`
       });
     }
 
-    const blocked = await BlockedSlot.create({
-      field_id: targetFieldId,
-      booking_date,
-      hour: targetHour,
-      reason,
-      created_by: req.user.id
+    const existingBlocked = await BlockedSlot.findAll({
+      where: {
+        field_id: targetFieldId,
+        booking_date: targetDate,
+        hour: { [Op.in]: hoursToBlock }
+      },
+      attributes: ['hour']
     });
+    const alreadyBlockedSet = new Set(existingBlocked.map(b => Number(b.hour)));
+    const newHours = hoursToBlock.filter(h => !alreadyBlockedSet.has(h));
+
+    const created = [];
+    for (const h of newHours) {
+      const row = await BlockedSlot.create({
+        field_id: targetFieldId,
+        booking_date: targetDate,
+        hour: h,
+        reason,
+        created_by: req.user.id
+      });
+      created.push(row);
+    }
 
     await logActivity({
       actorId: req.user.id,
       actorRole: req.user.role,
       action: 'BLOKIR_SLOT',
       entityType: 'slot',
-      entityId: blocked.id,
-      detail: { field_id: targetFieldId, date: booking_date, hour: targetHour, reason },
+      entityId: created[0]?.id || targetDate,
+      detail: { field_id: targetFieldId, date: targetDate, hours: newHours, reason },
       req
     });
 
     return res.status(201).json({
       success: true,
-      message: 'Slot jam berhasil dinonaktifkan/diblokir.',
-      data: blocked
+      message: `${created.length} slot jam berhasil dinonaktifkan/diblokir.`,
+      data: created.length === 1 ? created[0] : created
     });
   } catch (err) {
     next(err);
@@ -833,6 +932,48 @@ async function verifyUserIdentity(req, res, next) {
 }
 
 /**
+ * POST /api/admin/users/:id/reset-password
+ * Admin resets a user's password (e.g. if user forgot and contacted helpdesk)
+ */
+async function resetUserPassword(req, res, next) {
+  try {
+    const user = await User.findByPk(req.params.id);
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        code: 'NOT_FOUND',
+        message: 'Pengguna tidak ditemukan.'
+      });
+    }
+
+    // Default reset password: Poli1234#
+    const temporaryPassword = req.body.new_password || 'Poli1234#';
+    const salt = await bcrypt.genSalt(12);
+    user.password = await bcrypt.hash(temporaryPassword, salt);
+    user.must_change_password = true;
+    await user.save();
+
+    await logActivity({
+      actorId: req.user.id,
+      actorRole: req.user.role,
+      action: 'RESET_USER_PASSWORD_BY_ADMIN',
+      entityType: 'user',
+      entityId: user.id,
+      detail: { email: user.email, name: user.full_name },
+      req
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `Password pengguna berhasil direset menjadi '${temporaryPassword}'. Pengguna diminta mengganti password saat login berikutnya.`,
+      temporary_password: temporaryPassword
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
  * GET /api/admin/files/:type/:filename
  * Secure private file download gateway via JWT authentication
  */
@@ -880,16 +1021,19 @@ async function getPrivateFile(req, res, next) {
 // News CRUD for Admin
 async function createNews(req, res, next) {
   try {
-    const { title, content, type = 'berita', event_date = null, is_published = 1 } = req.body;
+    const { title, content, type = 'berita', category, event_date = null, is_published = 1 } = req.body;
+    const finalType = type || category || 'berita';
     let coverPath = null;
     if (req.file) {
       coverPath = `/uploads/news/${req.file.filename}`;
+    } else if (req.files && Array.isArray(req.files) && req.files.length > 0) {
+      coverPath = `/uploads/news/${req.files[0].filename}`;
     }
 
     const news = await News.create({
       title: title.trim(),
       content: content.trim(),
-      type,
+      type: finalType,
       event_date: event_date || null,
       is_published: is_published == 1,
       image_path: coverPath,
@@ -897,7 +1041,7 @@ async function createNews(req, res, next) {
     });
 
     // If multi photos
-    if (req.files && Array.isArray(req.files)) {
+    if (req.files && Array.isArray(req.files) && req.files.length > 0) {
       const gallery = req.files.map((f, idx) => ({
         news_id: news.id,
         image_path: `/uploads/news/${f.filename}`,
@@ -1003,7 +1147,18 @@ async function scanTicket(req, res, next) {
 
     const booking = await Booking.findOne({
       where: { booking_code: code },
-      include: [{ model: Field, as: 'field', attributes: ['id', 'name'] }]
+      include: [
+        { model: Field, as: 'field', attributes: ['id', 'name'] },
+        {
+          model: BookingMember,
+          as: 'members',
+          include: [{
+            model: User,
+            as: 'user',
+            attributes: ['id', 'full_name', 'email', 'category', 'identity_number', 'identity_card_path', 'identity_status']
+          }]
+        }
+      ]
     });
 
     if (!booking) {
@@ -1063,13 +1218,31 @@ async function scanTicket(req, res, next) {
         remaining_balance: remainingBalance,
         payment_status: booking.payment_status,
         payment_type: booking.payment_type,
+        proof_of_payment: booking.proof_of_payment || null,
+        identity_card_path: booking.identity_card_path || null,
         is_checked_in: Boolean(booking.is_checked_in),
         checked_in_at: booking.checked_in_at,
         checked_in_by: booking.checked_in_by,
+        settlement_method: booking.settlement_method || null,
+        settled_at: booking.settled_at || null,
+        members: Array.isArray(booking.members)
+          ? booking.members.map((m) => ({
+              id: m.id,
+              role_in_team: m.role_in_team,
+              user_id: m.user_id,
+              full_name: m.user?.full_name || '-',
+              email: m.user?.email || '-',
+              category: m.user?.category || '-',
+              identity_number: m.user?.identity_number || '-',
+              identity_card_path: m.user?.identity_card_path || null,
+              identity_status: m.user?.identity_status || 'none'
+            }))
+          : [],
         is_today: isToday,
         is_future: isFuture,
         is_past: isPast,
         can_check_in: !booking.is_checked_in && isPaidValid,
+        can_settle: booking.payment_status === 'dp_paid_50',
         validation_status: validationStatus,
         message: statusMessage
       }
@@ -1081,37 +1254,40 @@ async function scanTicket(req, res, next) {
 
 /**
  * POST /api/admin/bookings/check-in
- * Check in ticket for match admission with optional onsite remaining balance settlement
+ * Check in &/or settle remaining DP 50% balance at the field after scanning QR
  */
 async function checkInTicket(req, res, next) {
   try {
-    const { booking_code, settle_remaining } = req.body;
+    const { booking_code, settle_remaining = false, settlement_method = 'cash' } = req.body;
     if (!booking_code) {
       return res.status(400).json({
         success: false,
         code: 'VALIDATION_ERROR',
-        message: 'Kode tiket booking wajib dimasukkan.'
+        message: 'Kode booking wajib dimasukkan.'
       });
     }
 
     const booking = await Booking.findOne({
       where: { booking_code: booking_code.trim().toUpperCase() },
-      include: [{ model: Field, as: 'field', attributes: ['id', 'name'] }]
+      include: [
+        { model: Field, as: 'field', attributes: ['id', 'name'] },
+        {
+          model: BookingMember,
+          as: 'members',
+          include: [{
+            model: User,
+            as: 'user',
+            attributes: ['id', 'full_name', 'email', 'category', 'identity_number', 'identity_card_path', 'identity_status']
+          }]
+        }
+      ]
     });
 
     if (!booking) {
       return res.status(404).json({
         success: false,
         code: 'NOT_FOUND',
-        message: 'Tiket tidak ditemukan.'
-      });
-    }
-
-    if (booking.is_checked_in) {
-      return res.status(400).json({
-        success: false,
-        code: 'ALREADY_CHECKED_IN',
-        message: `Tiket sudah dicheck-in pada ${booking.checked_in_at ? new Date(booking.checked_in_at).toLocaleString('id-ID') : 'sebelumnya'} oleh petugas ${booking.checked_in_by || 'Admin'}.`
+        message: 'Data reservasi tidak ditemukan.'
       });
     }
 
@@ -1119,39 +1295,89 @@ async function checkInTicket(req, res, next) {
       return res.status(400).json({
         success: false,
         code: 'INVALID_STATUS',
-        message: 'Tiket belum terkonfirmasi pembayarannya.'
+        message: 'Reservasi belum terkonfirmasi DP/Lunas atau sudah dibatalkan.'
       });
     }
 
-    // Process onsite settlement if requested
+    // Process onsite settlement if DP 50% -> Lunas 100%
+    let didSettle = false;
     if (settle_remaining && booking.payment_status === 'dp_paid_50') {
       booking.payment_status = 'fully_paid';
       booking.paid_amount = booking.total_price;
+      booking.settlement_method = ['cash', 'qris'].includes(settlement_method) ? settlement_method : 'cash';
+      booking.settled_by = req.user.id;
+      booking.settled_at = new Date();
+      didSettle = true;
+
+      await BookingSlot.update(
+        { status: 'fully_paid' },
+        { where: { booking_id: booking.id, is_active: true } }
+      );
     }
 
-    booking.is_checked_in = true;
-    booking.checked_in_at = new Date();
-    booking.checked_in_by = req.user.full_name || req.user.username || 'Admin';
+    if (!booking.is_checked_in) {
+      booking.is_checked_in = true;
+      booking.checked_in_at = new Date();
+      booking.checked_in_by = req.user.full_name || req.user.email || 'Admin';
+    }
     await booking.save();
 
-    await logActivity(
-      req.user.id,
-      'CHECK_IN_TIKET',
-      `Check-in tiket ${booking.booking_code} atas nama ${booking.customer_name} berhasil diverifikasi.${settle_remaining ? ' Pelunasan sisa biaya di lapangan lunas.' : ''}`,
-      req.ip
-    );
+    await logActivity({
+      actorId: req.user.id,
+      actorRole: req.user.role,
+      action: didSettle ? 'PELUNASAN_LAPANGAN' : 'CHECK_IN_LAPANGAN',
+      entityType: 'booking',
+      entityId: booking.id,
+      detail: {
+        booking_code: booking.booking_code,
+        customer_name: booking.customer_name,
+        settled: didSettle,
+        settlement_method: booking.settlement_method || null
+      },
+      req
+    });
+
+    const totalPrice = Number(booking.total_price);
+    const paidAmount = Number(booking.paid_amount);
 
     return res.status(200).json({
       success: true,
-      message: `Check-in tiket ${booking.booking_code} berhasil! Pemain dipersilakan memasuki arena.`,
+      message: didSettle
+        ? `Pelunasan 100% untuk ${booking.booking_code} berhasil diverifikasi! Struk Lunas siap dikirim ke WA.`
+        : `Check-in reservasi ${booking.booking_code} berhasil diverifikasi!`,
       data: {
+        id: booking.id,
         booking_code: booking.booking_code,
         customer_name: booking.customer_name,
-        is_checked_in: true,
+        whatsapp: booking.whatsapp,
+        field_name: booking.field?.name || 'Lapangan Mini Soccer Polinela',
+        booking_date: booking.booking_date,
+        start_hour: booking.start_hour,
+        end_hour: booking.end_hour,
+        hours_count: booking.hours_count,
+        tariff_tier: booking.tariff_tier,
+        total_price: totalPrice,
+        paid_amount: paidAmount,
+        remaining_balance: Math.max(0, totalPrice - paidAmount),
+        payment_status: booking.payment_status,
+        settlement_method: booking.settlement_method || null,
+        settled_at: booking.settled_at || null,
+        is_checked_in: Boolean(booking.is_checked_in),
         checked_in_at: booking.checked_in_at,
         checked_in_by: booking.checked_in_by,
-        payment_status: booking.payment_status,
-        paid_amount: Number(booking.paid_amount)
+        members: Array.isArray(booking.members)
+          ? booking.members.map((m) => ({
+              id: m.id,
+              role_in_team: m.role_in_team,
+              user_id: m.user_id,
+              full_name: m.user?.full_name || '-',
+              email: m.user?.email || '-',
+              category: m.user?.category || '-',
+              identity_number: m.user?.identity_number || '-',
+              identity_card_path: m.user?.identity_card_path || null,
+              identity_status: m.user?.identity_status || 'none'
+            }))
+          : []
       }
     });
   } catch (err) {
@@ -1177,6 +1403,7 @@ module.exports = {
   unblockSlot,
   getUsers,
   verifyUserIdentity,
+  resetUserPassword,
   getPrivateFile,
   createNews,
   updateNews,
