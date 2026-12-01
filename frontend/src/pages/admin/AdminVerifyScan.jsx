@@ -28,6 +28,7 @@ import {
   Share2,
   ImageDown,
   ShieldCheck,
+  ImageUp,
 } from 'lucide-react';
 
 function extractBookingCode(rawText) {
@@ -63,7 +64,9 @@ export function AdminVerifyScan() {
   // Camera QR Scanner state
   const [scannerActive, setScannerActive] = useState(false);
   const [scannerError, setScannerError] = useState('');
+  const [scanningFile, setScanningFile] = useState(false);
   const qrScannerRef = useRef(null);
+  const fileInputRef = useRef(null);
 
   const fetchBookingByCode = async (targetCode) => {
     const clean = extractBookingCode(targetCode);
@@ -120,29 +123,71 @@ export function AdminVerifyScan() {
 
   const startScanner = async () => {
     setScannerError('');
+    if (!window.isSecureContext && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+      setScannerError('Kamera membutuhkan koneksi HTTPS. Buka melalui https://polisoccer-polinela.duckdns.org atau gunakan tombol "Scan dari Foto".');
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setScannerError('Browser ini tidak mendukung akses kamera. Gunakan Chrome/Safari atau tombol "Scan dari Foto".');
+      return;
+    }
+
     setScannerActive(true);
     setTimeout(async () => {
       try {
-        const scanner = new Html5Qrcode('qr-reader-region');
+        if (qrScannerRef.current) {
+          try { await qrScannerRef.current.stop(); } catch {}
+          try { qrScannerRef.current.clear(); } catch {}
+          qrScannerRef.current = null;
+        }
+
+        const scanner = new Html5Qrcode('qr-reader-region', { verbose: false });
         qrScannerRef.current = scanner;
-        await scanner.start(
-          { facingMode: 'environment' },
-          { fps: 10, qrbox: { width: 230, height: 230 } },
-          async (decodedText) => {
-            const code = extractBookingCode(decodedText);
-            if (code) {
-              await stopScanner();
-              navigate(`/admin/verifikasi-scan/${code}`, { replace: true });
-              fetchBookingByCode(code);
-            }
+
+        const config = {
+          fps: 15,
+          qrbox: (viewfinderWidth, viewfinderHeight) => {
+            const minEdge = Math.min(viewfinderWidth, viewfinderHeight);
+            const size = Math.min(260, Math.max(170, Math.floor(minEdge * 0.72)));
+            return { width: size, height: size };
           },
-          () => {}
-        );
+          aspectRatio: 1.0,
+        };
+
+        const onScanSuccess = async (decodedText) => {
+          const code = extractBookingCode(decodedText);
+          if (code) {
+            await stopScanner();
+            navigate(`/admin/verifikasi-scan/${code}`, { replace: true });
+            fetchBookingByCode(code);
+          }
+        };
+
+        // Try rear camera first, then fall back to available camera list / front camera (e.g. laptop webcam)
+        try {
+          await scanner.start({ facingMode: 'environment' }, config, onScanSuccess, () => {});
+        } catch (firstErr) {
+          const cameras = await Html5Qrcode.getCameras().catch(() => []);
+          if (cameras && cameras.length > 0) {
+            const backCam = cameras.find((c) => /back|rear|environment/i.test(c.label || ''));
+            const chosenId = (backCam || cameras[0]).id;
+            await scanner.start(chosenId, config, onScanSuccess, () => {});
+          } else {
+            await scanner.start({ facingMode: 'user' }, config, onScanSuccess, () => {});
+          }
+        }
       } catch (err) {
-        setScannerError('Kamera tidak dapat diakses. Pastikan izin kamera aktif atau ketik Kode Booking secara manual.');
+        const msg = String(err?.message || err || '');
+        if (/Permission|NotAllowed/i.test(msg)) {
+          setScannerError('Izin kamera ditolak browser. Aktifkan izin kamera di pengaturan situs browser (ikon gembok di address bar), atau gunakan "Scan dari Foto".');
+        } else if (/NotFound|DevicesNotFound/i.test(msg)) {
+          setScannerError('Kamera tidak ditemukan di perangkat ini. Gunakan tombol "Scan dari Foto" atau ketik Kode Booking.');
+        } else {
+          setScannerError(`Kamera gagal dibuka (${msg || 'periksa izin kamera'}). Anda tetap bisa menggunakan "Scan dari Foto" atau ketik Kode Booking.`);
+        }
         setScannerActive(false);
       }
-    }, 150);
+    }, 180);
   };
 
   const stopScanner = async () => {
@@ -150,9 +195,37 @@ export function AdminVerifyScan() {
       try {
         await qrScannerRef.current.stop();
       } catch {}
+      try {
+        qrScannerRef.current.clear();
+      } catch {}
       qrScannerRef.current = null;
     }
     setScannerActive(false);
+  };
+
+  const handleScanImageFile = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setScannerError('');
+    setScanningFile(true);
+    try {
+      await stopScanner();
+      const fileScanner = new Html5Qrcode('qr-file-scanner-hidden', { verbose: false });
+      const decodedText = await fileScanner.scanFile(file, false);
+      try { fileScanner.clear(); } catch {}
+      const code = extractBookingCode(decodedText);
+      if (code) {
+        navigate(`/admin/verifikasi-scan/${code}`, { replace: true });
+        fetchBookingByCode(code);
+      } else {
+        setScannerError('QR terbaca tetapi kode reservasi tidak dikenali.');
+      }
+    } catch {
+      setScannerError('QR tidak terdeteksi di gambar tersebut. Pastikan gambar struk QR terlihat jelas dan tidak terpotong.');
+    } finally {
+      setScanningFile(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
   };
 
   const handleManualSearch = (e) => {
@@ -272,28 +345,49 @@ export function AdminVerifyScan() {
               </button>
             </form>
 
-            <button
-              type="button"
-              onClick={scannerActive ? stopScanner : startScanner}
-              className={`h-11 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors shrink-0 ${
-                scannerActive
-                  ? 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100'
-                  : 'bg-[#0E3A32] text-white hover:bg-[#0B2D27]'
-              }`}
-            >
-              {scannerActive ? (
-                <>
-                  <CameraOff className="w-4 h-4" />
-                  <span>Tutup Kamera</span>
-                </>
-              ) : (
-                <>
-                  <Camera className="w-4 h-4" />
-                  <span>Scan QR Kamera</span>
-                </>
-              )}
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={scannerActive ? stopScanner : startScanner}
+                className={`h-11 px-4 rounded-xl font-bold text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors shrink-0 ${
+                  scannerActive
+                    ? 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100'
+                    : 'bg-[#0E3A32] text-white hover:bg-[#0B2D27]'
+                }`}
+              >
+                {scannerActive ? (
+                  <>
+                    <CameraOff className="w-4 h-4" />
+                    <span>Tutup Kamera</span>
+                  </>
+                ) : (
+                  <>
+                    <Camera className="w-4 h-4" />
+                    <span>Scan Kamera</span>
+                  </>
+                )}
+              </button>
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleScanImageFile}
+                className="hidden"
+              />
+              <button
+                type="button"
+                disabled={scanningFile}
+                onClick={() => fileInputRef.current?.click()}
+                className="h-11 px-3.5 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors shrink-0 bg-emerald-50 text-[#0F7D55] border border-emerald-200 hover:bg-emerald-100 disabled:opacity-50"
+              >
+                <ImageUp className="w-4 h-4" />
+                <span>{scanningFile ? 'Membaca...' : 'Scan Foto'}</span>
+              </button>
+            </div>
           </div>
+
+          <div id="qr-file-scanner-hidden" className="hidden" />
 
           {scannerError && (
             <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs flex items-center gap-2">
