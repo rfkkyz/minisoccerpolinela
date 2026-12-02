@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
 import { PublicLayout } from '../../components/layout/PublicLayout';
@@ -168,11 +168,50 @@ export function UserBookingWizard({ guestMode = false }) {
   const [createdBookingData, setCreatedBookingData] = useState(null);
 
   // Payment Option State
-  const [paymentType, setPaymentType] = useState('dp_50'); // 'dp_50' | 'full_100'
+  const queryPay = queryParams.get('pay');
+  const [paymentType, setPaymentType] = useState(queryPay === 'full_100' ? 'full_100' : 'dp_50'); // 'dp_50' | 'full_100'
   const [proofFile, setProofFile] = useState(null);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  // Auto-lock & jump straight to Step 2 (QRIS Payment) when arriving with ?autolock=1 from Landing flow
+  const hasAutoLockedRef = useRef(false);
+  const [autoLocking, setAutoLocking] = useState(
+    () => queryParams.get('autolock') === '1' && Boolean(queryDate) && queryStartHour !== null && !Number.isNaN(queryStartHour)
+  );
+  useEffect(() => {
+    if (!autoLocking || hasAutoLockedRef.current) return;
+
+    hasAutoLockedRef.current = true;
+    const initHours = Array.from({ length: queryDuration }, (_, i) => queryStartHour + i);
+    setLoading(true);
+    setError('');
+
+    apiClient.bookings.lock({
+      field_id: initialFieldId,
+      date: queryDate,
+      start_hour: queryStartHour,
+      duration: initHours.length,
+      hours: initHours,
+    })
+      .then((res) => {
+        if (res.data?.expires_at) {
+          setLockExpiresAt(res.data.expires_at);
+          setIsLocked(true);
+          setLockedHours(initHours);
+          setSelectedHours(initHours);
+          setCurrentStep(2);
+        }
+      })
+      .catch((err) => {
+        setError(getErrorMessage(err));
+      })
+      .finally(() => {
+        setLoading(false);
+        setAutoLocking(false);
+      });
+  }, []);
 
   // 1. Fetch Fields on Mount
   useEffect(() => {
@@ -906,8 +945,16 @@ export function UserBookingWizard({ guestMode = false }) {
           {/* RIGHT COLUMN: Calendar & Slots (order-1 on mobile, order-2 on desktop) */}
           <div className="order-1 lg:order-2 lg:col-span-8 space-y-3.5 sm:space-y-5">
             
+            {/* Auto-locking transition state when arriving directly from Landing Page */}
+            {currentStep === 1 && autoLocking && (
+              <div className="bg-white/95 rounded-2xl p-8 border border-emerald-500/20 shadow-xs text-center space-y-2">
+                <div className="w-7 h-7 border-2 border-[#12A150] border-t-transparent rounded-full animate-spin mx-auto" />
+                <p className="text-xs sm:text-sm font-bold text-[#0E2A20]">Menyiapkan pembayaran QRIS...</p>
+              </div>
+            )}
+
             {/* STEP 1: Calendar first, then Hourly Slots only after date selected */}
-            {currentStep === 1 && (
+            {currentStep === 1 && !autoLocking && (
               <div className="space-y-3.5 sm:space-y-5">
                 
                 {/* 1. Monthly Calendar Card */}

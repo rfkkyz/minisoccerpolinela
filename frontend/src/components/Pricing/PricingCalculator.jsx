@@ -1,18 +1,18 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
-import { formatRupiah, formatDate } from '../../utils/format';
+import { formatRupiah, formatDate, formatDateIndo } from '../../utils/format';
 import { apiClient } from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { useCountUp } from '../../hooks/useCountUp';
 import { TarifShowcase } from './TarifShowcase';
+import { Chip } from '../ui/Chip';
 import {
-  Calculator,
   ArrowRight,
   ArrowLeft,
   Sun,
   Moon,
   Tag,
+  MapPin,
   Calendar as CalendarIcon,
   ChevronLeft,
   ChevronRight,
@@ -346,7 +346,7 @@ export function PricingCalculator() {
     if (!selectedDate || selectedHours.length === 0) return;
     const minHour = Math.min(...selectedHours);
     const duration = selectedHours.length;
-    const params = `field_id=${selectedFieldId}&date=${selectedDate}&start_hour=${minHour}&duration=${duration}&tier=${selectedTier}`;
+    const params = `field_id=${selectedFieldId}&date=${selectedDate}&start_hour=${minHour}&duration=${duration}&tier=${selectedTier}&pay=${paymentType}&autolock=1`;
     if (selectedTier === 'umum') {
       navigate(user ? `/dashboard/booking?${params}` : `/booking?${params}`);
     } else if (user) {
@@ -426,17 +426,11 @@ export function PricingCalculator() {
           </div>
         </div>
 
-        {/* Progressive Step Content */}
-        <AnimatePresence mode="wait">
+        {/* Progressive Step Content (No AnimatePresence mode="wait" to avoid lockup with nested infinite animations) */}
+        <div>
           {/* TAHAP 1: PILIH TARIF */}
           {step === 1 && (
-            <motion.div
-              key="step-1"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.22 }}
-            >
+            <div className="animate-in fade-in duration-200">
               <TarifShowcase
                 tiersData={{
                   mahasiswa: mhsPrices,
@@ -452,7 +446,7 @@ export function PricingCalculator() {
                 onBookClick={(tier, session) => {
                   setSelectedTier(tier);
                   setSelectedSession(session);
-                  setSessionFilter(session === 'sore_malam' ? 'night' : 'day');
+                  setSessionFilter('all');
                   goToStep(2);
                 }}
                 ctaLabel="Selanjutnya"
@@ -466,19 +460,12 @@ export function PricingCalculator() {
                 userCategory={user?.category || null}
                 isMaintenance={isMaintenance}
               />
-            </motion.div>
+            </div>
           )}
 
           {/* TAHAP 2: PILIH TANGGAL & JAM */}
           {step === 2 && (
-            <motion.div
-              key="step-2"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.22 }}
-              className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start"
-            >
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start animate-in fade-in duration-200">
               {/* LEFT: Calendar + Booked Summary */}
               <div className="lg:col-span-5 space-y-3.5">
                 <div className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200/80 shadow-xs space-y-3">
@@ -779,157 +766,156 @@ export function PricingCalculator() {
                   </>
                 )}
               </div>
-            </motion.div>
+            </div>
           )}
 
-          {/* TAHAP 3: KALKULATOR ESTIMASI BIAYA & PESAN */}
-          {step === 3 && (
-            <motion.div
-              key="step-3"
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.22 }}
-              className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200/80 shadow-xs max-w-4xl mx-auto"
-            >
-              <div className="flex items-center justify-between gap-2 pb-3.5 mb-4 border-b border-slate-100">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-[#EAF8F1] text-[#0F7D55] flex items-center justify-center shrink-0">
-                    <Calculator className="w-4 h-4" />
-                  </div>
-                  <h3 className="font-sans font-bold text-sm sm:text-lg text-[#0E2A20]">
-                    Estimasi Biaya Sewa
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => goToStep(2)}
-                  className="text-xs font-bold text-[#0F7D55] hover:underline flex items-center gap-1 cursor-pointer"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Ubah Jadwal</span>
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-stretch">
-                {/* Left: Summary & Quick Controls */}
-                <div className="lg:col-span-7 space-y-4">
-                  {/* Selected Schedule Summary */}
-                  <div className="grid grid-cols-2 gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs">
-                    <div>
-                      <span className="text-[10px] font-bold uppercase text-slate-400 block">Tanggal</span>
-                      <span className="font-bold text-[#0E2A20]">{formatDate(selectedDate)}</span>
+          {/* TAHAP 3: RINGKASAN LAPANGAN MINI SOCCER POLINELA & LANJUT BAYAR */}
+          {step === 3 && (() => {
+            const tp = getTierPrices(selectedTier);
+            return (
+              <div className="max-w-md mx-auto animate-in fade-in duration-200">
+                <div className="bg-white rounded-2xl p-4 sm:p-5 border border-emerald-500/20 shadow-sm space-y-3.5">
+                  {/* Field Header */}
+                  <div className="pb-2.5 border-b border-slate-100 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="font-sans font-bold text-sm sm:text-base text-[#0E2A20] truncate">
+                        {activeField?.name || 'Lapangan Mini Soccer Polinela'}
+                      </h3>
+                      <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
+                        <MapPin className="w-3 h-3 text-[#12A150] shrink-0" />
+                        <span className="truncate">Polinela, Bandar Lampung</span>
+                      </p>
                     </div>
-                    <div>
-                      <span className="text-[10px] font-bold uppercase text-slate-400 block">Jam ({selectedHours.length} Jam)</span>
-                      <span className="font-bold text-[#0F7D55]">{selectedRangeLabel}</span>
-                    </div>
+                    <Chip tier={selectedTier} />
                   </div>
 
                   {/* Quick Category Switcher */}
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1.5">
-                      Kategori Tarif
-                    </label>
-                    <div className="grid grid-cols-3 gap-2">
-                      {[
-                        { id: 'umum', label: 'Umum' },
-                        { id: 'karyawan', label: 'Karyawan' },
-                        { id: 'mahasiswa', label: 'Mahasiswa' },
-                      ].map((t) => (
-                        <button
-                          key={t.id}
-                          type="button"
-                          onClick={() => setSelectedTier(t.id)}
-                          className={`h-9 sm:h-10 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
-                            selectedTier === t.id
-                              ? 'bg-[#0F7D55] text-white border-[#0F7D55]'
-                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-emerald-300'
-                          }`}
-                        >
-                          {t.label}
-                        </button>
-                      ))}
-                    </div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {[
+                      { id: 'umum', label: 'Umum' },
+                      { id: 'karyawan', label: 'Karyawan' },
+                      { id: 'mahasiswa', label: 'Mahasiswa' },
+                    ].map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setSelectedTier(t.id)}
+                        className={`h-8 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                          selectedTier === t.id
+                            ? 'bg-[#0F7D55] text-white border-[#0F7D55]'
+                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-emerald-300'
+                        }`}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
                   </div>
 
-                  {/* Payment Scheme Toggle */}
-                  <div>
-                    <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1.5">
-                      Skema Pembayaran
-                    </label>
-                    <div className="grid grid-cols-2 gap-2">
-                      {[
-                        { id: 'dp_50', label: 'DP 50%', sub: 'Sisa di lapangan' },
-                        { id: 'full_100', label: 'Lunas 100%', sub: 'Bayar penuh' },
-                      ].map((p) => (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => setPaymentType(p.id)}
-                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
-                            paymentType === p.id
-                              ? 'bg-emerald-50 border-[#0F7D55] text-[#0E2A20]'
-                              : 'bg-slate-50 border-slate-200 text-slate-600'
-                          }`}
-                        >
-                          <div className="font-bold text-xs">{p.label}</div>
-                          <div className="text-[10px] text-slate-500">{p.sub}</div>
-                        </button>
-                      ))}
+                  {/* Rates & Selected Schedule Details */}
+                  <div className="space-y-1.5 text-xs font-sans">
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-500">Siang ({String(dayStartHour).padStart(2, '0')}–{String(nightStartHour).padStart(2, '0')})</span>
+                      <span className="font-bold text-[#0E2A20]">{formatRupiah(tp.finalDay)}/j</span>
                     </div>
-                  </div>
-                </div>
-
-                {/* Right: Dark Emerald Total Card */}
-                <div className="lg:col-span-5 rounded-2xl bg-gradient-to-br from-[#0F3D34] to-[#082620] text-white p-4 sm:p-5 flex flex-col justify-between gap-4">
-                  <div className="space-y-2.5">
-                    <div className="text-[11px] text-emerald-200/80 uppercase font-bold">
-                      Total Estimasi ({selectedHours.length} Jam)
-                    </div>
-                    <div className="font-sans font-extrabold text-2xl sm:text-3xl tabular-nums">
-                      {formatRupiah(animatedTotal)}
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-500">Malam ({String(nightStartHour).padStart(2, '0')}–{String(closeHour).padStart(2, '0')})</span>
+                      <span className="font-bold text-indigo-700">{formatRupiah(tp.finalNight)}/j</span>
                     </div>
                     {estimate.discountSaved > 0 && (
-                      <div className="text-[11px] text-emerald-300 font-semibold">
-                        Hemat promo {formatRupiah(estimate.discountSaved)}
+                      <div className="flex justify-between items-center text-rose-600 font-bold">
+                        <span>Diskon Promo</span>
+                        <span>-{formatRupiah(estimate.discountSaved)}</span>
                       </div>
                     )}
+                    <div className="flex justify-between items-center pt-1.5 border-t border-slate-100">
+                      <span className="text-slate-500">Tanggal</span>
+                      <span className="font-bold text-[#0E2A20]">{formatDateIndo(selectedDate)}</span>
+                    </div>
+                    <div className="flex justify-between items-center">
+                      <span className="text-slate-500">Jam</span>
+                      <span className="font-bold text-[#0E2A20]">
+                        {selectedHours.length > 0
+                          ? `${Math.min(...selectedHours)}:00 - ${Math.max(...selectedHours) + 1}:00 (${selectedHours.length}j)`
+                          : '-'}
+                      </span>
+                    </div>
+                  </div>
 
-                    <div className="pt-2.5 border-t border-white/15 space-y-1.5 text-xs">
-                      <div className="flex justify-between">
-                        <span className="text-emerald-200/80">
-                          Bayar Sekarang ({paymentType === 'dp_50' ? 'DP 50%' : 'Lunas'})
-                        </span>
-                        <span className="font-extrabold text-[#34D399] tabular-nums">
-                          {formatRupiah(estimate.payNow)}
-                        </span>
+                  {/* Payment Scheme Selector (DP 50% / Lunas 100%) */}
+                  <div className="grid grid-cols-2 gap-1.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setPaymentType('dp_50')}
+                      className={`py-1.5 px-2.5 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                        paymentType === 'dp_50'
+                          ? 'bg-emerald-50 border-[#0F7D55] text-[#0B7A3B]'
+                          : 'bg-slate-50 border-slate-200 text-slate-500'
+                      }`}
+                    >
+                      DP 50%
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPaymentType('full_100')}
+                      className={`py-1.5 px-2.5 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
+                        paymentType === 'full_100'
+                          ? 'bg-emerald-50 border-[#0F7D55] text-[#0B7A3B]'
+                          : 'bg-slate-50 border-slate-200 text-slate-500'
+                      }`}
+                    >
+                      Lunas 100%
+                    </button>
+                  </div>
+
+                  {/* Total & Pay Now Box */}
+                  <div className="pt-2.5 border-t border-slate-100 space-y-2">
+                    <div className="flex justify-between items-baseline">
+                      <span className="text-[11px] font-bold text-slate-500 uppercase">Total</span>
+                      <span className="font-sans font-extrabold text-xl text-[#0E2A20] tabular-nums">
+                        {formatRupiah(animatedTotal)}
+                      </span>
+                    </div>
+
+                    <div className="p-2.5 rounded-xl bg-emerald-50/80 border border-emerald-200/80 space-y-1">
+                      <div className="flex justify-between items-center text-xs text-[#0B7A3B] font-bold">
+                        <span>{paymentType === 'dp_50' ? 'DP 50%' : 'Lunas 100%'}</span>
+                        <span className="text-sm font-extrabold tabular-nums">{formatRupiah(estimate.payNow)}</span>
                       </div>
                       {estimate.remaining > 0 && (
-                        <div className="flex justify-between text-[11px] text-emerald-100/75">
-                          <span>Sisa di Lapangan</span>
-                          <span className="font-semibold tabular-nums">{formatRupiah(estimate.remaining)}</span>
+                        <div className="flex justify-between items-center text-[11px] text-slate-500">
+                          <span>Sisa di lapangan</span>
+                          <span className="font-semibold text-slate-700 tabular-nums">{formatRupiah(estimate.remaining)}</span>
                         </div>
                       )}
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={isMaintenance || selectedHours.length === 0}
-                    onClick={handleProceedToBooking}
-                    className="w-full h-10 sm:h-11 rounded-full bg-white hover:bg-emerald-50 text-[#0B332C] font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-md transition-all cursor-pointer disabled:opacity-40"
-                  >
-                    <span>
-                      {!user && selectedTier !== 'umum' ? 'Login & Pesan' : 'Lanjut Pemesanan'}
-                    </span>
-                    <ArrowRight className="w-4 h-4 text-[#0F7D55]" />
-                  </button>
+                  {/* Actions */}
+                  <div className="space-y-2 pt-1">
+                    <button
+                      type="button"
+                      disabled={isMaintenance || selectedHours.length === 0}
+                      onClick={handleProceedToBooking}
+                      className="w-full h-10 sm:h-11 rounded-xl bg-gradient-to-b from-[#18B85C] to-[#0A803E] hover:from-[#1FCA67] hover:to-[#0B9247] text-white font-sans font-bold text-xs uppercase tracking-wide flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer disabled:opacity-40"
+                    >
+                      <span>{!user && selectedTier !== 'umum' ? 'Login & Bayar' : 'Lanjut Bayar'}</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => goToStep(2)}
+                      className="w-full h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-sans font-semibold text-xs flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>Ubah Jadwal</span>
+                    </button>
+                  </div>
                 </div>
               </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+            );
+          })()}
+        </div>
       </div>
     </section>
   );
