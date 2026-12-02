@@ -176,10 +176,13 @@ export function UserBookingWizard({ guestMode = false }) {
   const [error, setError] = useState('');
 
   // Auto-lock & jump straight to Step 2 (QRIS Payment) when arriving with ?autolock=1 from Landing flow
+  const cameFromSchedule =
+    queryParams.get('autolock') === '1' &&
+    Boolean(queryDate) &&
+    queryStartHour !== null &&
+    !Number.isNaN(queryStartHour);
   const hasAutoLockedRef = useRef(false);
-  const [autoLocking, setAutoLocking] = useState(
-    () => queryParams.get('autolock') === '1' && Boolean(queryDate) && queryStartHour !== null && !Number.isNaN(queryStartHour)
-  );
+  const [autoLocking, setAutoLocking] = useState(() => cameFromSchedule);
   useEffect(() => {
     if (!autoLocking || hasAutoLockedRef.current) return;
 
@@ -506,6 +509,10 @@ export function UserBookingWizard({ guestMode = false }) {
     setIsLocked(false);
     setLockExpiresAt(null);
     setLockedHours([]);
+    if (cameFromSchedule) {
+      navigate('/#jadwal');
+      return;
+    }
     setCurrentStep(1);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -652,36 +659,44 @@ export function UserBookingWizard({ guestMode = false }) {
     }
   };
 
-  const stepsList = [
-    { id: 1, label: 'Jadwal' },
-    { id: 2, label: 'Bayar QRIS' },
-    { id: 3, label: 'Konfirmasi' }
-  ];
+  const stepsList = cameFromSchedule
+    ? [
+        { id: 1, label: 'Bayar QRIS' },
+        { id: 2, label: 'Konfirmasi' },
+      ]
+    : [
+        { id: 1, label: 'Jadwal' },
+        { id: 2, label: 'Bayar QRIS' },
+        { id: 3, label: 'Konfirmasi' },
+      ];
+  const displayStep = cameFromSchedule ? Math.max(1, currentStep - 1) : currentStep;
 
   const wizardContent = (
     <>
       <PageHeader
-        title={isGuest ? 'Booking Umum' : 'Pesan Lapangan'}
-        highlightWord={isGuest ? 'Umum' : 'Lapangan'}
+        title={currentStep === 2 ? 'Pembayaran QRIS' : isGuest ? 'Booking Umum' : 'Pesan Lapangan'}
+        highlightWord={currentStep === 2 ? 'QRIS' : isGuest ? 'Umum' : 'Lapangan'}
         subtitle={
-          isGuest
+          currentStep === 2
+            ? 'Lengkapi data, bayar QRIS, lalu unggah bukti bayar.'
+            : isGuest
             ? 'Tarif Umum tanpa akun.'
             : 'Pilih tanggal, jam, lalu bayar QRIS.'
         }
         breadcrumbs={
           isGuest
-            ? [{ label: 'BERANDA', path: '/' }, { label: 'BOOKING' }]
+            ? [{ label: 'BERANDA', path: '/' }, { label: currentStep === 2 ? 'PEMBAYARAN' : 'BOOKING' }]
             : [
                 { label: 'BERANDA', path: '/' },
                 { label: 'DASHBOARD', path: '/dashboard' },
-                { label: 'PESAN' },
+                { label: currentStep === 2 ? 'PEMBAYARAN' : 'PESAN' },
               ]
         }
       />
 
       <div className="-mt-4 sm:-mt-6 space-y-3.5 sm:space-y-5 pb-10">
         {/* Guest Mode Banner with Civitas Polinela Login Shortcut */}
-        {isGuest && (
+        {isGuest && currentStep === 1 && !cameFromSchedule && (
           <div className="px-3.5 py-2.5 rounded-xl bg-[#0E3A32] text-white flex items-center justify-between gap-2 shadow-xs">
             <span className="text-[11px] sm:text-xs font-medium">
               Civitas Polinela? Login untuk tarif kampus.
@@ -699,9 +714,9 @@ export function UserBookingWizard({ guestMode = false }) {
         <div className="bg-white/95 backdrop-blur-md p-3 sm:p-4 rounded-2xl border border-slate-200/90 shadow-xs">
           <Stepper
             steps={stepsList}
-            currentStep={currentStep}
+            currentStep={displayStep}
             onStepClick={(step) => {
-              if (step < currentStep && !isLocked) setCurrentStep(step);
+              if (!cameFromSchedule && step < currentStep && !isLocked) setCurrentStep(step);
             }}
           />
         </div>
@@ -839,9 +854,10 @@ export function UserBookingWizard({ guestMode = false }) {
             })()}
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
+          <div className={currentStep === 2 ? 'max-w-2xl mx-auto' : 'grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start'}>
           
-          {/* ESTIMASI BIAYA CARD (order-2 on mobile, order-1 sticky on desktop) */}
+          {/* ESTIMASI BIAYA CARD — only shown on Step 1 (hidden during Step 2 payment so payment is 1 clean card) */}
+          {currentStep === 1 && !cameFromSchedule && (
           <div className="order-2 lg:order-1 lg:col-span-4 lg:sticky lg:top-24">
             <div className="bg-white/95 backdrop-blur-md rounded-2xl p-4 sm:p-5 border border-emerald-500/20 shadow-xs space-y-3.5">
               
@@ -941,20 +957,39 @@ export function UserBookingWizard({ guestMode = false }) {
               </div>
             </div>
           </div>
+          )}
 
-          {/* RIGHT COLUMN: Calendar & Slots (order-1 on mobile, order-2 on desktop) */}
-          <div className="order-1 lg:order-2 lg:col-span-8 space-y-3.5 sm:space-y-5">
+          {/* RIGHT COLUMN: Schedule on Step 1 OR Single Payment Card on Step 2 */}
+          <div className={currentStep === 2 ? 'w-full space-y-4' : cameFromSchedule ? 'lg:col-span-12 space-y-4' : 'order-1 lg:order-2 lg:col-span-8 space-y-3.5 sm:space-y-5'}>
             
             {/* Auto-locking transition state when arriving directly from Landing Page */}
             {currentStep === 1 && autoLocking && (
-              <div className="bg-white/95 rounded-2xl p-8 border border-emerald-500/20 shadow-xs text-center space-y-2">
+              <div className="bg-white/95 rounded-2xl p-8 border border-emerald-500/20 shadow-xs text-center space-y-2 max-w-md mx-auto">
                 <div className="w-7 h-7 border-2 border-[#12A150] border-t-transparent rounded-full animate-spin mx-auto" />
                 <p className="text-xs sm:text-sm font-bold text-[#0E2A20]">Menyiapkan pembayaran QRIS...</p>
               </div>
             )}
 
-            {/* STEP 1: Calendar first, then Hourly Slots only after date selected */}
-            {currentStep === 1 && !autoLocking && (
+            {/* If autolock failed when coming from Landing Page, show clean retry/back CTA without duplicate calendar */}
+            {currentStep === 1 && !autoLocking && cameFromSchedule && (
+              <div className="bg-white/95 rounded-2xl p-6 border border-rose-200 shadow-xs text-center space-y-3 max-w-md mx-auto">
+                <AlertCircle className="w-7 h-7 text-rose-500 mx-auto" />
+                <p className="text-xs sm:text-sm font-bold text-[#0E2A20]">
+                  {error || 'Slot tidak tersedia. Silakan pilih jadwal lain.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => navigate('/#jadwal')}
+                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#0F7D55] hover:bg-[#0B6644] text-white font-bold text-xs cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Pilih Jadwal Lain</span>
+                </button>
+              </div>
+            )}
+
+            {/* STEP 1: Calendar first, then Hourly Slots only after date selected (only when entering /booking directly) */}
+            {currentStep === 1 && !autoLocking && !cameFromSchedule && (
               <div className="space-y-3.5 sm:space-y-5">
                 
                 {/* 1. Monthly Calendar Card */}
@@ -1045,7 +1080,9 @@ export function UserBookingWizard({ guestMode = false }) {
                       <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-400" />Hampir Penuh</span>
                       <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-rose-500" />Penuh</span>
                     </div>
-                    <span className="font-semibold text-[#0B7A3B]">06:00 - 24:00 WIB</span>
+                    <span className="font-semibold text-[#0B7A3B]">
+                      {String(dayStartHour).padStart(2, '0')}:00 - {String(closeHour).padStart(2, '0')}:00 WIB
+                    </span>
                   </div>
                 </div>
 
@@ -1084,8 +1121,10 @@ export function UserBookingWizard({ guestMode = false }) {
                       {loadingDay ? (
                         <div className="py-8 text-center text-xs text-slate-400">Memuat jadwal...</div>
                       ) : (
-                        <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5 sm:gap-2.5">
-                          {(Array.isArray(daySlots) ? daySlots : []).map((slot) => {
+                        <div className="grid grid-cols-4 gap-1.5 sm:gap-2.5">
+                          {(Array.isArray(daySlots) ? daySlots : [])
+                            .filter((slot) => Number(slot.hour) >= dayStartHour && Number(slot.hour) < closeHour)
+                            .map((slot) => {
                             const hour = slot.hour;
                             const status = slot.status || 'available';
                             const isAvailable = status === 'available';
@@ -1188,34 +1227,21 @@ export function UserBookingWizard({ guestMode = false }) {
             {currentStep === 2 && (
               <form onSubmit={handleFinalSubmit} className="bg-white/95 backdrop-blur-md p-4 sm:p-6 rounded-2xl border border-emerald-500/20 shadow-xs space-y-4 sm:space-y-5">
                 <div className="border-b border-slate-100 pb-3 flex items-center justify-between gap-2">
-                  <h3 className="font-sans font-bold text-base sm:text-lg text-[var(--ink)]">
-                    Pembayaran QRIS
-                  </h3>
-                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-[#0B7A3B] text-[10px] font-bold uppercase shrink-0">
-                    Langkah 2/3
-                  </span>
-                </div>
-
-                {/* Detail Pemesanan Ringkas */}
-                <div className="grid grid-cols-3 gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs font-sans">
                   <div className="min-w-0">
-                    <span className="text-[10px] text-slate-400 font-bold uppercase block">PEMESAN</span>
-                    <span className="font-bold text-[var(--ink)] truncate block">
-                      {customerName || user?.full_name || 'Pemesan'}
-                    </span>
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-[10px] text-slate-400 font-bold uppercase block">TANGGAL</span>
-                    <span className="font-bold text-[var(--ink)] truncate block">
-                      {formatDateIndo(selectedDate)}
-                    </span>
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-[10px] text-slate-400 font-bold uppercase block">JAM</span>
-                    <span className="font-bold text-[#0B7A3B] truncate block">
+                    <h3 className="font-sans font-bold text-sm sm:text-lg text-[var(--ink)] truncate">
+                      {activeField.name}
+                    </h3>
+                    <p className="text-[11px] text-slate-500">
+                      {formatDateIndo(selectedDate)} ·{' '}
                       {(lockedHours.length > 0 ? lockedHours : selectedHours).length > 0
-                        ? `${Math.min(...(lockedHours.length > 0 ? lockedHours : selectedHours))}:00-${Math.max(...(lockedHours.length > 0 ? lockedHours : selectedHours)) + 1}:00`
+                        ? `${Math.min(...(lockedHours.length > 0 ? lockedHours : selectedHours))}:00–${Math.max(...(lockedHours.length > 0 ? lockedHours : selectedHours)) + 1}:00 WIB`
                         : '-'}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <Chip tier={quote.tariffTier} />
+                    <span className="font-sans font-extrabold text-sm sm:text-base text-[#0B7A3B] tabular-nums">
+                      {formatRupiah(quote.payNow)}
                     </span>
                   </div>
                 </div>

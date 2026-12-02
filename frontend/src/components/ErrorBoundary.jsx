@@ -14,6 +14,14 @@ export class ErrorBoundary extends React.Component {
 
   componentDidCatch(error, errorInfo) {
     console.error('ErrorBoundary caught an error:', error, errorInfo);
+    const msg = String(error?.message || error || '');
+    if (/Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk/i.test(msg)) {
+      const reloaded = sessionStorage.getItem('polisoccer_chunk_reloaded');
+      if (!reloaded) {
+        sessionStorage.setItem('polisoccer_chunk_reloaded', '1');
+        window.location.reload();
+      }
+    }
   }
 
   handleReload = () => {
@@ -41,7 +49,7 @@ export class ErrorBoundary extends React.Component {
               Komponen mengalami gangguan teknis sementara. Data Anda tetap tersimpan dengan aman di sistem.
             </p>
 
-            {process.env.NODE_ENV === 'development' && this.state.error && (
+            {import.meta.env.DEV && this.state.error && (
               <pre className="mt-4 p-3 bg-[var(--paper-2)] text-left rounded-lg text-[10px] font-mono text-rose-700 overflow-x-auto max-h-32">
                 {this.state.error.toString()}
               </pre>

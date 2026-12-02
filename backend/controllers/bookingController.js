@@ -100,16 +100,30 @@ async function lockSlot(req, res, next) {
       });
     }
 
-    // Validate operational hours
-    const openHour = parseInt(await getSetting('OPEN_HOUR', 8), 10);
-    const closeHour = parseInt(await getSetting('CLOSE_HOUR', 22), 10);
+    // Validate field & operational hours (single source of truth: field.day_start_hour & field.close_hour)
+    const field = await Field.findByPk(targetFieldId, { transaction });
+    if (!field || field.status !== 'active') {
+      await transaction.rollback();
+      return res.status(404).json({
+        success: false,
+        code: 'NOT_FOUND',
+        message: 'Lapangan tidak aktif atau tidak ditemukan.'
+      });
+    }
+
+    const openHour = field.day_start_hour
+      ? parseInt(field.day_start_hour, 10)
+      : parseInt(await getSetting('OPEN_HOUR', 6), 10);
+    const closeHour = field.close_hour
+      ? parseInt(field.close_hour, 10)
+      : parseInt(await getSetting('CLOSE_HOUR', 24), 10);
     for (const h of hourList) {
       if (h < openHour || h >= closeHour) {
         await transaction.rollback();
         return res.status(400).json({
           success: false,
           code: 'VALIDATION_ERROR',
-          message: `Jam ${h}:00 di luar jam operasional (${openHour}:00 - ${closeHour}:00 WIB).`
+          message: `Jam ${String(h).padStart(2, '0')}:00 di luar jam operasional (${String(openHour).padStart(2, '0')}:00 - ${String(closeHour).padStart(2, '0')}:00 WIB).`
         });
       }
     }
@@ -478,6 +492,24 @@ async function reserve(req, res, next) {
         code: 'NOT_FOUND',
         message: 'Lapangan tidak aktif atau tidak ditemukan.'
       });
+    }
+
+    // Validate operational hours against field config
+    const fieldOpenHour = field.day_start_hour
+      ? parseInt(field.day_start_hour, 10)
+      : parseInt(await getSetting('OPEN_HOUR', 6), 10);
+    const fieldCloseHour = field.close_hour
+      ? parseInt(field.close_hour, 10)
+      : parseInt(await getSetting('CLOSE_HOUR', 24), 10);
+    for (const h of hourList) {
+      if (h < fieldOpenHour || h >= fieldCloseHour) {
+        await transaction.rollback();
+        return res.status(400).json({
+          success: false,
+          code: 'VALIDATION_ERROR',
+          message: `Jam ${String(h).padStart(2, '0')}:00 berada di luar jam operasional (${String(fieldOpenHour).padStart(2, '0')}:00 - ${String(fieldCloseHour).padStart(2, '0')}:00 WIB).`
+        });
+      }
     }
 
     // Check conflict on booking_slots

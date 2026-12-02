@@ -15,6 +15,7 @@ export function formatRupiah(amount) {
 export function formatDate(dateString, options = {}) {
   if (!dateString) return '-';
   const d = new Date(dateString);
+  if (Number.isNaN(d.getTime())) return String(dateString);
   return new Intl.DateTimeFormat('id-ID', {
     timeZone: 'Asia/Jakarta',
     day: 'numeric',
@@ -29,6 +30,7 @@ export const formatDateIndo = formatDate;
 export function formatShortDate(dateString) {
   if (!dateString) return '-';
   const d = new Date(dateString);
+  if (Number.isNaN(d.getTime())) return String(dateString);
   return new Intl.DateTimeFormat('id-ID', {
     timeZone: 'Asia/Jakarta',
     day: '2-digit',

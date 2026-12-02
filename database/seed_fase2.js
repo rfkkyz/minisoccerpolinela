@@ -119,8 +119,8 @@ async function seedDatabase() {
     // 3. SETTINGS
     console.log('[SEED] Seeding System Settings...');
     const defaultSettings = [
-      ['OPEN_HOUR', '8'],
-      ['CLOSE_HOUR', '22'],
+      ['OPEN_HOUR', '6'],
+      ['CLOSE_HOUR', '24'],
       ['HOLD_MINUTES', '30'],
       ['LOCK_MINUTES', '5'],
       ['MAX_HOURS', '3'],

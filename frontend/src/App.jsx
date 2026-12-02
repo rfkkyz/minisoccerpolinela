@@ -4,39 +4,55 @@ import { AuthProvider } from './context/AuthContext';
 import { AuthGuard, RoleGuard } from './routes/Guards';
 import { ErrorBoundary } from './components/ErrorBoundary';
 
+// Helper: auto-reload once if a lazy-loaded chunk fails after a fresh deployment
+function lazyWithRetry(factory) {
+  return lazy(() =>
+    factory().catch((err) => {
+      const hasReloaded = sessionStorage.getItem('polisoccer_chunk_reloaded');
+      if (!hasReloaded) {
+        sessionStorage.setItem('polisoccer_chunk_reloaded', '1');
+        window.location.reload();
+        return new Promise(() => {});
+      }
+      sessionStorage.removeItem('polisoccer_chunk_reloaded');
+      throw err;
+    })
+  );
+}
+
 // 1. HALAMAN 1: LANDING PAGE & PUBLIK (LandingPage eager untuk FCP cepat)
 import LandingPage from './pages/LandingPage';
-const LoginPage = lazy(() => import('./pages/LoginPage'));
-const RegisterPage = lazy(() => import('./pages/RegisterPage'));
-const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
-const NewsDetailPage = lazy(() => import('./pages/NewsDetailPage'));
-const CheckStatusPage = lazy(() => import('./pages/CheckStatusPage'));
-const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
+const LoginPage = lazyWithRetry(() => import('./pages/LoginPage'));
+const RegisterPage = lazyWithRetry(() => import('./pages/RegisterPage'));
+const ForgotPasswordPage = lazyWithRetry(() => import('./pages/ForgotPasswordPage'));
+const NewsDetailPage = lazyWithRetry(() => import('./pages/NewsDetailPage'));
+const CheckStatusPage = lazyWithRetry(() => import('./pages/CheckStatusPage'));
+const NotFoundPage = lazyWithRetry(() => import('./pages/NotFoundPage'));
 
 // 2. HALAMAN 2: USER DASHBOARD (Lazy-loaded)
-const UserDashboard = lazy(() => import('./pages/user/UserDashboard'));
-const UserBookingWizard = lazy(() => import('./pages/user/UserBookingWizard'));
-const UserBookings = lazy(() => import('./pages/user/UserBookings'));
-const UserHistory = lazy(() => import('./pages/user/UserHistory'));
-const UserProfile = lazy(() => import('./pages/user/UserProfile'));
+const UserDashboard = lazyWithRetry(() => import('./pages/user/UserDashboard'));
+const UserBookingWizard = lazyWithRetry(() => import('./pages/user/UserBookingWizard'));
+const UserBookings = lazyWithRetry(() => import('./pages/user/UserBookings'));
+const UserHistory = lazyWithRetry(() => import('./pages/user/UserHistory'));
+const UserProfile = lazyWithRetry(() => import('./pages/user/UserProfile'));
 
 // 3. HALAMAN 3: ADMIN DASHBOARD (Lazy-loaded)
-const AdminSummary = lazy(() => import('./pages/admin/AdminSummary'));
-const AdminReservations = lazy(() => import('./pages/admin/AdminReservations'));
-const AdminSchedule = lazy(() => import('./pages/admin/AdminSchedule'));
-const AdminVerifyScan = lazy(() => import('./pages/admin/AdminVerifyScan'));
-const AdminNews = lazy(() => import('./pages/admin/AdminNews'));
-const AdminUsers = lazy(() => import('./pages/admin/AdminUsers'));
-const AdminProfile = lazy(() => import('./pages/admin/AdminProfile'));
+const AdminSummary = lazyWithRetry(() => import('./pages/admin/AdminSummary'));
+const AdminReservations = lazyWithRetry(() => import('./pages/admin/AdminReservations'));
+const AdminSchedule = lazyWithRetry(() => import('./pages/admin/AdminSchedule'));
+const AdminVerifyScan = lazyWithRetry(() => import('./pages/admin/AdminVerifyScan'));
+const AdminNews = lazyWithRetry(() => import('./pages/admin/AdminNews'));
+const AdminUsers = lazyWithRetry(() => import('./pages/admin/AdminUsers'));
+const AdminProfile = lazyWithRetry(() => import('./pages/admin/AdminProfile'));
 
 // 4. HALAMAN 4: SUPERADMIN DASHBOARD (Lazy-loaded)
-const SuperSummary = lazy(() => import('./pages/superadmin/SuperSummary'));
-const SuperAdmins = lazy(() => import('./pages/superadmin/SuperAdmins'));
-const SuperUsers = lazy(() => import('./pages/superadmin/SuperUsers'));
-const SuperActivity = lazy(() => import('./pages/superadmin/SuperActivity'));
-const SuperFields = lazy(() => import('./pages/superadmin/SuperFields'));
-const SuperReports = lazy(() => import('./pages/superadmin/SuperReports'));
-const SuperSettings = lazy(() => import('./pages/superadmin/SuperSettings'));
+const SuperSummary = lazyWithRetry(() => import('./pages/superadmin/SuperSummary'));
+const SuperAdmins = lazyWithRetry(() => import('./pages/superadmin/SuperAdmins'));
+const SuperUsers = lazyWithRetry(() => import('./pages/superadmin/SuperUsers'));
+const SuperActivity = lazyWithRetry(() => import('./pages/superadmin/SuperActivity'));
+const SuperFields = lazyWithRetry(() => import('./pages/superadmin/SuperFields'));
+const SuperReports = lazyWithRetry(() => import('./pages/superadmin/SuperReports'));
+const SuperSettings = lazyWithRetry(() => import('./pages/superadmin/SuperSettings'));
 
 function PageLoader() {
   return (
