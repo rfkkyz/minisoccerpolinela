@@ -2,12 +2,14 @@ import React from 'react';
 import { PublicLayout } from '../components/layout/PublicLayout';
 import { Hero } from '../components/Hero/Hero';
 import { PricingCalculator } from '../components/Pricing/PricingCalculator';
-import { ScheduleSection } from '../components/Schedule/ScheduleSection';
 import { NewsSection } from '../components/News/NewsSection';
 import { CtaSection } from '../components/Cta/CtaSection';
 
 export default function LandingPage() {
-  const handleScrollToSection = (targetId) => {
+  const handleScrollToSection = (targetId, flowStep = null) => {
+    if (flowStep) {
+      window.dispatchEvent(new CustomEvent('polisoccer:booking-flow-step', { detail: { step: flowStep } }));
+    }
     const el = document.getElementById(targetId);
     if (el) {
       el.scrollIntoView({ behavior: 'smooth' });
@@ -18,20 +20,17 @@ export default function LandingPage() {
     <PublicLayout>
       {/* 1. Unified Landing Panel: Hero + Strip + Solusi Carousels (#beranda & #tentang) */}
       <Hero
-        onStartBuilding={() => handleScrollToSection('jadwal')}
-        onReadDocs={() => handleScrollToSection('tarif')}
+        onStartBuilding={() => handleScrollToSection('tarif', 1)}
+        onReadDocs={() => handleScrollToSection('tarif', 1)}
       />
 
-      {/* 2. Section Tarif (#tarif) with Live Quote Estimator */}
+      {/* 2. Unified Progressive Section: Tarif -> Tanggal & Jam -> Kalkulator Estimasi (#tarif & #jadwal) */}
       <PricingCalculator />
 
-      {/* 3. Section Kalender Ketersediaan (#jadwal) */}
-      <ScheduleSection />
-
-      {/* 4. Section Berita, Pengumuman & Galeri (#berita) */}
+      {/* 3. Section Berita, Pengumuman & Galeri (#berita) */}
       <NewsSection />
 
-      {/* 5. Section CTA with 3D Soccer Ball */}
+      {/* 4. Section CTA */}
       <CtaSection />
     </PublicLayout>
   );

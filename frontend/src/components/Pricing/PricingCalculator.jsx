@@ -1,15 +1,65 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { formatRupiah } from '../../utils/format';
+import { motion, AnimatePresence } from 'framer-motion';
+import { formatRupiah, formatDate } from '../../utils/format';
 import { apiClient } from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { useCountUp } from '../../hooks/useCountUp';
 import { TarifShowcase } from './TarifShowcase';
-import { Calculator, ArrowRight, Sun, Moon, Tag } from 'lucide-react';
+import {
+  Calculator,
+  ArrowRight,
+  ArrowLeft,
+  Sun,
+  Moon,
+  Tag,
+  Calendar as CalendarIcon,
+  ChevronLeft,
+  ChevronRight,
+  Check,
+  CalendarCheck,
+  CalendarX2,
+} from 'lucide-react';
 
-export function PricingCalculator({ onSelectTarif }) {
+function getTodayWIB() {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+  } catch {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  }
+}
+
+function mergeBookedRanges(hoursArr) {
+  if (!hoursArr || hoursArr.length === 0) return [];
+  const sorted = [...new Set(hoursArr)].sort((a, b) => a - b);
+  const ranges = [];
+  let start = sorted[0];
+  let prev = sorted[0];
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i] === prev + 1) {
+      prev = sorted[i];
+    } else {
+      ranges.push(`${String(start).padStart(2, '0')}:00–${String(prev + 1).padStart(2, '0')}:00`);
+      start = sorted[i];
+      prev = sorted[i];
+    }
+  }
+  ranges.push(`${String(start).padStart(2, '0')}:00–${String(prev + 1).padStart(2, '0')}:00`);
+  return ranges;
+}
+
+const MONTH_NAMES = [
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+];
+
+export function PricingCalculator() {
   const navigate = useNavigate();
   const { user } = useAuth();
+
+  // Progressive step: 1 = Tarif | 2 = Tanggal & Jam | 3 = Kalkulator & Pesan
+  const [step, setStep] = useState(1);
 
   const [fields, setFields] = useState([
     {
@@ -21,21 +71,54 @@ export function PricingCalculator({ onSelectTarif }) {
       price_umum_malam: 200000,
       price_mahasiswa_malam: 135000,
       price_karyawan_malam: 160000,
+      day_start_hour: 6,
       night_start_hour: 15,
+      close_hour: 24,
       discount_active: false,
       discount_percent: 0,
       discount_amount: 0,
       discount_label: '',
-      status: 'active'
-    }
+      status: 'active',
+    },
   ]);
 
   const [selectedFieldId, setSelectedFieldId] = useState(1);
   const [selectedTier, setSelectedTier] = useState(user?.category || 'umum');
   const [selectedSession, setSelectedSession] = useState('pagi_siang'); // 'pagi_siang' | 'sore_malam'
-  const [duration, setDuration] = useState(2);
   const [paymentType, setPaymentType] = useState('dp_50'); // 'dp_50' | 'full_100'
 
+  // Schedule state (Step 2)
+  const todayStr = useMemo(() => getTodayWIB(), []);
+  const [yInit, mInit] = todayStr.split('-').map(Number);
+  const [currentYear, setCurrentYear] = useState(yInit || new Date().getFullYear());
+  const [currentMonth, setCurrentMonth] = useState(mInit || new Date().getMonth() + 1);
+  const [selectedDate, setSelectedDate] = useState('');
+  const [monthMap, setMonthMap] = useState({});
+  const [bookedSummary, setBookedSummary] = useState([]);
+  const [loadingMonth, setLoadingMonth] = useState(false);
+  const [daySlots, setDaySlots] = useState([]);
+  const [loadingDay, setLoadingDay] = useState(false);
+  const [sessionFilter, setSessionFilter] = useState('all'); // 'all' | 'day' | 'night'
+  const [selectedHours, setSelectedHours] = useState([]);
+
+  // Sync user category once logged in
+  useEffect(() => {
+    if (user?.category) setSelectedTier(user.category);
+  }, [user?.category]);
+
+  // Listen for custom navigation events (e.g. clicking "Jadwal" in navbar or Hero CTA)
+  useEffect(() => {
+    const onGotoStep = (e) => {
+      const target = Number(e?.detail?.step);
+      if (target === 1 || target === 2) {
+        setStep(target);
+      }
+    };
+    window.addEventListener('polisoccer:booking-flow-step', onGotoStep);
+    return () => window.removeEventListener('polisoccer:booking-flow-step', onGotoStep);
+  }, []);
+
+  // 1. Fetch fields
   useEffect(() => {
     apiClient.public.fields()
       .then((res) => {
@@ -48,16 +131,64 @@ export function PricingCalculator({ onSelectTarif }) {
       .catch(() => {});
   }, []);
 
+  // 2. Fetch Month Availability when Step 2 is visited or month changes
+  useEffect(() => {
+    if (step !== 2) return;
+    setLoadingMonth(true);
+    apiClient.public.monthAvailability(selectedFieldId, currentYear, currentMonth)
+      .then((res) => {
+        const payload = res.data || {};
+        const daysArr = Array.isArray(payload.days) ? payload.days : [];
+        const map = {};
+        daysArr.forEach((d) => {
+          map[d.date] = d;
+        });
+        setMonthMap(map);
+        setBookedSummary(Array.isArray(payload.booked_summary) ? payload.booked_summary : []);
+      })
+      .catch(() => {
+        setMonthMap({});
+        setBookedSummary([]);
+      })
+      .finally(() => setLoadingMonth(false));
+  }, [step, selectedFieldId, currentYear, currentMonth]);
+
+  // 3. Fetch Day Slots ONLY after user picks a date
+  useEffect(() => {
+    if (!selectedDate) {
+      setDaySlots([]);
+      setSelectedHours([]);
+      return;
+    }
+    setLoadingDay(true);
+    apiClient.public.availability(selectedFieldId, selectedDate)
+      .then((res) => {
+        let slots = [];
+        if (res.data && Array.isArray(res.data.slots)) {
+          slots = res.data.slots;
+        } else if (Array.isArray(res.data)) {
+          slots = res.data;
+        }
+        setDaySlots(slots);
+        setSelectedHours([]);
+      })
+      .catch(() => {
+        setDaySlots([]);
+        setSelectedHours([]);
+      })
+      .finally(() => setLoadingDay(false));
+  }, [selectedFieldId, selectedDate]);
+
   const activeField = useMemo(() => {
-    return fields.find(f => f.id === Number(selectedFieldId)) || fields[0];
+    return fields.find((f) => f.id === Number(selectedFieldId)) || fields[0];
   }, [fields, selectedFieldId]);
 
   const dayStartHour = Number(activeField?.day_start_hour || 6);
   const nightStartHour = Number(activeField?.night_start_hour || 15);
   const closeHour = Number(activeField?.close_hour || 24);
-  const dayHourStr = `${String(dayStartHour).padStart(2, '0')}:00`;
-  const nightHourStr = `${String(nightStartHour).padStart(2, '0')}:00`;
+  const openHourStr = `${String(dayStartHour).padStart(2, '0')}:00`;
   const closeHourStr = `${String(closeHour).padStart(2, '0')}:00`;
+  const isMaintenance = activeField?.status === 'maintenance' || activeField?.status === 'perawatan';
 
   const calcDiscounted = (raw) => {
     const base = Math.max(0, Math.round(Number(raw) || 0));
@@ -65,7 +196,7 @@ export function PricingCalculator({ onSelectTarif }) {
     let finalPrice = base;
     const pct = Math.max(0, Math.min(95, Number(activeField?.discount_percent) || 0));
     const amt = Math.max(0, Math.round(Number(activeField?.discount_amount) || 0));
-    if (pct > 0) finalPrice = Math.round(finalPrice * (100 - pct) / 100);
+    if (pct > 0) finalPrice = Math.round((finalPrice * (100 - pct)) / 100);
     if (amt > 0) finalPrice = Math.max(0, finalPrice - amt);
     return finalPrice;
   };
@@ -91,320 +222,711 @@ export function PricingCalculator({ onSelectTarif }) {
     };
   };
 
-  const currentTierPrices = useMemo(() => getTierPrices(selectedTier), [activeField, selectedTier]);
-  const isNight = selectedSession === 'sore_malam';
-  const rawPricePerHour = isNight ? currentTierPrices.rawNight : currentTierPrices.rawDay;
-  const pricePerHour = isNight ? currentTierPrices.finalNight : currentTierPrices.finalDay;
-
-  const originalTotal = rawPricePerHour * duration;
-  const total = pricePerHour * duration;
-  const discountSaved = Math.max(0, originalTotal - total);
-  const payNow = paymentType === 'dp_50' ? Math.round(total / 2) : total;
-  const remaining = total - payNow;
-
-  const animatedTotal = useCountUp(total, 400);
-
-  const handleBookingClick = (tier, sessionOverride) => {
-    const targetTier = tier || selectedTier;
-    const targetSession = sessionOverride || selectedSession;
-    const startHr = targetSession === 'sore_malam' ? nightStartHour : Math.max(dayStartHour, 8);
-    if (user) {
-      navigate(`/dashboard/booking?field_id=${selectedFieldId}&tier=${targetTier}&start_hour=${startHr}&duration=${duration}`);
-    } else if (targetTier === 'umum') {
-      navigate(`/booking?field_id=${selectedFieldId}&tier=umum&start_hour=${startHr}&duration=${duration}`);
-    } else {
-      navigate(`/login?redirect=${encodeURIComponent(`/dashboard/booking?field_id=${selectedFieldId}&tier=${targetTier}&start_hour=${startHr}&duration=${duration}`)}`);
-    }
-  };
-
-  const isMaintenance = activeField?.status === 'maintenance' || activeField?.status === 'perawatan';
-
   const umumPrices = getTierPrices('umum');
   const mhsPrices = getTierPrices('mahasiswa');
   const karPrices = getTierPrices('karyawan');
 
-  return (
-    <section id="tarif" className="py-12 sm:py-24 bg-[var(--paper-2)] relative scroll-mt-24">
-      <div className="max-w-[1280px] mx-auto px-3.5 sm:px-12">
-        
-        {/* Section Header */}
-        <div className="text-center max-w-2xl mx-auto mb-8 sm:mb-14">
-          <div className="inline-flex items-center gap-2 px-3 sm:px-3.5 py-1 sm:py-1.5 rounded-full bg-white/85 border border-[#12A150]/30 text-[#0B7A3B] font-sans font-semibold text-[10px] sm:text-xs tracking-wide uppercase shadow-xs backdrop-blur-md mb-3 sm:mb-4">
-            <span className="w-1.5 sm:w-2 h-1.5 sm:h-2 rounded-full bg-[#12A150] animate-pulse shrink-0" />
-            <span>Skema Tarif Pagi-Siang &amp; Sore-Malam</span>
-          </div>
-          <h2 className="font-sans font-extrabold text-2xl sm:text-4xl text-[var(--ink)] tracking-tight">
-            Tarif Transparan <span className="text-[var(--accent-heading)]">Sesuai Sesi &amp; Kategori</span>
-          </h2>
-          <p className="mt-2 sm:mt-3 text-xs sm:text-base text-[var(--ink-2)]">
-            Tarif terbagi menjadi sesi <strong>Pagi – Siang ({dayHourStr} – {nightHourStr} WIB)</strong> dan sesi <strong>Sore – Malam ({nightHourStr} – {closeHourStr} WIB)</strong> untuk Umum, Mahasiswa, dan Karyawan.
-          </p>
+  // Exact per-hour calculation for Step 3 based on selected hours & tier
+  const estimate = useMemo(() => {
+    const tp = getTierPrices(selectedTier);
+    let rawTotal = 0;
+    let total = 0;
+    let dayCount = 0;
+    let nightCount = 0;
 
-          {activeField?.discount_active && (Number(activeField?.discount_percent) > 0 || Number(activeField?.discount_amount) > 0) && (
-            <div className="mt-4 inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-gradient-to-r from-rose-500 to-amber-500 text-white text-xs font-extrabold shadow-sm">
-              <Tag className="w-3.5 h-3.5" />
-              <span>
-                {activeField.discount_label || 'PROMO SPESIAL AKTIF'}: Hemat{' '}
-                {Number(activeField.discount_percent) > 0 ? `${activeField.discount_percent}%` : formatRupiah(activeField.discount_amount)} / Jam!
-              </span>
-            </div>
-          )}
+    selectedHours.forEach((h) => {
+      if (h >= nightStartHour) {
+        rawTotal += tp.rawNight;
+        total += tp.finalNight;
+        nightCount++;
+      } else {
+        rawTotal += tp.rawDay;
+        total += tp.finalDay;
+        dayCount++;
+      }
+    });
+
+    const discountSaved = Math.max(0, rawTotal - total);
+    const payNow = paymentType === 'dp_50' ? Math.round(total * 0.5) : total;
+    const remaining = total - payNow;
+
+    return { rawTotal, total, discountSaved, payNow, remaining, dayCount, nightCount };
+  }, [activeField, selectedTier, selectedHours, paymentType, nightStartHour]);
+
+  const animatedTotal = useCountUp(estimate.total, 320);
+
+  const selectedDayStats = useMemo(() => {
+    const avail = daySlots.filter((s) => s.status === 'available').length;
+    const bookedHours = daySlots.filter((s) => s.status === 'booked').map((s) => s.hour);
+    return {
+      availableCount: avail,
+      bookedCount: bookedHours.length,
+      bookedRanges: mergeBookedRanges(bookedHours),
+    };
+  }, [daySlots]);
+
+  const filteredSlots = useMemo(() => {
+    if (sessionFilter === 'day') return daySlots.filter((s) => s.hour < nightStartHour);
+    if (sessionFilter === 'night') return daySlots.filter((s) => s.hour >= nightStartHour);
+    return daySlots;
+  }, [daySlots, sessionFilter, nightStartHour]);
+
+  const toggleHour = (hour, status) => {
+    if (status !== 'available') return;
+    if (selectedHours.includes(hour)) {
+      if (selectedHours.length === 1) {
+        setSelectedHours([]);
+      } else {
+        const min = Math.min(...selectedHours);
+        const max = Math.max(...selectedHours);
+        if (hour === min || hour === max) {
+          setSelectedHours(selectedHours.filter((h) => h !== hour));
+        } else {
+          setSelectedHours([hour]);
+        }
+      }
+    } else if (selectedHours.length === 0) {
+      setSelectedHours([hour]);
+    } else {
+      const min = Math.min(...selectedHours);
+      const max = Math.max(...selectedHours);
+      if (hour === min - 1 && selectedHours.length < 3) {
+        setSelectedHours([hour, ...selectedHours].sort((a, b) => a - b));
+      } else if (hour === max + 1 && selectedHours.length < 3) {
+        setSelectedHours([...selectedHours, hour].sort((a, b) => a - b));
+      } else {
+        setSelectedHours([hour]);
+      }
+    }
+  };
+
+  const selectedRangeLabel = useMemo(() => {
+    if (selectedHours.length === 0) return 'Belum pilih jam';
+    const min = Math.min(...selectedHours);
+    const max = Math.max(...selectedHours);
+    return `${String(min).padStart(2, '0')}:00 – ${String(max + 1).padStart(2, '0')}:00 WIB`;
+  }, [selectedHours]);
+
+  const formatShortDate = (isoDate) => {
+    if (!isoDate) return '-';
+    try {
+      const dt = new Date(`${isoDate}T00:00:00`);
+      return new Intl.DateTimeFormat('id-ID', {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+      }).format(dt);
+    } catch {
+      return isoDate;
+    }
+  };
+
+  const handlePrevMonth = () => {
+    if (currentMonth === 1) {
+      setCurrentMonth(12);
+      setCurrentYear((y) => y - 1);
+    } else {
+      setCurrentMonth((m) => m - 1);
+    }
+  };
+
+  const handleNextMonth = () => {
+    if (currentMonth === 12) {
+      setCurrentMonth(1);
+      setCurrentYear((y) => y + 1);
+    } else {
+      setCurrentMonth((m) => m + 1);
+    }
+  };
+
+  const daysInMonth = new Date(currentYear, currentMonth, 0).getDate();
+  const firstDayIndex = new Date(currentYear, currentMonth - 1, 1).getDay();
+
+  const handleProceedToBooking = () => {
+    if (!selectedDate || selectedHours.length === 0) return;
+    const minHour = Math.min(...selectedHours);
+    const duration = selectedHours.length;
+    const params = `field_id=${selectedFieldId}&date=${selectedDate}&start_hour=${minHour}&duration=${duration}&tier=${selectedTier}`;
+    if (user) {
+      navigate(`/dashboard/booking?${params}`);
+    } else if (selectedTier === 'umum') {
+      navigate(`/booking?${params}`);
+    } else {
+      navigate(`/login?redirect=${encodeURIComponent(`/dashboard/booking?${params}`)}`);
+    }
+  };
+
+  const scrollToFlowTop = () => {
+    const el = document.getElementById('tarif');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const goToStep = (nextStep) => {
+    setStep(nextStep);
+    setTimeout(scrollToFlowTop, 60);
+  };
+
+  const flowSteps = [
+    { id: 1, label: '1. Tarif' },
+    { id: 2, label: '2. Tanggal & Jam' },
+    { id: 3, label: '3. Estimasi' },
+  ];
+
+  return (
+    <section id="tarif" className="py-10 sm:py-16 bg-[var(--paper-2)] relative scroll-mt-24">
+      <div id="jadwal" className="scroll-mt-24" />
+      <div className="max-w-6xl mx-auto px-3.5 sm:px-6 lg:px-8 space-y-5 sm:space-y-7">
+        {/* Compact Header + 3-Step Indicator */}
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div>
+            <h2 className="font-sans font-extrabold text-xl sm:text-3xl text-[var(--ink)] tracking-tight">
+              Tarif &amp; Jadwal <span className="text-[var(--accent-heading)]">Lapangan</span>
+            </h2>
+            {activeField?.discount_active && (Number(activeField?.discount_percent) > 0 || Number(activeField?.discount_amount) > 0) && (
+              <div className="mt-1.5 inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-gradient-to-r from-rose-500 to-amber-500 text-white text-[11px] font-bold">
+                <Tag className="w-3 h-3" />
+                <span>
+                  {activeField.discount_label || 'PROMO'}: Hemat{' '}
+                  {Number(activeField.discount_percent) > 0
+                    ? `${activeField.discount_percent}%`
+                    : formatRupiah(activeField.discount_amount)}
+                  /jam
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Stepper Pills */}
+          <div className="grid grid-cols-3 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-white border border-slate-200/90 shadow-2xs">
+            {flowSteps.map((s) => {
+              const isCurrent = step === s.id;
+              const isDone = step > s.id;
+              const canClick = s.id === 1 || (s.id === 2) || (s.id === 3 && selectedDate && selectedHours.length > 0);
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  disabled={!canClick}
+                  onClick={() => canClick && setStep(s.id)}
+                  className={`px-2.5 sm:px-3.5 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-all text-center ${
+                    isCurrent
+                      ? 'bg-[#0F7D55] text-white shadow-xs cursor-pointer'
+                      : isDone
+                      ? 'bg-emerald-50 text-[#0F7D55] hover:bg-emerald-100 cursor-pointer'
+                      : canClick
+                      ? 'text-slate-600 hover:bg-slate-50 cursor-pointer'
+                      : 'text-slate-300 cursor-not-allowed'
+                  }`}
+                >
+                  {s.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        {/* Interactive Split Tarif Showcase (Master-Detail with Animation) */}
-        <TarifShowcase
-          tiersData={{
-            mahasiswa: mhsPrices,
-            karyawan: karPrices,
-            umum: umumPrices,
-          }}
-          selectedTier={selectedTier}
-          selectedSession={selectedSession}
-          onSelectItem={(tier, session) => {
-            setSelectedTier(tier);
-            setSelectedSession(session);
-          }}
-          onBookClick={(tier, session) => handleBookingClick(tier, session)}
-          dayStartHour={dayStartHour}
-          nightStartHour={nightStartHour}
-          closeHour={closeHour}
-          discountActive={Boolean(activeField?.discount_active)}
-          discountPercent={Number(activeField?.discount_percent || 0)}
-          discountAmount={Number(activeField?.discount_amount || 0)}
-          discountLabel={activeField?.discount_label || ''}
-          userCategory={user?.category || null}
-          isMaintenance={isMaintenance}
-        />
+        {/* Progressive Step Content */}
+        <AnimatePresence mode="wait">
+          {/* TAHAP 1: PILIH TARIF */}
+          {step === 1 && (
+            <motion.div
+              key="step-1"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.22 }}
+            >
+              <TarifShowcase
+                tiersData={{
+                  mahasiswa: mhsPrices,
+                  karyawan: karPrices,
+                  umum: umumPrices,
+                }}
+                selectedTier={selectedTier}
+                selectedSession={selectedSession}
+                onSelectItem={(tier, session) => {
+                  setSelectedTier(tier);
+                  setSelectedSession(session);
+                }}
+                onBookClick={(tier, session) => {
+                  setSelectedTier(tier);
+                  setSelectedSession(session);
+                  setSessionFilter(session === 'sore_malam' ? 'night' : 'day');
+                  goToStep(2);
+                }}
+                ctaLabel="Selanjutnya"
+                dayStartHour={dayStartHour}
+                nightStartHour={nightStartHour}
+                closeHour={closeHour}
+                discountActive={Boolean(activeField?.discount_active)}
+                discountPercent={Number(activeField?.discount_percent || 0)}
+                discountAmount={Number(activeField?.discount_amount || 0)}
+                discountLabel={activeField?.discount_label || ''}
+                userCategory={user?.category || null}
+                isMaintenance={isMaintenance}
+              />
+            </motion.div>
+          )}
 
-        {/* Interactive Estimator / Calculator Card (C2) */}
-        <div className="bg-white rounded-[22px] sm:rounded-[28px] p-4 sm:p-8 border border-slate-200/80 shadow-[0_12px_36px_rgba(14,42,32,0.06)] max-w-4xl mx-auto">
-          <div className="flex items-center gap-3 mb-5 sm:mb-7 pb-3.5 sm:pb-4 border-b border-slate-100">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#EAF8F1] text-[#0F7D55] flex items-center justify-center shrink-0">
-              <Calculator className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2]" />
-            </div>
-            <div>
-              <h3 className="font-sans font-bold text-base sm:text-xl text-[#0E2A20] leading-tight">
-                Kalkulator Estimasi Biaya
-              </h3>
-              <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
-                Hitung perkiraan biaya sewa lapangan dengan cepat.
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-stretch">
-            {/* Form Controls Left Column */}
-            <div className="lg:col-span-7 space-y-4 sm:space-y-5">
-              {/* 1. Kategori */}
-              <div>
-                <label className="block text-[11px] sm:text-xs font-sans uppercase tracking-wider text-slate-500 mb-2 font-bold">
-                  Kategori
-                </label>
-                <div className="grid grid-cols-3 gap-2">
-                  {[
-                    { id: 'umum', label: 'Umum' },
-                    { id: 'karyawan', label: 'Karyawan' },
-                    { id: 'mahasiswa', label: 'Mahasiswa' },
-                  ].map((t) => (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => setSelectedTier(t.id)}
-                      className={`h-10 sm:h-11 rounded-xl font-sans text-xs sm:text-sm font-semibold border transition-all duration-150 cursor-pointer ${
-                        selectedTier === t.id
-                          ? 'bg-[#0F7D55] text-white border-[#0F7D55] shadow-sm'
-                          : 'bg-slate-50/70 text-slate-700 border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/40'
-                      }`}
-                    >
-                      {t.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* 2. Sesi Waktu */}
-              <div>
-                <label className="block text-[11px] sm:text-xs font-sans uppercase tracking-wider text-slate-500 mb-2 font-bold">
-                  Sesi Waktu
-                </label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedSession('pagi_siang')}
-                    className={`p-2.5 sm:p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
-                      selectedSession === 'pagi_siang'
-                        ? 'bg-emerald-50 border-[#0F7D55] text-[#0E2A20] shadow-xs'
-                        : 'bg-slate-50/70 border-slate-200 text-slate-600 hover:border-emerald-300'
-                    }`}
-                  >
-                    <div
-                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                        selectedSession === 'pagi_siang'
-                          ? 'bg-[#0F7D55] text-white'
-                          : 'bg-amber-100/80 text-amber-600'
-                      }`}
-                    >
-                      <Sun className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="font-sans font-bold text-xs sm:text-[13px] leading-tight truncate">
-                        Pagi–Siang
-                      </div>
-                      <div className="font-mono text-[10px] text-slate-500 mt-0.5">
-                        {dayHourStr}–{nightHourStr}
-                      </div>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setSelectedSession('sore_malam')}
-                    className={`p-2.5 sm:p-3 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
-                      selectedSession === 'sore_malam'
-                        ? 'bg-emerald-50 border-[#0F7D55] text-[#0E2A20] shadow-xs'
-                        : 'bg-slate-50/70 border-slate-200 text-slate-600 hover:border-emerald-300'
-                    }`}
-                  >
-                    <div
-                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
-                        selectedSession === 'sore_malam'
-                          ? 'bg-[#0F7D55] text-white'
-                          : 'bg-indigo-100/80 text-indigo-600'
-                      }`}
-                    >
-                      <Moon className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="font-sans font-bold text-xs sm:text-[13px] leading-tight truncate">
-                        Sore–Malam
-                      </div>
-                      <div className="font-mono text-[10px] text-slate-500 mt-0.5">
-                        {nightHourStr}–{closeHourStr}
-                      </div>
-                    </div>
-                  </button>
-                </div>
-              </div>
-
-              {/* 3. Durasi & 4. Pembayaran */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[11px] sm:text-xs font-sans uppercase tracking-wider text-slate-500 mb-2 font-bold">
-                    Durasi
-                  </label>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {[1, 2, 3].map((hrs) => (
-                      <button
-                        key={hrs}
-                        type="button"
-                        onClick={() => setDuration(hrs)}
-                        className={`h-10 sm:h-11 rounded-xl font-sans text-xs sm:text-sm font-semibold border transition-all cursor-pointer tabular-nums ${
-                          duration === hrs
-                            ? 'bg-[#0F7D55] text-white border-[#0F7D55] shadow-sm'
-                            : 'bg-slate-50/70 text-slate-700 border-slate-200 hover:border-emerald-300'
-                        }`}
-                      >
-                        {hrs} Jam
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] sm:text-xs font-sans uppercase tracking-wider text-slate-500 mb-2 font-bold">
-                    Pembayaran QRIS
-                  </label>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setPaymentType('dp_50')}
-                      className={`h-10 sm:h-11 rounded-xl font-sans text-xs sm:text-sm font-semibold border transition-all cursor-pointer ${
-                        paymentType === 'dp_50'
-                          ? 'bg-[#0F7D55] text-white border-[#0F7D55] shadow-sm'
-                          : 'bg-slate-50/70 text-slate-700 border-slate-200 hover:border-emerald-300'
-                      }`}
-                    >
-                      DP 50%
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPaymentType('full_100')}
-                      className={`h-10 sm:h-11 rounded-xl font-sans text-xs sm:text-sm font-semibold border transition-all cursor-pointer ${
-                        paymentType === 'full_100'
-                          ? 'bg-[#0F7D55] text-white border-[#0F7D55] shadow-sm'
-                          : 'bg-slate-50/70 text-slate-700 border-slate-200 hover:border-emerald-300'
-                      }`}
-                    >
-                      Lunas 100%
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Clean Dark Emerald Summary Card Right Column */}
-            <div className="lg:col-span-5 rounded-[20px] p-5 sm:p-6 bg-gradient-to-br from-[#0F3D34] via-[#0C342C] to-[#082620] text-white shadow-[0_14px_36px_rgba(8,38,32,0.18)] flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between gap-2 text-[11px] font-medium text-emerald-200/80">
-                  <span>Estimasi Total</span>
-                  <span className="font-mono tabular-nums">
-                    {formatRupiah(pricePerHour)} × {duration} jam
-                  </span>
-                </div>
-
-                <div className="mt-1.5 flex items-baseline gap-2 flex-wrap">
-                  <span className="font-sans font-extrabold text-3xl sm:text-4xl text-white tabular-nums tracking-tight">
-                    {formatRupiah(animatedTotal)}
-                  </span>
-                  {discountSaved > 0 && (
-                    <span className="text-xs font-mono text-emerald-200/50 line-through">
-                      {formatRupiah(originalTotal)}
-                    </span>
-                  )}
-                </div>
-
-                {discountSaved > 0 && (
-                  <div className="mt-2 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/30 text-rose-200 text-[11px] font-semibold">
-                    <Tag className="w-3 h-3" />
-                    <span>Hemat {formatRupiah(discountSaved)}</span>
-                  </div>
-                )}
-
-                {/* Concise Payment Breakdown */}
-                <div className="mt-5 pt-4 border-t border-white/15 space-y-2.5 text-xs sm:text-sm">
-                  <div className="flex items-center justify-between bg-white/10 px-3 py-2.5 rounded-xl">
-                    <span className="text-emerald-100 font-medium">
-                      {paymentType === 'dp_50' ? 'Bayar DP 50%' : 'Bayar Lunas'}
-                    </span>
-                    <span className="font-bold text-[#6EE7B7] tabular-nums">
-                      {formatRupiah(payNow)}
-                    </span>
-                  </div>
-
-                  {paymentType === 'dp_50' && (
-                    <div className="flex items-center justify-between px-1 text-emerald-100/75">
-                      <span>Sisa di lapangan</span>
-                      <span className="font-semibold text-white tabular-nums">
-                        {formatRupiah(remaining)}
+          {/* TAHAP 2: PILIH TANGGAL & JAM */}
+          {step === 2 && (
+            <motion.div
+              key="step-2"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.22 }}
+              className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start"
+            >
+              {/* LEFT: Calendar + Booked Summary */}
+              <div className="lg:col-span-5 space-y-3.5">
+                <div className="bg-white rounded-2xl p-3.5 sm:p-5 border border-slate-200/80 shadow-xs space-y-3">
+                  {/* Calendar Month Header */}
+                  <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
+                    <div className="flex items-center gap-2">
+                      <CalendarIcon className="w-4 h-4 text-[#0F7D55]" />
+                      <span className="font-sans font-bold text-sm sm:text-base text-[#0E2A20]">
+                        {MONTH_NAMES[currentMonth - 1]} {currentYear}
                       </span>
                     </div>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={handlePrevMonth}
+                        aria-label="Bulan sebelumnya"
+                        className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-slate-50 border border-slate-200 hover:border-[#0F7D55] text-slate-700 flex items-center justify-center cursor-pointer"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleNextMonth}
+                        aria-label="Bulan berikutnya"
+                        className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-slate-50 border border-slate-200 hover:border-[#0F7D55] text-slate-700 flex items-center justify-center cursor-pointer"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Weekday Headers */}
+                  <div className="grid grid-cols-7 text-center font-sans text-[10px] font-bold text-slate-400 uppercase">
+                    {['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'].map((d) => (
+                      <div key={d} className="py-1">{d}</div>
+                    ))}
+                  </div>
+
+                  {/* Calendar Grid */}
+                  <div className="grid grid-cols-7 gap-1 text-center">
+                    {Array.from({ length: firstDayIndex }).map((_, i) => (
+                      <div key={`empty-${i}`} className="h-9 sm:h-10" />
+                    ))}
+
+                    {Array.from({ length: daysInMonth }).map((_, i) => {
+                      const dayNum = i + 1;
+                      const dateKey = `${currentYear}-${String(currentMonth).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+                      const isSelected = selectedDate === dateKey;
+                      const isPast = dateKey < todayStr;
+                      const isToday = dateKey === todayStr;
+
+                      const dayInfo = monthMap[dateKey];
+                      const bookedCount = dayInfo ? Number(dayInfo.booked_slots || 0) : 0;
+                      const availableCount = dayInfo ? Number(dayInfo.available_slots ?? 1) : 1;
+
+                      let dotColor = 'bg-emerald-500';
+                      if (isPast) dotColor = 'bg-slate-200';
+                      else if (availableCount === 0) dotColor = 'bg-rose-500';
+                      else if (bookedCount > 0) dotColor = 'bg-amber-400';
+
+                      return (
+                        <button
+                          key={dateKey}
+                          type="button"
+                          disabled={isPast}
+                          onClick={() => setSelectedDate(dateKey)}
+                          className={`relative h-9 sm:h-10 rounded-xl flex flex-col items-center justify-center transition-all cursor-pointer ${
+                            isSelected
+                              ? 'bg-[#0F7D55] text-white font-extrabold shadow-sm'
+                              : isPast
+                              ? 'text-slate-300 cursor-not-allowed'
+                              : isToday
+                              ? 'bg-emerald-50 text-[#0F7D55] font-extrabold border border-[#0F7D55]'
+                              : bookedCount > 0
+                              ? 'bg-amber-50/70 text-[#0E2A20] font-bold border border-amber-200/80'
+                              : 'bg-slate-50/70 text-[#0E2A20] font-semibold hover:bg-emerald-50'
+                          }`}
+                        >
+                          <span className="font-sans text-xs leading-none">{dayNum}</span>
+                          <span className={`w-1.5 h-1.5 rounded-full mt-1 ${isSelected ? 'bg-white' : dotColor}`} />
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Compact Footer Legend */}
+                  <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between text-[10px] sm:text-[11px] text-slate-500">
+                    <div className="flex items-center gap-2.5">
+                      <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500" />Kosong</span>
+                      <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-400" />Sebagian</span>
+                      <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-rose-500" />Penuh</span>
+                    </div>
+                    <span className="font-semibold text-[#0F7D55]">{openHourStr}–{closeHourStr}</span>
+                  </div>
+                </div>
+
+                {/* Compact Booked Summary */}
+                <div className="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200/80 shadow-xs">
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <div className="flex items-center gap-1.5 font-bold text-xs text-[#0E2A20]">
+                      <CalendarX2 className="w-3.5 h-3.5 text-rose-600" />
+                      <span>Jadwal Terisi ({MONTH_NAMES[currentMonth - 1]})</span>
+                    </div>
+                    <span className="text-[10px] font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded-full">
+                      {bookedSummary.length} tgl
+                    </span>
+                  </div>
+                  {loadingMonth ? (
+                    <div className="text-xs text-slate-400 py-2 text-center">Memuat...</div>
+                  ) : bookedSummary.length === 0 ? (
+                    <div className="p-2.5 rounded-xl bg-emerald-50/70 text-[11px] text-emerald-800 font-medium flex items-center gap-1.5">
+                      <CalendarCheck className="w-3.5 h-3.5 text-[#0F7D55] shrink-0" />
+                      <span>Belum ada jadwal terisi bulan ini.</span>
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
+                      {bookedSummary.map((item) => (
+                        <button
+                          key={item.date}
+                          type="button"
+                          onClick={() => setSelectedDate(item.date)}
+                          className={`w-full text-left px-2.5 py-2 rounded-lg border text-[11px] flex items-center justify-between gap-2 cursor-pointer ${
+                            item.date === selectedDate
+                              ? 'bg-emerald-50 border-[#0F7D55]'
+                              : 'bg-slate-50/70 border-slate-200/70 hover:border-emerald-300'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <span className="font-bold text-[#0E2A20] mr-2">{formatShortDate(item.date)}</span>
+                            <span className="font-mono text-[10px] text-rose-700">{item.booked_ranges.join(', ')}</span>
+                          </div>
+                          <span className="text-[10px] font-bold text-rose-600 shrink-0">{item.booked_slots}j</span>
+                        </button>
+                      ))}
+                    </div>
                   )}
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => handleBookingClick(selectedTier)}
-                disabled={isMaintenance}
-                className="group w-full mt-5 py-3.5 px-5 rounded-full bg-white hover:bg-emerald-50 text-[#0B332C] font-sans font-bold text-sm shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-              >
-                <span>Pesan Sekarang</span>
-                <ArrowRight className="w-4 h-4 text-[#0F7D55] group-hover:translate-x-1 transition-transform" />
-              </button>
-            </div>
-          </div>
-        </div>
+              {/* RIGHT: Time Slots (only after date selected) */}
+              <div className="lg:col-span-7 bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-xs space-y-4">
+                {!selectedDate ? (
+                  <div className="py-10 sm:py-16 text-center space-y-2">
+                    <div className="w-10 h-10 rounded-xl bg-emerald-50 text-[#0F7D55] flex items-center justify-center mx-auto">
+                      <CalendarIcon className="w-5 h-5" />
+                    </div>
+                    <h3 className="font-sans font-bold text-sm sm:text-base text-[#0E2A20]">
+                      Pilih Tanggal di Kalender
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Jam tersedia akan muncul setelah tanggal dipilih.
+                    </p>
+                    <div className="pt-2">
+                      <button
+                        type="button"
+                        onClick={() => goToStep(1)}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer"
+                      >
+                        <ArrowLeft className="w-3.5 h-3.5" />
+                        <span>Kembali ke Tarif</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b border-slate-100">
+                      <div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h3 className="font-sans font-bold text-sm sm:text-base text-[#0E2A20]">
+                            {formatDate(selectedDate)}
+                          </h3>
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#EAF8F1] text-[#0F7D55]">
+                            {selectedDayStats.availableCount} kosong
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-400">Pilih hingga 3 jam berurutan.</p>
+                      </div>
 
+                      <div className="grid grid-cols-3 sm:inline-flex p-1 rounded-xl bg-slate-100 border border-slate-200/70">
+                        {[
+                          { id: 'all', label: 'Semua' },
+                          { id: 'day', label: 'Siang', icon: Sun },
+                          { id: 'night', label: 'Malam', icon: Moon },
+                        ].map((tab) => {
+                          const TabIcon = tab.icon;
+                          const active = sessionFilter === tab.id;
+                          return (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              onClick={() => setSessionFilter(tab.id)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center justify-center gap-1 cursor-pointer ${
+                                active ? 'bg-white text-[#0F7D55] shadow-xs font-bold' : 'text-slate-500'
+                              }`}
+                            >
+                              {TabIcon && <TabIcon className="w-3 h-3" />}
+                              <span>{tab.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {loadingDay ? (
+                      <div className="py-10 text-center text-xs text-slate-400">Memuat slot jam...</div>
+                    ) : (
+                      <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5 sm:gap-2">
+                        {filteredSlots.map((slot) => {
+                          const hour = slot.hour;
+                          const status = slot.status || 'available';
+                          const isAvailable = status === 'available';
+                          const isSelected = selectedHours.includes(hour);
+                          const isBooked = status === 'booked';
+                          const isLocked = status === 'locked' || status === 'pending_hold';
+                          const isPast = status === 'past';
+                          const isNight = hour >= nightStartHour;
+
+                          return (
+                            <button
+                              key={hour}
+                              type="button"
+                              disabled={!isAvailable}
+                              onClick={() => toggleHour(hour, status)}
+                              className={`p-2 sm:p-2.5 rounded-xl border text-left transition-all flex flex-col justify-between min-h-[56px] sm:min-h-[66px] ${
+                                isSelected
+                                  ? 'bg-[#0F7D55] border-[#0F7D55] text-white shadow-sm cursor-pointer'
+                                  : isAvailable
+                                  ? 'bg-white border-slate-200 text-[#0E2A20] hover:border-[#0F7D55] hover:bg-emerald-50/40 cursor-pointer'
+                                  : isBooked
+                                  ? 'bg-rose-50/70 border-rose-200 text-rose-700 cursor-not-allowed'
+                                  : isLocked
+                                  ? 'bg-amber-50/70 border-amber-200 text-amber-800 cursor-not-allowed'
+                                  : 'bg-slate-50 border-slate-200/70 text-slate-400 cursor-not-allowed opacity-65'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="font-sans font-bold text-xs sm:text-sm tabular-nums">
+                                  {String(hour).padStart(2, '0')}:00
+                                </span>
+                                {isSelected ? (
+                                  <Check className="w-3.5 h-3.5 text-white stroke-[3]" />
+                                ) : isNight ? (
+                                  <Moon className="w-3 h-3 text-indigo-500" />
+                                ) : (
+                                  <Sun className="w-3 h-3 text-amber-500" />
+                                )}
+                              </div>
+                              <span className={`text-[9px] font-bold mt-1 ${
+                                isSelected
+                                  ? 'text-emerald-100'
+                                  : isAvailable
+                                  ? 'text-[#0F7D55]'
+                                  : isBooked
+                                  ? 'text-rose-600'
+                                  : isLocked
+                                  ? 'text-amber-700'
+                                  : 'text-slate-400'
+                              }`}>
+                                {isSelected ? 'Dipilih' : isAvailable ? 'Tersedia' : isBooked ? 'Terisi' : isLocked ? 'Proses' : isPast ? 'Lewat' : 'Tutup'}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Bottom Action Bar */}
+                    <div className="rounded-xl p-3.5 sm:p-4 bg-gradient-to-br from-[#0F3D34] to-[#082620] text-white flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                      <div>
+                        <div className="text-[11px] text-emerald-200/80">
+                          {formatShortDate(selectedDate)} · {selectedHours.length} Jam
+                        </div>
+                        <div className="font-sans font-extrabold text-sm sm:text-base tabular-nums">
+                          {selectedRangeLabel}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => goToStep(1)}
+                          className="px-3.5 py-2 rounded-full bg-white/15 hover:bg-white/25 text-white font-bold text-xs flex items-center gap-1 cursor-pointer"
+                        >
+                          <ArrowLeft className="w-3.5 h-3.5" />
+                          <span>Kembali</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={selectedHours.length === 0}
+                          onClick={() => goToStep(3)}
+                          className="flex-1 sm:flex-none px-5 py-2 rounded-full bg-white hover:bg-emerald-50 text-[#0B332C] font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+                        >
+                          <span>Selanjutnya</span>
+                          <ArrowRight className="w-3.5 h-3.5 text-[#0F7D55]" />
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            </motion.div>
+          )}
+
+          {/* TAHAP 3: KALKULATOR ESTIMASI BIAYA & PESAN */}
+          {step === 3 && (
+            <motion.div
+              key="step-3"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.22 }}
+              className="bg-white rounded-2xl p-4 sm:p-6 border border-slate-200/80 shadow-xs max-w-4xl mx-auto"
+            >
+              <div className="flex items-center justify-between gap-2 pb-3.5 mb-4 border-b border-slate-100">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-[#EAF8F1] text-[#0F7D55] flex items-center justify-center shrink-0">
+                    <Calculator className="w-4 h-4" />
+                  </div>
+                  <h3 className="font-sans font-bold text-sm sm:text-lg text-[#0E2A20]">
+                    Estimasi Biaya Sewa
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => goToStep(2)}
+                  className="text-xs font-bold text-[#0F7D55] hover:underline flex items-center gap-1 cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Ubah Jadwal</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-stretch">
+                {/* Left: Summary & Quick Controls */}
+                <div className="lg:col-span-7 space-y-4">
+                  {/* Selected Schedule Summary */}
+                  <div className="grid grid-cols-2 gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs">
+                    <div>
+                      <span className="text-[10px] font-bold uppercase text-slate-400 block">Tanggal</span>
+                      <span className="font-bold text-[#0E2A20]">{formatDate(selectedDate)}</span>
+                    </div>
+                    <div>
+                      <span className="text-[10px] font-bold uppercase text-slate-400 block">Jam ({selectedHours.length} Jam)</span>
+                      <span className="font-bold text-[#0F7D55]">{selectedRangeLabel}</span>
+                    </div>
+                  </div>
+
+                  {/* Quick Category Switcher */}
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1.5">
+                      Kategori Tarif
+                    </label>
+                    <div className="grid grid-cols-3 gap-2">
+                      {[
+                        { id: 'umum', label: 'Umum' },
+                        { id: 'karyawan', label: 'Karyawan' },
+                        { id: 'mahasiswa', label: 'Mahasiswa' },
+                      ].map((t) => (
+                        <button
+                          key={t.id}
+                          type="button"
+                          onClick={() => setSelectedTier(t.id)}
+                          className={`h-9 sm:h-10 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                            selectedTier === t.id
+                              ? 'bg-[#0F7D55] text-white border-[#0F7D55]'
+                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-emerald-300'
+                          }`}
+                        >
+                          {t.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Payment Scheme Toggle */}
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1.5">
+                      Skema Pembayaran
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      {[
+                        { id: 'dp_50', label: 'DP 50%', sub: 'Sisa di lapangan' },
+                        { id: 'full_100', label: 'Lunas 100%', sub: 'Bayar penuh' },
+                      ].map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => setPaymentType(p.id)}
+                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                            paymentType === p.id
+                              ? 'bg-emerald-50 border-[#0F7D55] text-[#0E2A20]'
+                              : 'bg-slate-50 border-slate-200 text-slate-600'
+                          }`}
+                        >
+                          <div className="font-bold text-xs">{p.label}</div>
+                          <div className="text-[10px] text-slate-500">{p.sub}</div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right: Dark Emerald Total Card */}
+                <div className="lg:col-span-5 rounded-2xl bg-gradient-to-br from-[#0F3D34] to-[#082620] text-white p-4 sm:p-5 flex flex-col justify-between gap-4">
+                  <div className="space-y-2.5">
+                    <div className="text-[11px] text-emerald-200/80 uppercase font-bold">
+                      Total Estimasi ({selectedHours.length} Jam)
+                    </div>
+                    <div className="font-sans font-extrabold text-2xl sm:text-3xl tabular-nums">
+                      {formatRupiah(animatedTotal)}
+                    </div>
+                    {estimate.discountSaved > 0 && (
+                      <div className="text-[11px] text-emerald-300 font-semibold">
+                        Hemat promo {formatRupiah(estimate.discountSaved)}
+                      </div>
+                    )}
+
+                    <div className="pt-2.5 border-t border-white/15 space-y-1.5 text-xs">
+                      <div className="flex justify-between">
+                        <span className="text-emerald-200/80">
+                          Bayar Sekarang ({paymentType === 'dp_50' ? 'DP 50%' : 'Lunas'})
+                        </span>
+                        <span className="font-extrabold text-[#34D399] tabular-nums">
+                          {formatRupiah(estimate.payNow)}
+                        </span>
+                      </div>
+                      {estimate.remaining > 0 && (
+                        <div className="flex justify-between text-[11px] text-emerald-100/75">
+                          <span>Sisa di Lapangan</span>
+                          <span className="font-semibold tabular-nums">{formatRupiah(estimate.remaining)}</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={isMaintenance || selectedHours.length === 0}
+                    onClick={handleProceedToBooking}
+                    className="w-full h-10 sm:h-11 rounded-full bg-white hover:bg-emerald-50 text-[#0B332C] font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-md transition-all cursor-pointer disabled:opacity-40"
+                  >
+                    <span>Pesan Sekarang</span>
+                    <ArrowRight className="w-4 h-4 text-[#0F7D55]" />
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
     </section>
   );

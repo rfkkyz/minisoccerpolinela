@@ -24,6 +24,7 @@ export function TarifShowcase({
   selectedSession = 'pagi_siang',
   onSelectItem,
   onBookClick,
+  ctaLabel = 'Selanjutnya',
   dayStartHour = 6,
   nightStartHour = 15,
   closeHour = 24,
@@ -49,8 +50,8 @@ export function TarifShowcase({
         tier: 'umum',
         shortTitle: 'Umum',
         fullTitle: 'Tarif Umum',
-        badge: 'Tanpa Berkas',
-        desc: 'Untuk masyarakat umum dan komunitas olahraga tanpa verifikasi berkas.',
+        badge: 'Tanpa Akun',
+        desc: 'Langsung pesan tanpa akun untuk masyarakat umum.',
         dayPrice: umum.finalDay,
         originalDayPrice: umum.rawDay,
         nightPrice: umum.finalNight,
@@ -62,7 +63,7 @@ export function TarifShowcase({
         shortTitle: 'Karyawan',
         fullTitle: 'Tarif Karyawan',
         badge: 'Civitas Polinela',
-        desc: 'Tarif khusus dosen dan tenaga kependidikan Politeknik Negeri Lampung.',
+        desc: 'Khusus dosen & staf Polinela (email kampus).',
         dayPrice: kar.finalDay,
         originalDayPrice: kar.rawDay,
         nightPrice: kar.finalNight,
@@ -74,7 +75,7 @@ export function TarifShowcase({
         shortTitle: 'Mahasiswa',
         fullTitle: 'Tarif Mahasiswa',
         badge: 'Paling Hemat',
-        desc: 'Tarif paling hemat khusus mahasiswa aktif Politeknik Negeri Lampung.',
+        desc: 'Khusus mahasiswa aktif Polinela (email kampus).',
         dayPrice: mhs.finalDay,
         originalDayPrice: mhs.rawDay,
         nightPrice: mhs.finalNight,
@@ -96,7 +97,7 @@ export function TarifShowcase({
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: '-40px' }}
       transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-      className={`grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-5 lg:gap-7 items-stretch mb-8 sm:mb-10 ${
+      className={`grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-5 lg:gap-6 items-stretch ${
         isMaintenance ? 'opacity-60 pointer-events-none' : ''
       }`}
     >
@@ -195,7 +196,7 @@ export function TarifShowcase({
       </div>
 
       {/* Right Column: Dark Emerald Detail Showcase Card */}
-      <div className="lg:col-span-8 relative rounded-[24px] sm:rounded-[28px] bg-gradient-to-br from-[#0F3D34] via-[#0C342C] to-[#082620] text-white p-5 sm:p-8 lg:p-10 overflow-hidden shadow-[0_20px_50px_rgba(8,38,32,0.22)] flex flex-col justify-between lg:min-h-[300px]">
+      <div className="lg:col-span-8 relative rounded-2xl sm:rounded-[24px] bg-gradient-to-br from-[#0F3D34] via-[#0C342C] to-[#082620] text-white p-4 sm:p-7 lg:p-8 overflow-hidden shadow-[0_16px_40px_rgba(8,38,32,0.20)] flex flex-col justify-between lg:min-h-[260px]">
         {/* Decorative Floating Background Orbs */}
         <motion.div
           aria-hidden="true"
@@ -304,37 +305,37 @@ export function TarifShowcase({
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             className="relative z-10 flex flex-col justify-between flex-1"
           >
-            <div className="mt-5 sm:mt-6">
-              <h3 className="font-sans font-extrabold text-2xl sm:text-3xl lg:text-4xl text-white tracking-tight">
+            <div className="mt-4 sm:mt-5">
+              <h3 className="font-sans font-extrabold text-xl sm:text-3xl text-white tracking-tight">
                 {activeItem.fullTitle}
               </h3>
-              <p className="mt-2 text-[13px] sm:text-sm text-emerald-100/75 leading-relaxed max-w-lg">
+              <p className="mt-1 text-xs sm:text-sm text-emerald-100/75 max-w-md">
                 {activeItem.desc}
               </p>
             </div>
 
             {/* Bottom Divider + Price & White Pill CTA */}
-            <div className="mt-6 pt-5 border-t border-white/15 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div className="mt-5 pt-4 border-t border-white/15 flex flex-col sm:flex-row sm:items-end justify-between gap-3.5">
               <div>
-                <div className="text-xs font-medium text-emerald-200/75">
+                <div className="text-[11px] sm:text-xs font-medium text-emerald-200/75">
                   {isNight
-                    ? `Sesi Sore–Malam (${nightHourStr}–${closeHourStr} WIB)`
-                    : `Sesi Pagi–Siang (${dayHourStr}–${nightHourStr} WIB)`}
+                    ? `Sore–Malam (${nightHourStr}–${closeHourStr} WIB)`
+                    : `Pagi–Siang (${dayHourStr}–${nightHourStr} WIB)`}
                   {hasDiscount && discountLabel ? ` · ${discountLabel}` : ''}
                 </div>
 
-                <div className="mt-1 flex items-baseline gap-2 flex-wrap">
+                <div className="mt-0.5 flex items-baseline gap-2 flex-wrap">
                   {hasDiscount && (
-                    <span className="text-xs sm:text-sm font-mono text-emerald-200/50 line-through">
+                    <span className="text-xs font-mono text-emerald-200/50 line-through">
                       Rp {formatRp(activeOriginalPrice)}
                     </span>
                   )}
                   <div className="flex items-baseline gap-1">
-                    <span className="text-sm sm:text-base font-bold text-emerald-100/90">Rp</span>
-                    <span className="font-sans font-extrabold text-3xl sm:text-4xl lg:text-5xl text-white tabular-nums tracking-tight">
+                    <span className="text-xs sm:text-sm font-bold text-emerald-100/90">Rp</span>
+                    <span className="font-sans font-extrabold text-2xl sm:text-4xl text-white tabular-nums tracking-tight">
                       {formatRp(activePrice)}
                     </span>
-                    <span className="text-xs sm:text-sm font-medium text-emerald-200/75">
+                    <span className="text-xs font-medium text-emerald-200/75">
                       / jam
                     </span>
                   </div>
@@ -347,9 +348,9 @@ export function TarifShowcase({
                 whileTap={{ scale: 0.97 }}
                 disabled={isMaintenance}
                 onClick={() => onBookClick && onBookClick(activeItem.tier, selectedSession)}
-                className="group w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 sm:px-7 py-3.5 rounded-full bg-white hover:bg-emerald-50 text-[#0B332C] font-sans font-bold text-sm shadow-[0_10px_26px_rgba(0,0,0,0.22)] transition-colors cursor-pointer shrink-0"
+                className="group w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-2.5 sm:py-3 rounded-full bg-white hover:bg-emerald-50 text-[#0B332C] font-sans font-bold text-xs sm:text-sm shadow-md transition-colors cursor-pointer shrink-0"
               >
-                <span>Pesan jadwal ini</span>
+                <span>{ctaLabel}</span>
                 <ArrowRight className="w-4 h-4 text-[#0F7D55] group-hover:translate-x-1 transition-transform duration-200" />
               </motion.button>
             </div>
