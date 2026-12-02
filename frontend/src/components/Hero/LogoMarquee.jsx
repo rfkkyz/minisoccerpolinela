@@ -1,17 +1,14 @@
 import React from 'react';
-import { content } from '../../data/content';
 import { useReducedMotion } from '../../hooks/useReducedMotion';
 
 export function LogoMarquee() {
-  const items = content.hero.facilitiesMarquee || content.hero.logos || [];
   const reducedMotion = useReducedMotion();
-
-  // Duplicate for seamless infinite loop
-  const displayItems = [...items, ...items, ...items];
+  const label = 'MINI SOCCER POLITEKNIK NEGERI LAMPUNG';
+  const displayItems = Array.from({ length: 8 }, () => label);
 
   return (
     <div
-      className="relative w-full overflow-hidden select-none h-11 sm:h-12 flex items-center bg-white/55 backdrop-blur-[10px] border-t border-b border-[rgba(18,161,80,0.18)]"
+      className="relative w-full overflow-hidden select-none h-9 sm:h-11 flex items-center bg-white/60 backdrop-blur-[10px] border-t border-b border-[rgba(18,161,80,0.18)]"
       style={{
         maskImage:
           'linear-gradient(to right, transparent 0%, black 8%, black 92%, transparent 100%)',
@@ -20,21 +17,21 @@ export function LogoMarquee() {
       }}
     >
       <div
-        className={`flex items-center gap-8 sm:gap-12 whitespace-nowrap group hover:[animation-play-state:paused] ${
-          reducedMotion ? 'overflow-x-auto scrollbar-none' : 'animate-marquee'
+        className={`flex items-center gap-8 sm:gap-12 whitespace-nowrap ${
+          reducedMotion ? 'justify-center w-full' : 'animate-marquee'
         }`}
         style={{
           width: reducedMotion ? '100%' : 'max-content',
         }}
       >
-        {displayItems.map((name, i) => (
+        {(reducedMotion ? [label] : displayItems).map((text, i) => (
           <div
-            key={`${name}-${i}`}
-            className="flex items-center gap-2.5 text-[#3F5E50] hover:text-[#0E2A20] transition-colors duration-150 cursor-pointer shrink-0"
+            key={i}
+            className="flex items-center gap-2 text-[#2E4D3E] shrink-0"
           >
             <span className="w-1.5 h-1.5 rounded-[2px] bg-[#12A150] shrink-0" />
-            <span className="font-mono text-[11px] font-semibold tracking-wider uppercase">
-              {name}
+            <span className="font-sans text-[10px] sm:text-[11px] font-bold tracking-wider uppercase">
+              {text}
             </span>
           </div>
         ))}
@@ -46,11 +43,11 @@ export function LogoMarquee() {
             transform: translateX(0%);
           }
           100% {
-            transform: translateX(-33.333%);
+            transform: translateX(-50%);
           }
         }
         .animate-marquee {
-          animation: marquee 32s linear infinite;
+          animation: marquee 28s linear infinite;
         }
       `}</style>
     </div>

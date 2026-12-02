@@ -82,33 +82,29 @@ export function NewsSection() {
   };
 
   return (
-    <section id="berita" className="py-12 sm:py-24 bg-[var(--paper-2)] px-3.5 sm:px-6 lg:px-8 border-b border-[var(--line)] scroll-mt-24">
-      <div className="max-w-7xl mx-auto space-y-8 sm:space-y-12">
+    <section id="berita" className="py-8 sm:py-16 bg-[var(--paper-2)] px-3.5 sm:px-6 lg:px-8 border-b border-[var(--line)] scroll-mt-24">
+      <div className="max-w-6xl mx-auto space-y-5 sm:space-y-8">
         
         {/* Section Header & Tabs */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 sm:gap-6 pb-4 sm:pb-6 border-b border-[var(--line)]">
-          <div className="space-y-2 sm:space-y-3">
-            <div className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1 sm:py-1.5 rounded-full bg-white/85 border border-[#12A150]/30 text-[#0B7A3B] font-sans font-semibold text-[10px] sm:text-xs tracking-wide uppercase shadow-xs backdrop-blur-md">
-              <span className="w-1.5 sm:w-2 h-1.5 sm:h-2 rounded-full bg-[#12A150] shrink-0" />
-              <span>Informasi &amp; Dokumentasi</span>
-            </div>
-            <h2 className="font-sans font-extrabold text-2xl sm:text-4xl lg:text-5xl tracking-tight text-[var(--ink)] leading-tight">
-              Berita, Kegiatan &amp; Galeri
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 pb-3.5 border-b border-[var(--line)]">
+          <div className="space-y-1">
+            <h2 className="font-sans font-extrabold text-lg sm:text-3xl tracking-tight text-[var(--ink)] leading-snug">
+              Berita &amp; Kegiatan
             </h2>
-            <p className="text-xs sm:text-sm text-[var(--ink-2)] max-w-xl">
-              Simak pengumuman operasional terbaru, liputan turnamen kampus, jadwal perawatan rutin, dan dokumentasi visual arena Mini Soccer Polinela.
+            <p className="text-xs sm:text-sm text-[var(--ink-2)]">
+              Info operasional dan dokumentasi Mini Soccer Polinela.
             </p>
           </div>
 
           {/* Category Tabs */}
-          <div className="flex items-center gap-1 sm:gap-1.5 bg-white p-1 sm:p-1.5 rounded-xl sm:rounded-2xl border border-[var(--line)] shadow-xs overflow-x-auto max-w-full">
+          <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-[var(--line)] shadow-2xs overflow-x-auto max-w-full">
             {tabs.map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg sm:rounded-xl font-sans text-[11px] sm:text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer shrink-0 ${
+                className={`px-2.5 sm:px-3.5 py-1.5 rounded-lg font-sans text-[10px] sm:text-xs font-semibold uppercase tracking-wide transition-all cursor-pointer shrink-0 ${
                   activeTab === tab.id
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent-text)] shadow-xs font-bold'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent-text)] font-bold'
                     : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
                 }`}
               >
@@ -151,8 +147,8 @@ export function NewsSection() {
                   {/* Top accent liquid glass line */}
                   <div className="absolute top-0 inset-x-0 h-1.5 rounded-t-[20px] sm:rounded-t-[26px] bg-gradient-to-r from-[#12A150] to-[#0A803E] opacity-80 group-hover:opacity-100 transition-opacity duration-300 shadow-xs z-20 pointer-events-none" />
 
-                  {/* Thumbnail Cover: Square 110px on mobile, full width 16/10 on sm+ */}
-                  <div className="relative w-28 sm:w-full h-28 sm:h-auto sm:aspect-[16/10] bg-[var(--mint-100)] overflow-hidden shrink-0">
+                  {/* Thumbnail Cover: Square 96px on mobile, full width 16/10 on sm+ */}
+                  <div className="relative w-24 sm:w-full h-24 sm:h-auto sm:aspect-[16/10] bg-[var(--mint-100)] overflow-hidden shrink-0">
                     <img
                       src={resolveNewsImg(item)}
                       alt={item.title}

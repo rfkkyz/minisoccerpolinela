@@ -12,6 +12,8 @@
     color-scheme: light;
     background-color: var(--mint-50);
     color: var(--ink);
+    overflow-x: clip;
+    max-width: 100%;
   }
 
   body {
@@ -19,6 +21,8 @@
     color: var(--ink);
     margin: 0;
     padding: 0;
+    overflow-x: clip;
+    max-width: 100%;
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;

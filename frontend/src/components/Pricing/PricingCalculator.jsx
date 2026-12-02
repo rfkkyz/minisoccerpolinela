@@ -347,10 +347,10 @@ export function PricingCalculator() {
     const minHour = Math.min(...selectedHours);
     const duration = selectedHours.length;
     const params = `field_id=${selectedFieldId}&date=${selectedDate}&start_hour=${minHour}&duration=${duration}&tier=${selectedTier}`;
-    if (user) {
+    if (selectedTier === 'umum') {
+      navigate(user ? `/dashboard/booking?${params}` : `/booking?${params}`);
+    } else if (user) {
       navigate(`/dashboard/booking?${params}`);
-    } else if (selectedTier === 'umum') {
-      navigate(`/booking?${params}`);
     } else {
       navigate(`/login?redirect=${encodeURIComponent(`/dashboard/booking?${params}`)}`);
     }
@@ -373,14 +373,15 @@ export function PricingCalculator() {
   ];
 
   return (
-    <section id="tarif" className="py-10 sm:py-16 bg-[var(--paper-2)] relative scroll-mt-24">
+    <section id="tarif" className="py-8 sm:py-14 bg-[var(--paper-2)] relative overflow-x-clip scroll-mt-24">
       <div id="jadwal" className="scroll-mt-24" />
       <div className="max-w-6xl mx-auto px-3.5 sm:px-6 lg:px-8 space-y-5 sm:space-y-7">
         {/* Compact Header + 3-Step Indicator */}
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-          <div>
-            <h2 className="font-sans font-extrabold text-xl sm:text-3xl text-[var(--ink)] tracking-tight">
-              Tarif &amp; Jadwal <span className="text-[var(--accent-heading)]">Lapangan</span>
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5">
+          <div className="min-w-0">
+            <h2 className="font-sans font-extrabold text-base sm:text-2xl lg:text-3xl text-[var(--ink)] tracking-tight leading-snug">
+              Cek Tarif dan Jadwal{' '}
+              <span className="text-[var(--accent-heading)]">yang Tersedia Sekarang!</span>
             </h2>
             {activeField?.discount_active && (Number(activeField?.discount_percent) > 0 || Number(activeField?.discount_amount) > 0) && (
               <div className="mt-1.5 inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-gradient-to-r from-rose-500 to-amber-500 text-white text-[11px] font-bold">
@@ -919,7 +920,9 @@ export function PricingCalculator() {
                     onClick={handleProceedToBooking}
                     className="w-full h-10 sm:h-11 rounded-full bg-white hover:bg-emerald-50 text-[#0B332C] font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-md transition-all cursor-pointer disabled:opacity-40"
                   >
-                    <span>Pesan Sekarang</span>
+                    <span>
+                      {!user && selectedTier !== 'umum' ? 'Login & Pesan' : 'Lanjut Pemesanan'}
+                    </span>
                     <ArrowRight className="w-4 h-4 text-[#0F7D55]" />
                   </button>
                 </div>

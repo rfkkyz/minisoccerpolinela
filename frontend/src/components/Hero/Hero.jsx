@@ -65,7 +65,7 @@ export function LandingPanel({ onStartBuilding, onReadDocs }) {
           </motion.div>
 
           {/* Main H1 Headline */}
-          <h1 className="font-zen text-xl sm:text-4xl lg:text-[50px] leading-snug sm:leading-[1.18] tracking-normal">
+          <h1 className="font-zen text-lg sm:text-3xl lg:text-[46px] leading-snug sm:leading-[1.18] tracking-normal break-words">
             <span className="text-[#071F15] block">
               {headline.part1}
             </span>
@@ -122,47 +122,28 @@ export function LandingPanel({ onStartBuilding, onReadDocs }) {
       </div>
 
       {/* 4. Solusi Zone (#tentang) directly on the same continuous mint backdrop */}
-      <div id="tentang" className="solusi-zone relative z-10 w-full pt-10 sm:pt-14 pb-14 sm:pb-18 scroll-mt-24 space-y-8 sm:space-y-10">
+      <div id="tentang" className="solusi-zone relative z-10 w-full pt-6 sm:pt-12 pb-8 sm:pb-14 scroll-mt-24 space-y-4 sm:space-y-7">
         
         {/* Centered Solusi Header */}
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12 text-center space-y-3.5">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/85 border border-[#12A150]/30 text-[#0B7A3B] font-sans font-semibold text-xs tracking-wide uppercase shadow-xs backdrop-blur-md">
-            <span className="w-2 h-2 rounded-full bg-[#12A150] shrink-0" />
-            <span>Alur &amp; Keandalan Sistem</span>
-          </div>
-
-          <h2 className="font-sans text-3xl sm:text-4xl lg:text-[44px] font-extrabold tracking-tight text-[#071F15] leading-[1.15]">
-            Solusi Reservasi Digital <br />
-            <span className="bg-gradient-to-r from-[#0EA250] to-[#0A803E] bg-clip-text text-transparent font-bold">
-              Bebas Bentrok &amp; Transparan
-            </span>
+        <div className="max-w-3xl mx-auto px-4 sm:px-8 text-center space-y-1.5 sm:space-y-2.5">
+          <h2 className="font-sans text-lg sm:text-3xl lg:text-4xl font-extrabold tracking-tight text-[#071F15] leading-snug">
+            Alur Reservasi{' '}
+            <span className="text-[#0EA250]">Mini Soccer Polinela</span>
           </h2>
-
-          <p className="font-sans text-sm sm:text-base text-[#2E4B3E] max-w-[560px] mx-auto leading-relaxed font-normal">
-            Sistem reservasi terpadu Mini Soccer Politeknik Negeri Lampung dirancang dengan teknologi penjadwalan presisi tanpa antrean fisik.
+          <p className="font-sans text-xs sm:text-sm text-[#2E4B3E] max-w-md mx-auto">
+            Dari cek jadwal sampai scan QR di lapangan dalam 6 langkah singkat.
           </p>
         </div>
 
-        {/* 4A. Carousel 1: Alur Lengkap Reservasi Lapangan */}
-        <div className="w-full space-y-6">
-          {/* Label Baris 1 in Container */}
-          <div className="max-w-[1440px] mx-auto px-4 sm:px-8 lg:px-12">
-            <div className="flex items-center gap-2.5 pb-3 border-b border-[rgba(18,161,80,0.18)]">
-              <span className="w-1.5 h-4 rounded-full bg-[#12A150] shrink-0" />
-              <span className="font-sans font-bold text-xs uppercase tracking-wider text-[#1F4131]">
-                Alur Lengkap Reservasi Lapangan
-              </span>
-            </div>
-          </div>
-
-          {/* Full-Bleed Bare GlassCarousel 1 */}
+        {/* 4A. Carousel: Alur Reservasi Lapangan */}
+        <div className="w-full">
           <GlassCarousel
             bare={true}
             items={stepItems}
             direction="forward"
             initialIndex={0}
             cardVariant="step"
-            ariaLabel="Alur Lengkap Reservasi Lapangan"
+            ariaLabel="Alur Reservasi Lapangan"
           />
         </div>
 

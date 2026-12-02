@@ -31,7 +31,7 @@ function NavArrowButton({ direction = 'next', onClick, ariaLabel }) {
       whileHover={{ scale: 1.08, y: -2 }}
       whileTap={{ scale: 0.88 }}
       transition={{ type: 'spring', stiffness: 450, damping: 24 }}
-      className={`relative group w-12 h-12 sm:w-14 sm:h-14 rounded-[18px] flex items-center justify-center cursor-pointer select-none overflow-hidden transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12A150] focus-visible:ring-offset-2 border ${
+      className={`relative group w-9 h-9 sm:w-12 sm:h-12 rounded-xl sm:rounded-[16px] flex items-center justify-center cursor-pointer select-none overflow-hidden transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#12A150] focus-visible:ring-offset-2 border ${
         isClicked
           ? 'bg-gradient-to-br from-[#12A150] to-[#0A803E] text-white border-transparent shadow-[0_0_0_3px_rgba(18,161,80,0.35),0_14px_30px_rgba(18,161,80,0.45)]'
           : 'bg-white/80 hover:bg-gradient-to-br hover:from-[#12A150] hover:to-[#0A803E] text-[#0B7A3B] hover:text-white border-white/90 shadow-[0_8px_20px_rgba(14,42,32,0.08),0_1px_0_rgba(255,255,255,0.95)_inset] hover:shadow-[0_12px_28px_rgba(18,161,80,0.35)]'
@@ -71,7 +71,7 @@ function NavArrowButton({ direction = 'next', onClick, ariaLabel }) {
       >
         {isNext ? (
           <svg
-            className="w-5 h-5 sm:w-6 sm:h-6 drop-shadow-xs"
+            className="w-4 h-4 sm:w-5 sm:h-5 drop-shadow-xs"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -84,7 +84,7 @@ function NavArrowButton({ direction = 'next', onClick, ariaLabel }) {
           </svg>
         ) : (
           <svg
-            className="w-5 h-5 sm:w-6 sm:h-6 drop-shadow-xs"
+            className="w-4 h-4 sm:w-5 sm:h-5 drop-shadow-xs"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -307,7 +307,7 @@ export function GlassCarousel({
             return (
               <div
                 key={slide.uniqueKey || `${index}-${slide.title}`}
-                className="shrink-0 mr-4 sm:mr-8 w-[86vw] sm:w-[70vw] lg:w-[clamp(300px,46vw,720px)] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] flex"
+                className="shrink-0 mr-3 sm:mr-6 w-[80vw] max-w-[300px] sm:w-[66vw] sm:max-w-none lg:w-[clamp(300px,46vw,640px)] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] flex"
                 style={{
                   transform: isActive ? 'scale(1)' : 'scale(0.95)',
                   opacity: isActive ? 1 : 0.85,
@@ -353,8 +353,8 @@ export function GlassCarousel({
         </div>
       </div>
 
-      {/* 2. Control Block Below Carousel: Centered Arrows on Top, Progress & Counter Centered Below */}
-      <div className="mt-7 sm:mt-9 flex flex-col items-center justify-center gap-4">
+      {/* 2. Control Block Below Carousel */}
+      <div className="mt-4 sm:mt-7 flex flex-col items-center justify-center gap-2.5 sm:gap-3.5">
         
         {/* Top: Two Modern Glass Arrow Control Buttons Centered */}
         <div className="flex items-center justify-center gap-3.5">

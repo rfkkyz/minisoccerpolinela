@@ -118,7 +118,7 @@ export function TarifShowcase({
               whileHover={{ x: isActive ? 0 : 3 }}
               whileTap={{ scale: 0.97 }}
               transition={{ type: 'spring', stiffness: 420, damping: 28 }}
-              className={`relative w-full rounded-[16px] lg:rounded-[20px] p-2.5 sm:p-3.5 lg:px-5 lg:py-4.5 transition-colors cursor-pointer flex flex-col lg:flex-row items-center lg:items-center text-center lg:text-left gap-1.5 lg:gap-4 overflow-hidden ${
+              className={`relative w-full min-w-0 rounded-xl lg:rounded-[20px] p-2 sm:p-3.5 lg:px-5 lg:py-4.5 transition-colors cursor-pointer flex flex-col lg:flex-row items-center lg:items-center text-center lg:text-left gap-1 lg:gap-4 overflow-hidden ${
                 isActive
                   ? 'text-white shadow-[0_10px_24px_rgba(11,107,70,0.26)] border border-[#072E20]'
                   : 'bg-white text-[#0E2A20] border border-slate-200/80 hover:border-emerald-300/90 hover:shadow-[0_6px_18px_rgba(14,42,32,0.06)]'
@@ -145,7 +145,7 @@ export function TarifShowcase({
               <div className="relative z-10 min-w-0 lg:flex-1">
                 <div className="flex items-center justify-center lg:justify-between gap-1.5">
                   <span
-                    className={`font-sans font-bold text-xs sm:text-sm lg:text-base leading-tight ${
+                    className={`font-sans font-bold text-[11px] sm:text-sm lg:text-base leading-tight truncate ${
                       isActive ? 'text-white' : 'text-[#0E2A20]'
                     }`}
                   >
@@ -166,11 +166,11 @@ export function TarifShowcase({
 
                 <div className="mt-0.5 flex items-center justify-center lg:justify-start gap-1.5 flex-wrap">
                   <span
-                    className={`sm:hidden font-sans text-[11px] font-semibold tabular-nums ${
+                    className={`sm:hidden font-sans text-[10px] font-semibold tabular-nums ${
                       isActive ? 'text-emerald-100' : 'text-slate-500'
                     }`}
                   >
-                    Rp {formatShortRp(displayPrice)}/jam
+                    Rp {formatShortRp(displayPrice)}/j
                   </span>
                   <span
                     className={`hidden sm:inline font-sans text-xs lg:text-[13px] font-semibold tabular-nums ${
@@ -227,13 +227,13 @@ export function TarifShowcase({
         </AnimatePresence>
 
         {/* Top Bar: Clean Icon + Single Badge + Compact Sesi Switcher */}
-        <div className="relative z-10 flex items-center justify-between gap-2.5 flex-wrap">
-          <div className="flex items-center gap-2.5">
-            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-[#34D399] text-[#07261E] flex items-center justify-center shadow-[0_8px_20px_rgba(52,211,153,0.28)] shrink-0">
-              <ActiveIcon className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2]" />
+        <div className="relative z-10 flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-[#34D399] text-[#07261E] flex items-center justify-center shadow-sm shrink-0">
+              <ActiveIcon className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2]" />
             </div>
 
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/10 text-emerald-50 text-xs font-semibold backdrop-blur-sm">
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/10 border border-white/10 text-emerald-50 text-[10px] sm:text-xs font-semibold backdrop-blur-sm truncate">
               {userCategory === activeItem.tier ? (
                 <>
                   <Sparkles className="w-3.5 h-3.5 text-[#34D399]" />
