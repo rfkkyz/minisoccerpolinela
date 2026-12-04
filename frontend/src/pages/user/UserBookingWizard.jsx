@@ -755,15 +755,19 @@ export function UserBookingWizard({ guestMode = false }) {
         {currentStep === 3 && createdBookingData ? (
           <div className="bg-white/95 backdrop-blur-md p-4 sm:p-7 rounded-2xl sm:rounded-[24px] border border-emerald-500/20 shadow-sm space-y-5 animate-in fade-in duration-200">
             {/* Header Konfirmasi */}
-            <div className="text-center max-w-md mx-auto space-y-1.5">
+            <div className="text-center max-w-md mx-auto space-y-2">
               <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#12A150] to-[#0A803E] text-white mx-auto flex items-center justify-center shadow-sm">
                 <CheckCircle2 className="w-6 h-6" />
+              </div>
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold">
+                <Clock className="w-3.5 h-3.5 text-amber-600" />
+                <span>Pembayaran Menunggu Verifikasi</span>
               </div>
               <h2 className="font-extrabold text-lg sm:text-2xl text-[var(--ink)] tracking-tight font-sans">
                 Pembayaran Berhasil Dikirim!
               </h2>
               <p className="text-xs text-slate-600 font-sans">
-                Bukti <strong>{createdBookingData.payment_type === 'full_100' ? 'Lunas 100%' : 'DP 50%'}</strong> tercatat. Klik tombol di bawah untuk konfirmasi ke WhatsApp Admin.
+                Pembayaran <strong>{createdBookingData.payment_type === 'full_100' ? 'Lunas 100%' : 'DP 50%'}</strong> Anda sedang menunggu verifikasi. Hubungi admin lewat WhatsApp agar jadwal segera dikonfirmasi.
               </p>
             </div>
 
