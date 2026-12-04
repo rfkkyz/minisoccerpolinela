@@ -4,7 +4,9 @@
  */
 const rateLimit = require('express-rate-limit');
 
-const skipInTest = (req) => process.env.NODE_ENV === 'test' || req.headers['x-bypass-ratelimit'] === 'true';
+const skipInTest = (req) =>
+  process.env.NODE_ENV === 'test' ||
+  (process.env.NODE_ENV !== 'production' && req.headers['x-bypass-ratelimit'] === 'true');
 
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes

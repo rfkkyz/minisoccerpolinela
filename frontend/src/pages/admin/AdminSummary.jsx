@@ -8,7 +8,8 @@ import { apiClient } from '../../api';
 import { formatRupiah, formatDateIndo } from '../../utils/format';
 import { 
   DollarSign, Calendar, Clock, AlertCircle, 
-  ArrowRight, Users, CheckCircle2, ShieldCheck, Activity 
+  ArrowRight, Users, CheckCircle2, ShieldCheck, Activity,
+  Banknote, QrCode, PlusCircle
 } from 'lucide-react';
 import { StatCard } from '../../components/ui/StatCard';
 import { StatusBadge } from '../../components/ui/StatusBadge';
@@ -35,16 +36,19 @@ export function AdminSummary() {
   }, []);
 
   const stats = summary?.stats || summary?.data?.stats || summary || {};
+  const dailyCash = summary?.daily_cash || {
+    date: '',
+    total_revenue: 0,
+    cash_revenue: 0,
+    qris_revenue: 0,
+    walkin_count: 0,
+    online_count: 0,
+    paid_count: 0
+  };
 
-  const chartData = summary?.chart_data || [
-    { name: 'Sen', value: 600000 },
-    { name: 'Sel', value: 800000 },
-    { name: 'Rab', value: 400000 },
-    { name: 'Kam', value: 1200000 },
-    { name: 'Jum', value: 1000000 },
-    { name: 'Sab', value: 2400000 },
-    { name: 'Min', value: 2000000 },
-  ];
+  const chartData = Array.isArray(summary?.chart_data) && summary.chart_data.length > 0
+    ? summary.chart_data
+    : [];
 
   const columns = [
     {
@@ -114,6 +118,14 @@ export function AdminSummary() {
             <Button
               variant="secondary"
               size="md"
+              icon={<PlusCircle className="w-4 h-4" />}
+              onClick={() => navigate('/admin/booking-langsung')}
+            >
+              Booking Langsung
+            </Button>
+            <Button
+              variant="secondary"
+              size="md"
               icon={<DollarSign className="w-4 h-4" />}
               onClick={() => navigate('/admin/tarif')}
             >
@@ -171,10 +183,10 @@ export function AdminSummary() {
           <StatCard
             variant="light"
             title="PENDAPATAN HARI INI"
-            value={stats.today_revenue ?? stats.revenue_today ?? (stats.monthly_revenue || 0)}
+            value={stats.today_revenue ?? dailyCash.total_revenue ?? 0}
             isCurrency
             icon={Activity}
-            subtitle="Penerimaan transaksi hari ini"
+            subtitle="Penerimaan jadwal hari ini"
           />
 
           <StatCard
@@ -192,6 +204,67 @@ export function AdminSummary() {
             icon={Clock}
             subtitle="Memerlukan tindakan"
           />
+        </div>
+
+        {/* Rekap Kas Hari Ini (Tunai Cash vs QRIS) */}
+        <div className="bg-[var(--surface)] p-5 sm:p-6 rounded-[24px] border border-[var(--line)] shadow-sm space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[var(--line)] pb-3">
+            <div>
+              <div className="flex items-center gap-1.5 mb-0.5">
+                <span className="w-1.5 h-3 rounded-full bg-emerald-600 shrink-0" />
+                <span className="font-mono text-[11px] uppercase tracking-wider text-emerald-700 font-bold">
+                  Setoran Tutup Shift Harian {dailyCash.date ? `(${formatDateIndo(dailyCash.date)})` : ''}
+                </span>
+              </div>
+              <h3 className="font-sans font-bold text-base sm:text-lg text-[var(--ink)]">
+                Rekap Kas Hari Ini — Tunai vs QRIS
+              </h3>
+            </div>
+            <div className="text-xs font-mono text-[var(--ink-3)]">
+              {dailyCash.paid_count || 0} Terbayar ({dailyCash.walkin_count || 0} Walk-in • {dailyCash.online_count || 0} Online)
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <div className="p-4 rounded-[18px] bg-emerald-50/80 border border-emerald-200/80 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[11px] font-mono uppercase font-bold text-emerald-800">Uang Tunai (Cash)</div>
+                <div className="text-lg sm:text-xl font-mono font-extrabold text-emerald-950 mt-0.5">
+                  {formatRupiah(dailyCash.cash_revenue || 0)}
+                </div>
+                <div className="text-[11px] text-emerald-700 mt-0.5">Wajib ada di laci kasir</div>
+              </div>
+              <div className="w-10 h-10 rounded-xl bg-emerald-600/15 text-emerald-700 flex items-center justify-center shrink-0">
+                <Banknote className="w-5 h-5" />
+              </div>
+            </div>
+
+            <div className="p-4 rounded-[18px] bg-indigo-50/70 border border-indigo-200/80 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[11px] font-mono uppercase font-bold text-indigo-800">Transfer / QRIS</div>
+                <div className="text-lg sm:text-xl font-mono font-extrabold text-indigo-950 mt-0.5">
+                  {formatRupiah(dailyCash.qris_revenue || 0)}
+                </div>
+                <div className="text-[11px] text-indigo-700 mt-0.5">Masuk rekening QRIS Polinela</div>
+              </div>
+              <div className="w-10 h-10 rounded-xl bg-indigo-600/15 text-indigo-700 flex items-center justify-center shrink-0">
+                <QrCode className="w-5 h-5" />
+              </div>
+            </div>
+
+            <div className="p-4 rounded-[18px] bg-[#0B1712] text-white border border-emerald-900/60 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-[11px] font-mono uppercase font-bold text-emerald-300">Total Kas Masuk</div>
+                <div className="text-lg sm:text-xl font-mono font-extrabold text-white mt-0.5">
+                  {formatRupiah(dailyCash.total_revenue || 0)}
+                </div>
+                <div className="text-[11px] text-emerald-200/75 mt-0.5">Gabungan Tunai + QRIS hari ini</div>
+              </div>
+              <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-300 flex items-center justify-center shrink-0">
+                <DollarSign className="w-5 h-5" />
+              </div>
+            </div>
+          </div>
         </div>
 
         {/* Revenue Trends Chart Card */}

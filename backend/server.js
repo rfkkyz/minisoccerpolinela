@@ -15,25 +15,43 @@ const app = express();
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
 const PORT = process.env.PORT || 5000;
-const FRONTEND_ORIGIN = process.env.FRONTEND_ORIGIN || 'http://localhost:3000';
+const FRONTEND_ORIGIN = process.env.FRONTEND_ORIGIN || process.env.FRONTEND_URL || 'http://localhost:3000';
+const ALLOWED_ORIGINS = new Set(
+  [
+    FRONTEND_ORIGIN,
+    process.env.FRONTEND_URL,
+    'https://polisoccer-polinela.duckdns.org',
+    'http://116.212.74.58',
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+  ]
+    .filter(Boolean)
+    .map((u) => String(u).replace(/\/$/, ''))
+);
 
 // Security Headers
 app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' }
 }));
 
-// CORS Configuration
+// CORS Configuration (strict allowlist in production)
 app.use(cors({
   origin: (origin, callback) => {
-    if (!origin || origin === FRONTEND_ORIGIN || origin.includes('localhost') || origin.includes('127.0.0.1')) {
-      callback(null, true);
-    } else {
-      callback(null, true);
+    if (!origin) return callback(null, true);
+    const clean = String(origin).replace(/\/$/, '');
+    if (ALLOWED_ORIGINS.has(clean)) {
+      return callback(null, true);
     }
+    if (process.env.NODE_ENV !== 'production' && (clean.includes('localhost') || clean.includes('127.0.0.1'))) {
+      return callback(null, true);
+    }
+    return callback(new Error('Origin tidak diizinkan oleh kebijakan CORS.'));
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Session-Id', 'x-bypass-ratelimit']
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Session-Id']
 }));
 
 app.use(cookieParser());

@@ -7,21 +7,32 @@ import { apiClient } from '../../api';
 import { formatRupiah, formatDateIndo } from '../../utils/format';
 import { 
   Download, Printer, Filter, Calendar, 
-  DollarSign, Clock, Users, ArrowUpRight 
+  DollarSign, Clock, Users, ArrowUpRight, FileSpreadsheet 
 } from 'lucide-react';
 import { StatCard } from '../../components/ui/StatCard';
 import { Button } from '../../components/ui/Button';
 import { Chip } from '../../components/ui/Chip';
+import { StatusBadge } from '../../components/ui/StatusBadge';
 import { BarChart } from '../../components/ui/Charts';
+
+const escapeCsvCell = (val) => {
+  const str = String(val ?? '').replace(/\r?\n/g, ' ');
+  if (/[",;]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+};
 
 export function SuperReports() {
   const { user } = useAuth();
   const [startDate, setStartDate] = useState(() => {
     const d = new Date();
     d.setDate(d.getDate() - 30);
-    return d.toISOString().split('T')[0];
+    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(d);
   });
-  const [endDate, setEndDate] = useState(new Date().toISOString().split('T')[0]);
+  const [endDate, setEndDate] = useState(() =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date())
+  );
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -39,6 +50,76 @@ export function SuperReports() {
   useEffect(() => {
     fetchReports();
   }, [startDate, endDate]);
+
+  const transactions = Array.isArray(report?.transactions) ? report.transactions : [];
+
+  const handleExportCsv = () => {
+    const headers = [
+      'Kode Booking',
+      'Tanggal Main',
+      'Jam Main (WIB)',
+      'Durasi (Jam)',
+      'Lapangan',
+      'Nama Pemesan',
+      'WhatsApp',
+      'Kategori',
+      'Sumber',
+      'Metode Bayar',
+      'Status Pembayaran',
+      'Total Tarif (Rp)',
+      'Nominal Masuk (Rp)',
+      'Sisa Pembayaran (Rp)'
+    ];
+
+    const rows = transactions.map((t) => [
+      t.booking_code,
+      t.booking_date,
+      `${String(t.start_hour ?? 0).padStart(2, '0')}:00 - ${String(t.end_hour ?? 0).padStart(2, '0')}:00`,
+      t.hours_count,
+      t.field_name,
+      t.customer_name,
+      t.whatsapp,
+      String(t.tariff_tier || 'umum').toUpperCase(),
+      t.channel,
+      t.method,
+      t.payment_status === 'fully_paid' ? 'Lunas 100%' : t.payment_status === 'dp_paid_50' ? 'DP 50%' : t.payment_status,
+      Math.round(Number(t.total_price || 0)),
+      Math.round(Number(t.paid_amount || 0)),
+      Math.round(Number(t.remaining || 0))
+    ]);
+
+    // Add summary row at bottom
+    const totalTarif = transactions.reduce((s, t) => s + Number(t.total_price || 0), 0);
+    const totalMasuk = transactions.reduce((s, t) => s + Number(t.paid_amount || 0), 0);
+    const totalSisa = transactions.reduce((s, t) => s + Number(t.remaining || 0), 0);
+    rows.push([
+      'TOTAL',
+      `${startDate} s/d ${endDate}`,
+      '',
+      report?.total_hours ?? 0,
+      '',
+      `${transactions.length} Transaksi`,
+      '', '', '', '', '',
+      Math.round(totalTarif),
+      Math.round(totalMasuk),
+      Math.round(totalSisa)
+    ]);
+
+    const csvContent = '\uFEFF' + [
+      headers.map(escapeCsvCell).join(','),
+      ...rows.map((r) => r.map(escapeCsvCell).join(','))
+    ].join('\r\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Laporan-PoliSoccer-${startDate}_sd_${endDate}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
 
   const chartData = (report?.breakdown_by_field && report.breakdown_by_field.length > 0
     ? report.breakdown_by_field
@@ -66,7 +147,16 @@ export function SuperReports() {
           { label: 'LAPORAN' }
         ]}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="accent"
+              size="md"
+              icon={<FileSpreadsheet className="w-4 h-4" />}
+              onClick={handleExportCsv}
+              disabled={loading}
+            >
+              Export CSV (Excel)
+            </Button>
             <Button
               variant="secondary"
               size="md"
@@ -233,6 +323,108 @@ export function SuperReports() {
                 </div>
               ))}
             </div>
+          </div>
+        </div>
+
+        {/* Detailed Transactions Table */}
+        <div className="bg-[var(--surface)] p-5 sm:p-6 rounded-[24px] border border-[var(--line)] shadow-sm space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[var(--line)] pb-3">
+            <div>
+              <h3 className="font-sans font-bold text-base text-[var(--ink)]">
+                Rincian Transaksi Pembukuan
+              </h3>
+              <p className="text-xs text-[var(--ink-3)]">
+                Menampilkan {transactions.length} transaksi terkonfirmasi (DP 50% &amp; Lunas) periode {startDate} s/d {endDate}.
+              </p>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Download className="w-3.5 h-3.5" />}
+              onClick={handleExportCsv}
+              disabled={loading}
+            >
+              Unduh CSV
+            </Button>
+          </div>
+
+          <div className="overflow-x-auto -mx-2 px-2">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-[var(--line)] text-[10px] font-mono uppercase tracking-wider text-[var(--ink-3)]">
+                  <th className="py-2.5 pr-3">Kode</th>
+                  <th className="py-2.5 px-3">Jadwal Main</th>
+                  <th className="py-2.5 px-3">Pemesan</th>
+                  <th className="py-2.5 px-3">Kategori</th>
+                  <th className="py-2.5 px-3">Sumber / Metode</th>
+                  <th className="py-2.5 px-3">Status</th>
+                  <th className="py-2.5 pl-3 text-right">Uang Masuk</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--line)]">
+                {loading ? (
+                  <tr>
+                    <td colSpan={7} className="py-8 text-center text-[var(--ink-3)] font-mono">
+                      Memuat data transaksi...
+                    </td>
+                  </tr>
+                ) : transactions.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-8 text-center text-[var(--ink-3)]">
+                      Belum ada transaksi terkonfirmasi pada periode ini.
+                    </td>
+                  </tr>
+                ) : (
+                  transactions.map((t) => (
+                    <tr key={t.id} className="hover:bg-[var(--paper-2)]/60 transition-colors">
+                      <td className="py-3 pr-3 font-mono font-bold text-[var(--accent-strong)] whitespace-nowrap">
+                        {t.booking_code}
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <div className="font-semibold text-[var(--ink)]">{formatDateIndo(t.booking_date)}</div>
+                        <div className="text-[11px] font-mono text-[var(--ink-3)]">
+                          {String(t.start_hour ?? 0).padStart(2, '0')}:00–{String(t.end_hour ?? 0).padStart(2, '0')}:00 WIB ({t.hours_count}j)
+                        </div>
+                      </td>
+                      <td className="py-3 px-3">
+                        <div className="font-semibold text-[var(--ink)]">{t.customer_name}</div>
+                        <div className="text-[11px] font-mono text-[var(--ink-3)]">{t.whatsapp}</div>
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <Chip tier={t.tariff_tier || 'umum'} />
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
+                            t.channel === 'Walk-in'
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-sky-100 text-sky-800'
+                          }`}>
+                            {t.channel}
+                          </span>
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
+                            t.method === 'Tunai'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-indigo-100 text-indigo-800'
+                          }`}>
+                            {t.method}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <StatusBadge status={t.payment_status} />
+                      </td>
+                      <td className="py-3 pl-3 text-right font-mono whitespace-nowrap">
+                        <div className="font-bold text-[#0F7D55]">{formatRupiah(t.paid_amount)}</div>
+                        {t.remaining > 0 && (
+                          <div className="text-[10px] text-amber-600">Sisa {formatRupiah(t.remaining)}</div>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       </div>

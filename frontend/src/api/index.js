@@ -124,6 +124,7 @@ export const apiClient = {
     verifyIdentity: (id, data) => api.patch(`/admin/bookings/${id}/verify-identity`, data),
     changeToUmum: (id, data) => api.patch(`/admin/bookings/${id}/change-to-umum`, typeof data === 'string' ? { reason: data } : data),
     downgradeToUmum: (id, data) => api.patch(`/admin/bookings/${id}/change-to-umum`, typeof data === 'string' ? { reason: data } : data),
+    rescheduleBooking: (id, data) => api.patch(`/admin/bookings/${id}/reschedule`, data),
     cancelBooking: (id, reason) => api.patch(`/admin/bookings/${id}/cancel`, { reason }),
     manualBooking: (data) => api.post('/admin/bookings/manual', data),
     getSchedule: (fieldId, date) => api.get(`/admin/schedule?field_id=${fieldId}${date ? `&date=${encodeURIComponent(date)}` : ''}`),

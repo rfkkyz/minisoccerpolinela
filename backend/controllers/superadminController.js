@@ -606,7 +606,7 @@ async function updateSystemSettings(req, res, next) {
 async function getReports(req, res, next) {
   try {
     const { from, to, start_date, end_date } = req.query;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
     const start = from || start_date || today.slice(0, 7) + '-01';
     const end = to || end_date || today;
 
@@ -614,7 +614,8 @@ async function getReports(req, res, next) {
       where: {
         booking_date: { [Op.between]: [start, end] }
       },
-      include: [{ model: Field, as: 'field', attributes: ['id', 'name'] }]
+      include: [{ model: Field, as: 'field', attributes: ['id', 'name'] }],
+      order: [['booking_date', 'DESC'], ['start_hour', 'ASC']]
     });
 
     const paidBookings = bookings.filter(b => ['dp_paid_50', 'fully_paid'].includes(b.payment_status));
@@ -671,6 +672,29 @@ async function getReports(req, res, next) {
     const breakdownByChannel = [channelMap.online, channelMap.walkin];
     const breakdownByMethod = [methodMap.qris, methodMap.cash];
 
+    const transactions = paidBookings.map((b) => {
+      const total = parseFloat(b.total_price || 0);
+      const paid = parseFloat(b.paid_amount || 0);
+      return {
+        id: b.id,
+        booking_code: b.booking_code,
+        booking_date: b.booking_date,
+        start_hour: b.start_hour,
+        end_hour: b.end_hour,
+        hours_count: parseInt(b.hours_count, 10) || Math.max(1, (b.end_hour - b.start_hour) || 1),
+        field_name: b.field?.name || `Lapangan ${b.field_id}`,
+        customer_name: b.customer_name,
+        whatsapp: b.whatsapp || '-',
+        tariff_tier: (b.tariff_tier || 'umum').toLowerCase(),
+        channel: b.is_manual ? 'Walk-in' : 'Online',
+        method: String(b.settlement_method || '').toLowerCase() === 'cash' ? 'Tunai' : 'QRIS',
+        payment_status: b.payment_status,
+        total_price: total,
+        paid_amount: paid,
+        remaining: Math.max(0, total - paid)
+      };
+    });
+
     return res.status(200).json({
       success: true,
       data: {
@@ -683,6 +707,7 @@ async function getReports(req, res, next) {
         breakdown_by_category: breakdownByCategory,
         breakdown_by_channel: breakdownByChannel,
         breakdown_by_method: breakdownByMethod,
+        transactions,
         summary: {
           total_bookings: bookings.length,
           total_revenue: revenueTotal

@@ -33,6 +33,7 @@ export default function CheckStatusPage() {
   const [newProofFile, setNewProofFile] = useState(null);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadSuccess, setUploadSuccess] = useState(false);
+  const [uploadError, setUploadError] = useState('');
 
   useEffect(() => {
     apiClient.public.fields()
@@ -88,6 +89,7 @@ export default function CheckStatusPage() {
     if (!newProofFile || !booking) return;
 
     setIsUploading(true);
+    setUploadError('');
     try {
       const formData = new FormData();
       formData.append('booking_code', booking.booking_code);
@@ -97,10 +99,11 @@ export default function CheckStatusPage() {
       setTimeout(() => {
         setShowUploadModal(false);
         setUploadSuccess(false);
+        setUploadError('');
         triggerSearch(bookingCode, whatsappDigits);
       }, 1500);
     } catch (err) {
-      alert(err.response?.data?.message || err.message || 'Gagal mengunggah bukti pembayaran.');
+      setUploadError(err.response?.data?.message || err.message || 'Gagal mengunggah bukti pembayaran.');
     } finally {
       setIsUploading(false);
     }
@@ -351,7 +354,10 @@ export default function CheckStatusPage() {
       {/* Upload Proof Modal via QRIS */}
       <Modal
         isOpen={showUploadModal}
-        onClose={() => setShowUploadModal(false)}
+        onClose={() => {
+          setShowUploadModal(false);
+          setUploadError('');
+        }}
         title="Pembayaran QRIS & Unggah Bukti"
         subtitle={`Reservasi #${booking?.booking_code}`}
       >
@@ -369,8 +375,18 @@ export default function CheckStatusPage() {
             accept="image/*,application/pdf,.jpg,.jpeg,.png,.webp,.pdf"
             maxSizeMB={5}
             selectedFile={newProofFile}
-            onFileSelected={(file) => setNewProofFile(file)}
+            onFileSelected={(file) => {
+              setNewProofFile(file);
+              setUploadError('');
+            }}
           />
+
+          {uploadError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{uploadError}</span>
+            </div>
+          )}
 
           {uploadSuccess && (
             <p className="text-xs font-semibold text-[var(--accent-strong)] text-center">
@@ -382,7 +398,10 @@ export default function CheckStatusPage() {
             <Button
               type="button"
               variant="ghost"
-              onClick={() => setShowUploadModal(false)}
+              onClick={() => {
+                setShowUploadModal(false);
+                setUploadError('');
+              }}
             >
               Batal
             </Button>

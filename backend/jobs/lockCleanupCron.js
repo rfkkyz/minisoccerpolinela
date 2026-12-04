@@ -23,14 +23,19 @@ async function runCleanupJobs() {
     console.error('⚠️ [CRON] Error clearing expired lock_timers:', err.message);
   }
 
-  // 2. Expire pending_hold bookings (> 30 minutes)
+  // 2. Expire ONLY pending_hold bookings that have NOT uploaded payment proof (> 30 minutes)
+  // Bookings that already uploaded QRIS proof stay protected waiting for Admin verification!
   try {
     const expiredBookings = await Booking.findAll({
       where: {
         payment_status: 'pending_hold',
         hold_expires_at: {
           [Op.lte]: now
-        }
+        },
+        [Op.or]: [
+          { proof_of_payment: null },
+          { proof_of_payment: '' }
+        ]
       }
     });
 

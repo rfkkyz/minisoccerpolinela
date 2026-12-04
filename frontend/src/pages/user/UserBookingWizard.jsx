@@ -8,12 +8,12 @@ import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../api';
 import { formatRupiah, formatDate, formatDateIndo } from '../../utils/format';
 import { getErrorMessage } from '../../utils/errorMessage';
-import { downloadReceiptPhoto } from '../../utils/receiptImage';
-import { 
-  Calendar as CalendarIcon, Clock, Lock, ShieldCheck, ArrowRight, 
+import { shareOrDownloadReceiptPhoto } from '../../utils/receiptImage';
+import {
+  Calendar as CalendarIcon, Clock, Lock, ShieldCheck, ArrowRight,
   ArrowLeft, CheckCircle2, AlertCircle, Copy, Check, ChevronLeft, ChevronRight,
   Sun, Moon, Sparkles, MapPin, Check as CheckIcon, Info, MessageCircle, Send, QrCode,
-  Users, UserPlus, X, Search, Bookmark, ImageDown
+  Users, UserPlus, X, Search, Bookmark, Share2
 } from 'lucide-react';
 import { Countdown } from '../../components/ui/Countdown';
 import { Stepper } from '../../components/ui/Stepper';
@@ -98,7 +98,7 @@ export function UserBookingWizard({ guestMode = false }) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed) && parsed.length >= 4) setSavedTeamCount(4);
       }
-    } catch {}
+    } catch { }
   }, [user?.id]);
 
   const handleMemberChange = (idx, field, value) => {
@@ -112,7 +112,7 @@ export function UserBookingWizard({ guestMode = false }) {
     try {
       localStorage.setItem(`polisoccer_fav_team_v2_${user?.id || 'anon'}`, JSON.stringify(teamMembers));
       setSavedTeamCount(4);
-    } catch {}
+    } catch { }
   };
 
   const handleLoadFavoriteTeam = () => {
@@ -129,7 +129,7 @@ export function UserBookingWizard({ guestMode = false }) {
           );
         }
       }
-    } catch {}
+    } catch { }
   };
 
   useEffect(() => {
@@ -211,7 +211,7 @@ export function UserBookingWizard({ guestMode = false }) {
           if (!selectedFieldId) setSelectedFieldId(list[0].id);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, []);
 
   // 2. Fetch Month Availability
@@ -228,7 +228,7 @@ export function UserBookingWizard({ guestMode = false }) {
           setMonthStatus(res.data);
         }
       })
-      .catch(() => {});
+      .catch(() => { });
   }, [selectedFieldId, currentYear, currentMonth]);
 
   // 3. Fetch Day Slots when selectedDate or field changes
@@ -490,7 +490,7 @@ export function UserBookingWizard({ guestMode = false }) {
         date: selectedDate,
         hours: hoursToRelease,
       });
-    } catch (_) {}
+    } catch (_) { }
     setIsLocked(false);
     setLockExpiresAt(null);
     setLockedHours([]);
@@ -535,9 +535,9 @@ export function UserBookingWizard({ guestMode = false }) {
 
     const cleanedMembers = isCampusTier
       ? teamMembers.map((m) => ({
-          full_name: m.full_name.trim(),
-          identity_number: m.identity_number.trim(),
-        }))
+        full_name: m.full_name.trim(),
+        identity_number: m.identity_number.trim(),
+      }))
       : [];
 
     if (isCampusTier) {
@@ -624,9 +624,9 @@ export function UserBookingWizard({ guestMode = false }) {
         payment_type: paymentType,
         members: isCampusTier
           ? [
-              { id: user.id, full_name: finalCustomerName, identity_number: user.identity_number || '-', role_in_team: 'leader' },
-              ...cleanedMembers.map((m, idx) => ({ id: `m-${idx}`, ...m, role_in_team: 'member' })),
-            ]
+            { id: user.id, full_name: finalCustomerName, identity_number: user.identity_number || '-', role_in_team: 'leader' },
+            ...cleanedMembers.map((m, idx) => ({ id: `m-${idx}`, ...m, role_in_team: 'member' })),
+          ]
           : [],
       };
 
@@ -644,7 +644,7 @@ export function UserBookingWizard({ guestMode = false }) {
           spread: 70,
           origin: { y: 0.5 }
         });
-      } catch (_) {}
+      } catch (_) { }
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -654,14 +654,14 @@ export function UserBookingWizard({ guestMode = false }) {
 
   const stepsList = cameFromSchedule
     ? [
-        { id: 1, label: 'Bayar QRIS' },
-        { id: 2, label: 'Konfirmasi' },
-      ]
+      { id: 1, label: 'Bayar QRIS' },
+      { id: 2, label: 'Konfirmasi' },
+    ]
     : [
-        { id: 1, label: 'Jadwal' },
-        { id: 2, label: 'Bayar QRIS' },
-        { id: 3, label: 'Konfirmasi' },
-      ];
+      { id: 1, label: 'Jadwal' },
+      { id: 2, label: 'Bayar QRIS' },
+      { id: 3, label: 'Konfirmasi' },
+    ];
   const displayStep = cameFromSchedule ? Math.max(1, currentStep - 1) : currentStep;
 
   const wizardContent = (
@@ -673,17 +673,17 @@ export function UserBookingWizard({ guestMode = false }) {
           currentStep === 2
             ? 'Lengkapi data, bayar QRIS, lalu unggah bukti bayar.'
             : isGuest
-            ? 'Tarif Umum tanpa akun.'
-            : 'Pilih tanggal, jam, lalu bayar QRIS.'
+              ? 'Tarif Umum tanpa akun.'
+              : 'Pilih tanggal, jam, lalu bayar QRIS.'
         }
         breadcrumbs={
           isGuest
             ? [{ label: 'BERANDA', path: '/' }, { label: currentStep === 2 ? 'PEMBAYARAN' : 'BOOKING' }]
             : [
-                { label: 'BERANDA', path: '/' },
-                { label: 'DASHBOARD', path: '/dashboard' },
-                { label: currentStep === 2 ? 'PEMBAYARAN' : 'PESAN' },
-              ]
+              { label: 'BERANDA', path: '/' },
+              { label: 'DASHBOARD', path: '/dashboard' },
+              { label: currentStep === 2 ? 'PEMBAYARAN' : 'PESAN' },
+            ]
         }
       />
 
@@ -775,15 +775,15 @@ export function UserBookingWizard({ guestMode = false }) {
             {(() => {
               const displayPaid = createdBookingData.pay_now || createdBookingData.paid_amount || createdBookingData.total_price;
               const adminVerifyLink = `${window.location.origin}/admin/verifikasi-scan/${createdBookingData.booking_code}`;
-              const waText = encodeURIComponent(
+              const plainWaText =
                 `Halo Admin PoliSoccer Polinela, konfirmasi booking:\n\n` +
                 `• Kode: #${createdBookingData.booking_code}\n` +
                 `• Nama: ${createdBookingData.customer_name}\n` +
                 `• Tanggal: ${formatDateIndo(createdBookingData.booking_date)}\n` +
                 `• Jam: ${createdBookingData.start_hour}:00 - ${createdBookingData.end_hour}:00 WIB (${createdBookingData.hours_count} Jam)\n` +
                 `• Bayar (${createdBookingData.payment_type === 'full_100' ? 'Lunas 100%' : 'DP 50%'}): ${formatRupiah(displayPaid)}\n` +
-                `• Link Admin: ${adminVerifyLink}`
-              );
+                `• Link Admin: ${adminVerifyLink}`;
+              const waText = encodeURIComponent(plainWaText);
               const waUrl = `https://wa.me/${adminWaNumber}?text=${waText}`;
 
               return (
@@ -803,16 +803,16 @@ export function UserBookingWizard({ guestMode = false }) {
 
                       <button
                         type="button"
-                        onClick={() => downloadReceiptPhoto(createdBookingData)}
+                        onClick={() => shareOrDownloadReceiptPhoto(createdBookingData, plainWaText)}
                         className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/30 font-bold text-xs transition-all cursor-pointer"
                       >
-                        <ImageDown className="w-4 h-4" />
-                        <span>Unduh Struk QR (.PNG)</span>
+                        <Share2 className="w-4 h-4" />
+                        <span>Bagikan / Unduh Struk QR</span>
                       </button>
                     </div>
 
                     <div className="text-[11px] text-emerald-100 font-medium">
-                      WA Admin: +{adminWaNumber}
+                      WA Admin: +{adminWaNumber} · Di HP bisa langsung bagikan foto struk QR ke WhatsApp
                     </div>
                   </div>
 
@@ -852,608 +852,601 @@ export function UserBookingWizard({ guestMode = false }) {
           </div>
         ) : (
           <div className={currentStep === 2 ? 'max-w-2xl mx-auto' : 'grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start'}>
-          
-          {/* ESTIMASI BIAYA CARD — only shown on Step 1 (hidden during Step 2 payment so payment is 1 clean card) */}
-          {currentStep === 1 && !cameFromSchedule && (
-          <div className="order-2 lg:order-1 lg:col-span-4 lg:sticky lg:top-24">
-            <div className="bg-white/95 backdrop-blur-md rounded-2xl p-4 sm:p-5 border border-emerald-500/20 shadow-xs space-y-3.5">
-              
-              {/* Card Header */}
-              <div className="pb-2.5 border-b border-slate-100 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <h3 className="font-sans font-bold text-sm sm:text-base text-[var(--ink)] truncate">
-                    {activeField.name}
-                  </h3>
-                  <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
-                    <MapPin className="w-3 h-3 text-[#12A150] shrink-0" />
-                    <span className="truncate">Polinela, Bandar Lampung</span>
-                  </p>
-                </div>
-                <Chip tier={quote.tariffTier} />
-              </div>
 
-              {/* Price Details */}
-              <div className="space-y-1.5 text-xs font-sans">
-                <div className="flex justify-between items-center py-0.5">
-                  <span className="text-slate-500">Siang ({String(dayStartHour).padStart(2, '0')}-{String(nightStartHour).padStart(2, '0')})</span>
-                  <span className="font-bold text-[var(--ink)]">{formatRupiah(quote.dayRate)}/j</span>
-                </div>
-                <div className="flex justify-between items-center py-0.5">
-                  <span className="text-slate-500">Malam ({String(nightStartHour).padStart(2, '0')}-{String(closeHour).padStart(2, '0')})</span>
-                  <span className="font-bold text-indigo-700">{formatRupiah(quote.nightRate)}/j</span>
-                </div>
-                {quote.discountSaved > 0 && (
-                  <div className="flex justify-between items-center py-0.5 text-rose-600 font-bold">
-                    <span>Diskon ({activeField?.discount_label || 'Promo'})</span>
-                    <span>-{formatRupiah(quote.discountSaved)}</span>
+            {/* ESTIMASI BIAYA CARD — only shown on Step 1 (hidden during Step 2 payment so payment is 1 clean card) */}
+            {currentStep === 1 && !cameFromSchedule && (
+              <div className="order-2 lg:order-1 lg:col-span-4 lg:sticky lg:top-24">
+                <div className="bg-white/95 backdrop-blur-md rounded-2xl p-4 sm:p-5 border border-emerald-500/20 shadow-xs space-y-3.5">
+
+                  {/* Card Header */}
+                  <div className="pb-2.5 border-b border-slate-100 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="font-sans font-bold text-sm sm:text-base text-[var(--ink)] truncate">
+                        {activeField.name}
+                      </h3>
+                      <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
+                        <MapPin className="w-3 h-3 text-[#12A150] shrink-0" />
+                        <span className="truncate">Polinela, Bandar Lampung</span>
+                      </p>
+                    </div>
+                    <Chip tier={quote.tariffTier} />
                   </div>
-                )}
-                <div className="flex justify-between items-center py-1 border-t border-slate-100 mt-1">
-                  <span className="text-slate-500">Tanggal</span>
-                  <span className="font-bold text-[var(--ink)]">{selectedDate ? formatDateIndo(selectedDate) : 'Belum dipilih'}</span>
-                </div>
-                <div className="flex justify-between items-center py-0.5">
-                  <span className="text-slate-500">Jam</span>
-                  <span className="font-bold text-[var(--ink)] text-right">
-                    {selectedHours.length > 0
-                      ? `${Math.min(...selectedHours)}:00 - ${Math.max(...selectedHours) + 1}:00 (${quote.hours}j)`
-                      : 'Belum dipilih'}
-                  </span>
-                </div>
-              </div>
 
-              {/* Total & Payment Summary */}
-              <div className="pt-2.5 border-t border-slate-100 space-y-2">
-                <div className="flex justify-between items-baseline">
-                  <span className="text-[11px] font-sans font-bold text-slate-500 uppercase">Total</span>
-                  <span className="font-sans font-extrabold text-lg sm:text-xl text-[var(--ink)] tracking-tight">
-                    {formatRupiah(quote.totalPrice)}
-                  </span>
-                </div>
-
-                {quote.totalPrice > 0 && (
-                  <div className="p-2.5 sm:p-3 rounded-xl bg-emerald-50/80 border border-emerald-200/80 space-y-1">
-                    <div className="flex justify-between items-center text-xs text-[#0B7A3B] font-bold">
-                      <span>{paymentType === 'dp_50' ? 'DP 50%' : 'Lunas 100%'}</span>
-                      <span className="font-sans text-sm font-extrabold text-[#0B7A3B]">
-                        {formatRupiah(quote.payNow)}
+                  {/* Price Details */}
+                  <div className="space-y-1.5 text-xs font-sans">
+                    <div className="flex justify-between items-center py-0.5">
+                      <span className="text-slate-500">Siang ({String(dayStartHour).padStart(2, '0')}-{String(nightStartHour).padStart(2, '0')})</span>
+                      <span className="font-bold text-[var(--ink)]">{formatRupiah(quote.dayRate)}/j</span>
+                    </div>
+                    <div className="flex justify-between items-center py-0.5">
+                      <span className="text-slate-500">Malam ({String(nightStartHour).padStart(2, '0')}-{String(closeHour).padStart(2, '0')})</span>
+                      <span className="font-bold text-indigo-700">{formatRupiah(quote.nightRate)}/j</span>
+                    </div>
+                    {quote.discountSaved > 0 && (
+                      <div className="flex justify-between items-center py-0.5 text-rose-600 font-bold">
+                        <span>Diskon ({activeField?.discount_label || 'Promo'})</span>
+                        <span>-{formatRupiah(quote.discountSaved)}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between items-center py-1 border-t border-slate-100 mt-1">
+                      <span className="text-slate-500">Tanggal</span>
+                      <span className="font-bold text-[var(--ink)]">{selectedDate ? formatDateIndo(selectedDate) : 'Belum dipilih'}</span>
+                    </div>
+                    <div className="flex justify-between items-center py-0.5">
+                      <span className="text-slate-500">Jam</span>
+                      <span className="font-bold text-[var(--ink)] text-right">
+                        {selectedHours.length > 0
+                          ? `${Math.min(...selectedHours)}:00 - ${Math.max(...selectedHours) + 1}:00 (${quote.hours}j)`
+                          : 'Belum dipilih'}
                       </span>
                     </div>
-                    {quote.remainingAmount > 0 && (
-                      <div className="flex justify-between items-center text-[11px] text-slate-500">
-                        <span>Sisa di lapangan</span>
-                        <span className="font-semibold text-slate-700">{formatRupiah(quote.remainingAmount)}</span>
+                  </div>
+
+                  {/* Total & Payment Summary */}
+                  <div className="pt-2.5 border-t border-slate-100 space-y-2">
+                    <div className="flex justify-between items-baseline">
+                      <span className="text-[11px] font-sans font-bold text-slate-500 uppercase">Total</span>
+                      <span className="font-sans font-extrabold text-lg sm:text-xl text-[var(--ink)] tracking-tight">
+                        {formatRupiah(quote.totalPrice)}
+                      </span>
+                    </div>
+
+                    {quote.totalPrice > 0 && (
+                      <div className="p-2.5 sm:p-3 rounded-xl bg-emerald-50/80 border border-emerald-200/80 space-y-1">
+                        <div className="flex justify-between items-center text-xs text-[#0B7A3B] font-bold">
+                          <span>{paymentType === 'dp_50' ? 'DP 50%' : 'Lunas 100%'}</span>
+                          <span className="font-sans text-sm font-extrabold text-[#0B7A3B]">
+                            {formatRupiah(quote.payNow)}
+                          </span>
+                        </div>
+                        {quote.remainingAmount > 0 && (
+                          <div className="flex justify-between items-center text-[11px] text-slate-500">
+                            <span>Sisa di lapangan</span>
+                            <span className="font-semibold text-slate-700">{formatRupiah(quote.remainingAmount)}</span>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
-                )}
-              </div>
 
-              {/* Step Navigation Action */}
-              <div>
-                {currentStep === 1 ? (
+                  {/* Step Navigation Action */}
+                  <div>
+                    {currentStep === 1 ? (
+                      <button
+                        type="button"
+                        disabled={!selectedDate || selectedHours.length === 0 || loading}
+                        onClick={handleProceedToPayment}
+                        className="w-full h-10 sm:h-11 rounded-xl bg-gradient-to-b from-[#18B85C] to-[#0A803E] hover:from-[#1FCA67] hover:to-[#0B9247] text-white font-sans font-bold text-xs uppercase tracking-wide flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
+                      >
+                        <span>{loading ? 'Memproses...' : 'Lanjut Bayar'}</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleBackToSchedule}
+                        className="w-full h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-sans font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        <ArrowLeft className="w-3.5 h-3.5" />
+                        <span>Ubah Jadwal</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* RIGHT COLUMN: Schedule on Step 1 OR Single Payment Card on Step 2 */}
+            <div className={currentStep === 2 ? 'w-full space-y-4' : cameFromSchedule ? 'lg:col-span-12 space-y-4' : 'order-1 lg:order-2 lg:col-span-8 space-y-3.5 sm:space-y-5'}>
+
+              {/* Auto-locking transition state when arriving directly from Landing Page */}
+              {currentStep === 1 && autoLocking && (
+                <div className="bg-white/95 rounded-2xl p-8 border border-emerald-500/20 shadow-xs text-center space-y-2 max-w-md mx-auto">
+                  <div className="w-7 h-7 border-2 border-[#12A150] border-t-transparent rounded-full animate-spin mx-auto" />
+                  <p className="text-xs sm:text-sm font-bold text-[#0E2A20]">Menyiapkan pembayaran QRIS...</p>
+                </div>
+              )}
+
+              {/* If autolock failed when coming from Landing Page, show clean retry/back CTA without duplicate calendar */}
+              {currentStep === 1 && !autoLocking && cameFromSchedule && (
+                <div className="bg-white/95 rounded-2xl p-6 border border-rose-200 shadow-xs text-center space-y-3 max-w-md mx-auto">
+                  <AlertCircle className="w-7 h-7 text-rose-500 mx-auto" />
+                  <p className="text-xs sm:text-sm font-bold text-[#0E2A20]">
+                    {error || 'Slot tidak tersedia. Silakan pilih jadwal lain.'}
+                  </p>
                   <button
                     type="button"
-                    disabled={!selectedDate || selectedHours.length === 0 || loading}
-                    onClick={handleProceedToPayment}
-                    className="w-full h-10 sm:h-11 rounded-xl bg-gradient-to-b from-[#18B85C] to-[#0A803E] hover:from-[#1FCA67] hover:to-[#0B9247] text-white font-sans font-bold text-xs uppercase tracking-wide flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
-                  >
-                    <span>{loading ? 'Memproses...' : 'Lanjut Bayar'}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleBackToSchedule}
-                    className="w-full h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-sans font-semibold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                    onClick={() => navigate('/#jadwal')}
+                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#0F7D55] hover:bg-[#0B6644] text-white font-bold text-xs cursor-pointer"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
-                    <span>Ubah Jadwal</span>
+                    <span>Pilih Jadwal Lain</span>
                   </button>
-                )}
-              </div>
-            </div>
-          </div>
-          )}
-
-          {/* RIGHT COLUMN: Schedule on Step 1 OR Single Payment Card on Step 2 */}
-          <div className={currentStep === 2 ? 'w-full space-y-4' : cameFromSchedule ? 'lg:col-span-12 space-y-4' : 'order-1 lg:order-2 lg:col-span-8 space-y-3.5 sm:space-y-5'}>
-            
-            {/* Auto-locking transition state when arriving directly from Landing Page */}
-            {currentStep === 1 && autoLocking && (
-              <div className="bg-white/95 rounded-2xl p-8 border border-emerald-500/20 shadow-xs text-center space-y-2 max-w-md mx-auto">
-                <div className="w-7 h-7 border-2 border-[#12A150] border-t-transparent rounded-full animate-spin mx-auto" />
-                <p className="text-xs sm:text-sm font-bold text-[#0E2A20]">Menyiapkan pembayaran QRIS...</p>
-              </div>
-            )}
-
-            {/* If autolock failed when coming from Landing Page, show clean retry/back CTA without duplicate calendar */}
-            {currentStep === 1 && !autoLocking && cameFromSchedule && (
-              <div className="bg-white/95 rounded-2xl p-6 border border-rose-200 shadow-xs text-center space-y-3 max-w-md mx-auto">
-                <AlertCircle className="w-7 h-7 text-rose-500 mx-auto" />
-                <p className="text-xs sm:text-sm font-bold text-[#0E2A20]">
-                  {error || 'Slot tidak tersedia. Silakan pilih jadwal lain.'}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => navigate('/#jadwal')}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-[#0F7D55] hover:bg-[#0B6644] text-white font-bold text-xs cursor-pointer"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>Pilih Jadwal Lain</span>
-                </button>
-              </div>
-            )}
-
-            {/* STEP 1: Calendar first, then Hourly Slots only after date selected (only when entering /booking directly) */}
-            {currentStep === 1 && !autoLocking && !cameFromSchedule && (
-              <div className="space-y-3.5 sm:space-y-5">
-                
-                {/* 1. Monthly Calendar Card */}
-                <div className="bg-white/95 backdrop-blur-md rounded-2xl p-3.5 sm:p-5 border border-emerald-500/20 shadow-xs space-y-3 sm:space-y-4">
-                  {/* Calendar Month Header */}
-                  <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
-                    <div className="flex items-center gap-2">
-                      <CalendarIcon className="w-4 h-4 text-[#12A150] shrink-0" />
-                      <span className="font-sans font-bold text-sm sm:text-lg text-[var(--ink)]">
-                        {monthNames[currentMonth - 1]} {currentYear}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={handlePrevMonth}
-                        aria-label="Bulan sebelumnya"
-                        className="w-8 h-8 rounded-lg bg-white border border-slate-200 hover:border-[#12A150] text-[var(--ink)] flex items-center justify-center cursor-pointer"
-                      >
-                        <ChevronLeft className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleNextMonth}
-                        aria-label="Bulan berikutnya"
-                        className="w-8 h-8 rounded-lg bg-white border border-slate-200 hover:border-[#12A150] text-[var(--ink)] flex items-center justify-center cursor-pointer"
-                      >
-                        <ChevronRight className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Days of week */}
-                  <div className="grid grid-cols-7 text-center font-sans text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase">
-                    {['MIN', 'SEN', 'SEL', 'RAB', 'KAM', 'JUM', 'SAB'].map(d => (
-                      <div key={d} className="py-1">{d}</div>
-                    ))}
-                  </div>
-
-                  {/* Calendar Days */}
-                  <div className="grid grid-cols-7 gap-1 sm:gap-1.5 text-center">
-                    {Array.from({ length: firstDayIndex }).map((_, i) => (
-                      <div key={`empty-${i}`} className="h-9 sm:h-11" />
-                    ))}
-
-                    {Array.from({ length: daysInMonth }).map((_, i) => {
-                      const dayNum = i + 1;
-                      const dateKey = `${currentYear}-${String(currentMonth).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
-                      const isSelected = selectedDate === dateKey;
-                      const isPast = dateKey < todayStr;
-                      const isToday = dateKey === todayStr;
-
-                      const dayInfo = monthStatus[dateKey];
-                      const availableCount = dayInfo ? dayInfo.available_slots : 14;
-
-                      let dotColor = 'bg-emerald-500';
-                      if (isPast) dotColor = 'bg-slate-300';
-                      else if (availableCount === 0) dotColor = 'bg-rose-500';
-                      else if (availableCount <= 5) dotColor = 'bg-amber-400';
-
-                      return (
-                        <button
-                          key={dateKey}
-                          type="button"
-                          disabled={isPast}
-                          onClick={() => handleSelectDate(dateKey)}
-                          className={`relative h-9 sm:h-11 rounded-xl flex flex-col items-center justify-center transition-all cursor-pointer ${
-                            isSelected
-                              ? 'bg-[#12A150] text-white font-extrabold shadow-sm ring-2 ring-emerald-300'
-                              : isPast
-                              ? 'text-slate-300 cursor-not-allowed'
-                              : isToday
-                              ? 'bg-emerald-50 text-[#12A150] font-extrabold border border-[#12A150]'
-                              : 'bg-slate-50/70 text-[var(--ink)] font-semibold hover:bg-emerald-50 border border-slate-200/70'
-                          }`}
-                        >
-                          <span className="font-sans text-xs sm:text-sm leading-none">{dayNum}</span>
-                          <span className={`w-1.5 h-1.5 rounded-full mt-1 ${isSelected ? 'bg-white' : dotColor}`} />
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* Compact Legend */}
-                  <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[10px] sm:text-[11px] text-slate-500">
-                    <div className="flex items-center gap-3">
-                      <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500" />Tersedia</span>
-                      <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-400" />Hampir Penuh</span>
-                      <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-rose-500" />Penuh</span>
-                    </div>
-                    <span className="font-semibold text-[#0B7A3B]">
-                      {String(dayStartHour).padStart(2, '0')}:00 - {String(closeHour).padStart(2, '0')}:00 WIB
-                    </span>
-                  </div>
                 </div>
+              )}
 
-                {/* 2. Hourly Slots Grid Card — ONLY shown after user picks a date */}
-                <div id="booking-time-slots">
-                  {!selectedDate ? (
-                    <div className="bg-white/95 rounded-2xl p-5 sm:p-6 border border-dashed border-emerald-300 text-center space-y-1.5">
-                      <Clock className="w-6 h-6 text-[#12A150] mx-auto opacity-80" />
-                      <p className="text-xs sm:text-sm font-bold text-[var(--ink)]">
-                        Pilih tanggal di kalender dulu
-                      </p>
-                      <p className="text-[11px] text-slate-500">
-                        Jam tersedia akan muncul setelah tanggal dipilih.
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="bg-white/95 backdrop-blur-md rounded-2xl p-3.5 sm:p-5 border border-emerald-500/20 shadow-xs space-y-3.5">
-                      
-                      {/* Slot Header */}
-                      <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
-                        <div>
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#0B7A3B] block">
-                            Pilih Jam (Maks. 3 Jam)
-                          </span>
-                          <h3 className="font-sans font-bold text-sm sm:text-lg text-[var(--ink)]">
-                            {formatDate(selectedDate)}
-                          </h3>
-                        </div>
-                        {selectedHours.length > 0 && (
-                          <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-[#0B7A3B] font-bold text-[11px] shrink-0">
-                            {selectedHours.length} Jam
-                          </span>
-                        )}
+              {/* STEP 1: Calendar first, then Hourly Slots only after date selected (only when entering /booking directly) */}
+              {currentStep === 1 && !autoLocking && !cameFromSchedule && (
+                <div className="space-y-3.5 sm:space-y-5">
+
+                  {/* 1. Monthly Calendar Card */}
+                  <div className="bg-white/95 backdrop-blur-md rounded-2xl p-3.5 sm:p-5 border border-emerald-500/20 shadow-xs space-y-3 sm:space-y-4">
+                    {/* Calendar Month Header */}
+                    <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
+                      <div className="flex items-center gap-2">
+                        <CalendarIcon className="w-4 h-4 text-[#12A150] shrink-0" />
+                        <span className="font-sans font-bold text-sm sm:text-lg text-[var(--ink)]">
+                          {monthNames[currentMonth - 1]} {currentYear}
+                        </span>
                       </div>
-
-                      {loadingDay ? (
-                        <div className="py-8 text-center text-xs text-slate-400">Memuat jadwal...</div>
-                      ) : (
-                        <div className="grid grid-cols-4 gap-1.5 sm:gap-2.5">
-                          {(Array.isArray(daySlots) ? daySlots : [])
-                            .filter((slot) => Number(slot.hour) >= dayStartHour && Number(slot.hour) < closeHour)
-                            .map((slot) => {
-                            const hour = slot.hour;
-                            const status = slot.status || 'available';
-                            const isAvailable = status === 'available';
-                            const isSelected = selectedHours.includes(hour);
-                            const isNight = hour >= nightStartHour;
-                            const slotRate = getHourlyRateForSlot(hour, tariffTier);
-
-                            return (
-                              <button
-                                key={hour}
-                                type="button"
-                                disabled={!isAvailable}
-                                onClick={() => toggleHour(hour, status)}
-                                className={`p-2 sm:p-2.5 rounded-xl border text-left transition-all flex flex-col justify-between min-h-[60px] sm:min-h-[76px] ${
-                                  isSelected && isAvailable
-                                    ? 'bg-[#12A150] border-[#12A150] text-white shadow-sm cursor-pointer'
-                                    : isAvailable
-                                    ? 'bg-white border-slate-200 text-[var(--ink)] hover:border-[#12A150] hover:bg-emerald-50/40 cursor-pointer'
-                                    : status === 'pending_hold'
-                                    ? 'bg-amber-50/70 border-amber-200 text-amber-800 cursor-not-allowed'
-                                    : 'bg-slate-50 border-slate-200/60 text-slate-400 cursor-not-allowed opacity-60'
-                                }`}
-                              >
-                                <div className="flex items-center justify-between gap-1">
-                                  <span className={`font-sans font-bold text-xs sm:text-sm ${isSelected && isAvailable ? 'text-white' : 'text-[var(--ink)]'}`}>
-                                    {String(hour).padStart(2, '0')}:00
-                                  </span>
-                                  {isSelected && isAvailable ? (
-                                    <CheckIcon className="w-3.5 h-3.5 text-white stroke-[3] shrink-0" />
-                                  ) : isNight ? (
-                                    <Moon className="w-3 h-3 text-indigo-500 shrink-0" />
-                                  ) : (
-                                    <Sun className="w-3 h-3 text-amber-500 shrink-0" />
-                                  )}
-                                </div>
-
-                                <div className={`text-[10px] sm:text-[11px] font-mono font-bold mt-0.5 ${
-                                  isSelected && isAvailable ? 'text-emerald-100' : isNight ? 'text-indigo-700' : 'text-slate-600'
-                                }`}>
-                                  {formatRupiah(slotRate.final)}
-                                </div>
-
-                                <div className="mt-1">
-                                  <span className={`text-[9px] font-bold ${
-                                    isSelected && isAvailable
-                                      ? 'text-white/90'
-                                      : isAvailable
-                                      ? 'text-emerald-700'
-                                      : status === 'booked'
-                                      ? 'text-rose-600'
-                                      : status === 'pending_hold'
-                                      ? 'text-amber-700'
-                                      : 'text-slate-400'
-                                  }`}>
-                                    {isSelected && isAvailable
-                                      ? 'Dipilih'
-                                      : isAvailable
-                                      ? 'Tersedia'
-                                      : status === 'booked'
-                                      ? 'Terisi'
-                                      : status === 'pending_hold'
-                                      ? 'Proses'
-                                      : status === 'past'
-                                      ? 'Lewat'
-                                      : 'Tutup'}
-                                  </span>
-                                </div>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-
-                      {/* Bottom Action Button */}
-                      <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
-                        <div className="text-xs font-semibold text-slate-600">
-                          {selectedHours.length > 0
-                            ? `${Math.min(...selectedHours)}:00 - ${Math.max(...selectedHours) + 1}:00 WIB (${selectedHours.length} jam)`
-                            : 'Klik jam untuk memilih'}
-                        </div>
-
+                      <div className="flex items-center gap-1">
                         <button
                           type="button"
-                          onClick={handleProceedToPayment}
-                          disabled={selectedHours.length === 0 || loading}
-                          className="h-10 px-4 sm:px-6 rounded-xl bg-[#12A150] hover:bg-[#0D8741] text-white font-sans font-bold text-xs uppercase tracking-wide flex items-center gap-1.5 shadow-sm transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+                          onClick={handlePrevMonth}
+                          aria-label="Bulan sebelumnya"
+                          className="w-8 h-8 rounded-lg bg-white border border-slate-200 hover:border-[#12A150] text-[var(--ink)] flex items-center justify-center cursor-pointer"
                         >
-                          <span>{loading ? 'Proses...' : 'Lanjut Bayar'}</span>
-                          <ArrowRight className="w-3.5 h-3.5" />
+                          <ChevronLeft className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleNextMonth}
+                          aria-label="Bulan berikutnya"
+                          className="w-8 h-8 rounded-lg bg-white border border-slate-200 hover:border-[#12A150] text-[var(--ink)] flex items-center justify-center cursor-pointer"
+                        >
+                          <ChevronRight className="w-4 h-4" />
                         </button>
                       </div>
                     </div>
-                  )}
-                </div>
 
-              </div>
-            )}
-
-            {/* STEP 2: Pembayaran Scan QRIS & Bukti Transaksi */}
-            {currentStep === 2 && (
-              <form onSubmit={handleFinalSubmit} className="bg-white/95 backdrop-blur-md p-4 sm:p-6 rounded-2xl border border-emerald-500/20 shadow-xs space-y-4 sm:space-y-5">
-                <div className="border-b border-slate-100 pb-3 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <h3 className="font-sans font-bold text-sm sm:text-lg text-[var(--ink)] truncate">
-                      {activeField.name}
-                    </h3>
-                    <p className="text-[11px] text-slate-500">
-                      {formatDateIndo(selectedDate)} ·{' '}
-                      {(lockedHours.length > 0 ? lockedHours : selectedHours).length > 0
-                        ? `${Math.min(...(lockedHours.length > 0 ? lockedHours : selectedHours))}:00–${Math.max(...(lockedHours.length > 0 ? lockedHours : selectedHours)) + 1}:00 WIB`
-                        : '-'}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <Chip tier={quote.tariffTier} />
-                    <span className="font-sans font-extrabold text-sm sm:text-base text-[#0B7A3B] tabular-nums">
-                      {formatRupiah(quote.payNow)}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Nama & Nomor WhatsApp Pemesan */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="block font-sans text-[11px] font-bold uppercase text-slate-600">
-                      Nama Pemesan / Tim *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Nama Anda / Tim"
-                      value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
-                      className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white font-sans text-xs sm:text-sm text-[var(--ink)] focus:outline-none focus:border-[#12A150]"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="block font-sans text-[11px] font-bold uppercase text-slate-600">
-                      WhatsApp Aktif *
-                    </label>
-                    <input
-                      type="tel"
-                      required
-                      placeholder="08xxxxxxxxxx"
-                      value={customerWhatsapp}
-                      onChange={(e) => setCustomerWhatsapp(e.target.value.replace(/\D/g, ''))}
-                      className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white font-sans text-xs sm:text-sm text-[var(--ink)] focus:outline-none focus:border-[#12A150]"
-                    />
-                  </div>
-                </div>
-
-                {/* Input 4 Anggota Mahasiswa / Karyawan (Nama & NPM/NIP) */}
-                {isCampusTier && (
-                  <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-300/80 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div className="font-sans font-bold text-xs sm:text-sm text-[#0E2A20] flex items-center gap-1.5">
-                        <Users className="w-4 h-4 text-[#0F7D55]" />
-                        <span>
-                          Data 4 Anggota {tariffTier === 'mahasiswa' ? 'Mahasiswa' : 'Karyawan'} *
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${
-                            filledMembersCount >= 4
-                              ? 'bg-[#0F7D55] text-white'
-                              : 'bg-amber-100 text-amber-800 border border-amber-300'
-                          }`}
-                        >
-                          {filledMembersCount + 1}/5
-                        </span>
-                        {savedTeamCount >= 4 && (
-                          <button
-                            type="button"
-                            onClick={handleLoadFavoriteTeam}
-                            className="px-2 py-0.5 rounded-lg bg-white border border-emerald-300 text-[#0F7D55] text-[10px] font-bold flex items-center gap-1 cursor-pointer"
-                          >
-                            <Bookmark className="w-3 h-3" />
-                            <span>Pakai Tim</span>
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Pemesan (Ketua - Orang ke-1) */}
-                    <div className="px-2.5 py-1.5 rounded-lg bg-[#0E3A32] text-white text-[11px] font-semibold flex items-center justify-between gap-2">
-                      <span className="truncate">1. {customerName || user?.full_name} (Anda · Ketua)</span>
-                      <span className="font-mono text-[10px] text-emerald-200 shrink-0">
-                        {user?.identity_number || 'Ketua'}
-                      </span>
-                    </div>
-
-                    {/* 4 Manual Member Inputs: Nama + NPM/NIP */}
-                    <div className="space-y-2">
-                      {teamMembers.map((member, idx) => (
-                        <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-2">
-                          <div className="sm:col-span-7">
-                            <input
-                              type="text"
-                              required
-                              value={member.full_name}
-                              onChange={(e) => handleMemberChange(idx, 'full_name', e.target.value)}
-                              placeholder={`Nama ${tariffTier === 'mahasiswa' ? 'Mahasiswa' : 'Karyawan'} ${idx + 2}`}
-                              className="w-full h-9 px-2.5 rounded-lg border border-emerald-200 bg-white text-xs text-[#0E2A20] focus:outline-none focus:border-[#0F7D55]"
-                            />
-                          </div>
-                          <div className="sm:col-span-5">
-                            <input
-                              type="text"
-                              required
-                              value={member.identity_number}
-                              onChange={(e) => handleMemberChange(idx, 'identity_number', e.target.value)}
-                              placeholder={tariffTier === 'mahasiswa' ? `NPM ${idx + 2}` : `NIP / ID ${idx + 2}`}
-                              className="w-full h-9 px-2.5 rounded-lg border border-emerald-200 bg-white text-xs font-mono text-[#0E2A20] focus:outline-none focus:border-[#0F7D55]"
-                            />
-                          </div>
-                        </div>
+                    {/* Days of week */}
+                    <div className="grid grid-cols-7 text-center font-sans text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase">
+                      {['MIN', 'SEN', 'SEL', 'RAB', 'KAM', 'JUM', 'SAB'].map(d => (
+                        <div key={d} className="py-1">{d}</div>
                       ))}
                     </div>
 
-                    {filledMembersCount >= 4 && (
-                      <div className="flex justify-end">
-                        <button
-                          type="button"
-                          onClick={handleSaveFavoriteTeam}
-                          className="text-[11px] font-bold text-[#0F7D55] hover:underline flex items-center gap-1 cursor-pointer"
-                        >
-                          <Bookmark className="w-3 h-3" />
-                          <span>Simpan Tim Favorit</span>
-                        </button>
+                    {/* Calendar Days */}
+                    <div className="grid grid-cols-7 gap-1 sm:gap-1.5 text-center">
+                      {Array.from({ length: firstDayIndex }).map((_, i) => (
+                        <div key={`empty-${i}`} className="h-9 sm:h-11" />
+                      ))}
+
+                      {Array.from({ length: daysInMonth }).map((_, i) => {
+                        const dayNum = i + 1;
+                        const dateKey = `${currentYear}-${String(currentMonth).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+                        const isSelected = selectedDate === dateKey;
+                        const isPast = dateKey < todayStr;
+                        const isToday = dateKey === todayStr;
+
+                        const dayInfo = monthStatus[dateKey];
+                        const availableCount = dayInfo ? dayInfo.available_slots : 14;
+
+                        let dotColor = 'bg-emerald-500';
+                        if (isPast) dotColor = 'bg-slate-300';
+                        else if (availableCount === 0) dotColor = 'bg-rose-500';
+                        else if (availableCount <= 5) dotColor = 'bg-amber-400';
+
+                        return (
+                          <button
+                            key={dateKey}
+                            type="button"
+                            disabled={isPast}
+                            onClick={() => handleSelectDate(dateKey)}
+                            className={`relative h-9 sm:h-11 rounded-xl flex flex-col items-center justify-center transition-all cursor-pointer ${isSelected
+                              ? 'bg-[#12A150] text-white font-extrabold shadow-sm ring-2 ring-emerald-300'
+                              : isPast
+                                ? 'text-slate-300 cursor-not-allowed'
+                                : isToday
+                                  ? 'bg-emerald-50 text-[#12A150] font-extrabold border border-[#12A150]'
+                                  : 'bg-slate-50/70 text-[var(--ink)] font-semibold hover:bg-emerald-50 border border-slate-200/70'
+                              }`}
+                          >
+                            <span className="font-sans text-xs sm:text-sm leading-none">{dayNum}</span>
+                            <span className={`w-1.5 h-1.5 rounded-full mt-1 ${isSelected ? 'bg-white' : dotColor}`} />
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Compact Legend */}
+                    <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[10px] sm:text-[11px] text-slate-500">
+                      <div className="flex items-center gap-3">
+                        <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500" />Tersedia</span>
+                        <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-amber-400" />Hampir Penuh</span>
+                        <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-rose-500" />Penuh</span>
+                      </div>
+                      <span className="font-semibold text-[#0B7A3B]">
+                        {String(dayStartHour).padStart(2, '0')}:00 - {String(closeHour).padStart(2, '0')}:00 WIB
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* 2. Hourly Slots Grid Card — ONLY shown after user picks a date */}
+                  <div id="booking-time-slots">
+                    {!selectedDate ? (
+                      <div className="bg-white/95 rounded-2xl p-5 sm:p-6 border border-dashed border-emerald-300 text-center space-y-1.5">
+                        <Clock className="w-6 h-6 text-[#12A150] mx-auto opacity-80" />
+                        <p className="text-xs sm:text-sm font-bold text-[var(--ink)]">
+                          Pilih tanggal di kalender dulu
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          Jam tersedia akan muncul setelah tanggal dipilih.
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="bg-white/95 backdrop-blur-md rounded-2xl p-3.5 sm:p-5 border border-emerald-500/20 shadow-xs space-y-3.5">
+
+                        {/* Slot Header */}
+                        <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+                          <div>
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-[#0B7A3B] block">
+                              Pilih Jam (Maks. 3 Jam)
+                            </span>
+                            <h3 className="font-sans font-bold text-sm sm:text-lg text-[var(--ink)]">
+                              {formatDate(selectedDate)}
+                            </h3>
+                          </div>
+                          {selectedHours.length > 0 && (
+                            <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-[#0B7A3B] font-bold text-[11px] shrink-0">
+                              {selectedHours.length} Jam
+                            </span>
+                          )}
+                        </div>
+
+                        {loadingDay ? (
+                          <div className="py-8 text-center text-xs text-slate-400">Memuat jadwal...</div>
+                        ) : (
+                          <div className="grid grid-cols-4 gap-1.5 sm:gap-2.5">
+                            {(Array.isArray(daySlots) ? daySlots : [])
+                              .filter((slot) => Number(slot.hour) >= dayStartHour && Number(slot.hour) < closeHour)
+                              .map((slot) => {
+                                const hour = slot.hour;
+                                const status = slot.status || 'available';
+                                const isAvailable = status === 'available';
+                                const isSelected = selectedHours.includes(hour);
+                                const isNight = hour >= nightStartHour;
+                                const slotRate = getHourlyRateForSlot(hour, tariffTier);
+
+                                return (
+                                  <button
+                                    key={hour}
+                                    type="button"
+                                    disabled={!isAvailable}
+                                    onClick={() => toggleHour(hour, status)}
+                                    className={`p-2 sm:p-2.5 rounded-xl border text-left transition-all flex flex-col justify-between min-h-[60px] sm:min-h-[76px] ${isSelected && isAvailable
+                                      ? 'bg-[#12A150] border-[#12A150] text-white shadow-sm cursor-pointer'
+                                      : isAvailable
+                                        ? 'bg-white border-slate-200 text-[var(--ink)] hover:border-[#12A150] hover:bg-emerald-50/40 cursor-pointer'
+                                        : status === 'pending_hold'
+                                          ? 'bg-amber-50/70 border-amber-200 text-amber-800 cursor-not-allowed'
+                                          : 'bg-slate-50 border-slate-200/60 text-slate-400 cursor-not-allowed opacity-60'
+                                      }`}
+                                  >
+                                    <div className="flex items-center justify-between gap-1">
+                                      <span className={`font-sans font-bold text-xs sm:text-sm ${isSelected && isAvailable ? 'text-white' : 'text-[var(--ink)]'}`}>
+                                        {String(hour).padStart(2, '0')}:00
+                                      </span>
+                                      {isSelected && isAvailable ? (
+                                        <CheckIcon className="w-3.5 h-3.5 text-white stroke-[3] shrink-0" />
+                                      ) : isNight ? (
+                                        <Moon className="w-3 h-3 text-indigo-500 shrink-0" />
+                                      ) : (
+                                        <Sun className="w-3 h-3 text-amber-500 shrink-0" />
+                                      )}
+                                    </div>
+
+                                    <div className={`text-[10px] sm:text-[11px] font-mono font-bold mt-0.5 ${isSelected && isAvailable ? 'text-emerald-100' : isNight ? 'text-indigo-700' : 'text-slate-600'
+                                      }`}>
+                                      {formatRupiah(slotRate.final)}
+                                    </div>
+
+                                    <div className="mt-1">
+                                      <span className={`text-[9px] font-bold ${isSelected && isAvailable
+                                        ? 'text-white/90'
+                                        : isAvailable
+                                          ? 'text-emerald-700'
+                                          : status === 'booked'
+                                            ? 'text-rose-600'
+                                            : status === 'pending_hold'
+                                              ? 'text-amber-700'
+                                              : 'text-slate-400'
+                                        }`}>
+                                        {isSelected && isAvailable
+                                          ? 'Dipilih'
+                                          : isAvailable
+                                            ? 'Tersedia'
+                                            : status === 'booked'
+                                              ? 'Terisi'
+                                              : status === 'pending_hold'
+                                                ? 'Proses'
+                                                : status === 'past'
+                                                  ? 'Lewat'
+                                                  : 'Tutup'}
+                                      </span>
+                                    </div>
+                                  </button>
+                                );
+                              })}
+                          </div>
+                        )}
+
+                        {/* Bottom Action Button */}
+                        <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
+                          <div className="text-xs font-semibold text-slate-600">
+                            {selectedHours.length > 0
+                              ? `${Math.min(...selectedHours)}:00 - ${Math.max(...selectedHours) + 1}:00 WIB (${selectedHours.length} jam)`
+                              : 'Klik jam untuk memilih'}
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={handleProceedToPayment}
+                            disabled={selectedHours.length === 0 || loading}
+                            className="h-10 px-4 sm:px-6 rounded-xl bg-[#12A150] hover:bg-[#0D8741] text-white font-sans font-bold text-xs uppercase tracking-wide flex items-center gap-1.5 shadow-sm transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+                          >
+                            <span>{loading ? 'Proses...' : 'Lanjut Bayar'}</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                     )}
                   </div>
-                )}
 
-                {/* Payment Option Selector */}
-                <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setPaymentType('dp_50')}
-                    className={`p-3 sm:p-4 rounded-xl border-2 text-left cursor-pointer transition-all ${
-                      paymentType === 'dp_50'
-                        ? 'border-[#12A150] bg-emerald-50/70'
-                        : 'border-slate-200 bg-white hover:border-slate-300'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1 mb-0.5">
-                      <span className="font-sans font-bold text-xs sm:text-sm text-[var(--ink)]">DP 50%</span>
-                      <span className="text-[9px] text-[#0B7A3B] font-bold bg-emerald-100 px-1.5 py-0.5 rounded-full">POPULER</span>
-                    </div>
-                    <p className="text-[10px] sm:text-xs text-slate-500 mb-1.5">Sisa bayar di lapangan</p>
-                    <div className="font-sans text-sm sm:text-base font-extrabold text-[var(--ink)]">
-                      {formatRupiah(quote.dpAmount)}
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setPaymentType('full_100')}
-                    className={`p-3 sm:p-4 rounded-xl border-2 text-left cursor-pointer transition-all ${
-                      paymentType === 'full_100'
-                        ? 'border-[#12A150] bg-emerald-50/70'
-                        : 'border-slate-200 bg-white hover:border-slate-300'
-                    }`}
-                  >
-                    <div className="font-sans font-bold text-xs sm:text-sm text-[var(--ink)] mb-0.5">Lunas 100%</div>
-                    <p className="text-[10px] sm:text-xs text-slate-500 mb-1.5">Langsung main tanpa sisa</p>
-                    <div className="font-sans text-sm sm:text-base font-extrabold text-[var(--ink)]">
-                      {formatRupiah(quote.totalPrice)}
-                    </div>
-                  </button>
                 </div>
+              )}
 
-                {/* QRIS Official Card */}
-                <QRISCard
-                  amount={paymentType === 'full_100' ? quote.totalPrice : quote.dpAmount}
-                  bookingCode={`POLI-${(user?.username || 'RSV').toUpperCase().slice(0, 4)}`}
-                  qrisImage={activeField?.qris_image_path || null}
-                />
-
-                {/* File Upload Dropzone */}
-                <div>
-                  <label className="block font-sans text-[11px] font-bold uppercase text-slate-600 mb-1.5">
-                    Unggah Bukti QRIS *
-                  </label>
-                  <FileUpload
-                    accept="image/*,application/pdf,.jpg,.jpeg,.png,.webp,.pdf"
-                    maxSizeMB={5}
-                    selectedFile={proofFile}
-                    onFileSelected={(file) => setProofFile(file)}
-                  />
-                </div>
-
-                {error && (
-                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-start gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
-                    <span>{error}</span>
+              {/* STEP 2: Pembayaran Scan QRIS & Bukti Transaksi */}
+              {currentStep === 2 && (
+                <form onSubmit={handleFinalSubmit} className="bg-white/95 backdrop-blur-md p-4 sm:p-6 rounded-2xl border border-emerald-500/20 shadow-xs space-y-4 sm:space-y-5">
+                  <div className="border-b border-slate-100 pb-3 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="font-sans font-bold text-sm sm:text-lg text-[var(--ink)] truncate">
+                        {activeField.name}
+                      </h3>
+                      <p className="text-[11px] text-slate-500">
+                        {formatDateIndo(selectedDate)} ·{' '}
+                        {(lockedHours.length > 0 ? lockedHours : selectedHours).length > 0
+                          ? `${Math.min(...(lockedHours.length > 0 ? lockedHours : selectedHours))}:00–${Math.max(...(lockedHours.length > 0 ? lockedHours : selectedHours)) + 1}:00 WIB`
+                          : '-'}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Chip tier={quote.tariffTier} />
+                      <span className="font-sans font-extrabold text-sm sm:text-base text-[#0B7A3B] tabular-nums">
+                        {formatRupiah(quote.payNow)}
+                      </span>
+                    </div>
                   </div>
-                )}
 
-                <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2.5 pt-3 border-t border-slate-100">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="w-full sm:w-auto"
-                    onClick={handleBackToSchedule}
-                    icon={<ArrowLeft className="w-3.5 h-3.5" />}
-                  >
-                    Ubah Jadwal
-                  </Button>
+                  {/* Nama & Nomor WhatsApp Pemesan */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="block font-sans text-[11px] font-bold uppercase text-slate-600">
+                        Nama Pemesan / Tim *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Nama Anda / Tim"
+                        value={customerName}
+                        onChange={(e) => setCustomerName(e.target.value)}
+                        className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white font-sans text-xs sm:text-sm text-[var(--ink)] focus:outline-none focus:border-[#12A150]"
+                      />
+                    </div>
 
-                  <Button
-                    type="submit"
-                    variant="accent"
-                    size="md"
-                    className="w-full sm:w-auto"
-                    loading={loading}
-                    disabled={!proofFile || (isCampusTier && filledMembersCount < 4)}
-                    icon={<CheckCircle2 className="w-4 h-4" />}
-                  >
-                    Konfirmasi Pembayaran
-                  </Button>
-                </div>
-              </form>
-            )}
+                    <div className="space-y-1">
+                      <label className="block font-sans text-[11px] font-bold uppercase text-slate-600">
+                        WhatsApp Aktif *
+                      </label>
+                      <input
+                        type="tel"
+                        required
+                        placeholder="08xxxxxxxxxx"
+                        value={customerWhatsapp}
+                        onChange={(e) => setCustomerWhatsapp(e.target.value.replace(/\D/g, ''))}
+                        className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-white font-sans text-xs sm:text-sm text-[var(--ink)] focus:outline-none focus:border-[#12A150]"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Input 4 Anggota Mahasiswa / Karyawan (Nama & NPM/NIP) */}
+                  {isCampusTier && (
+                    <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-300/80 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="font-sans font-bold text-xs sm:text-sm text-[#0E2A20] flex items-center gap-1.5">
+                          <Users className="w-4 h-4 text-[#0F7D55]" />
+                          <span>
+                            Data 4 Anggota {tariffTier === 'mahasiswa' ? 'Mahasiswa' : 'Karyawan'} *
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${filledMembersCount >= 4
+                              ? 'bg-[#0F7D55] text-white'
+                              : 'bg-amber-100 text-amber-800 border border-amber-300'
+                              }`}
+                          >
+                            {filledMembersCount + 1}/5
+                          </span>
+                          {savedTeamCount >= 4 && (
+                            <button
+                              type="button"
+                              onClick={handleLoadFavoriteTeam}
+                              className="px-2 py-0.5 rounded-lg bg-white border border-emerald-300 text-[#0F7D55] text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                            >
+                              <Bookmark className="w-3 h-3" />
+                              <span>Pakai Tim</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Pemesan (Ketua - Orang ke-1) */}
+                      <div className="px-2.5 py-1.5 rounded-lg bg-[#0E3A32] text-white text-[11px] font-semibold flex items-center justify-between gap-2">
+                        <span className="truncate">1. {customerName || user?.full_name} (Anda · Ketua)</span>
+                        <span className="font-mono text-[10px] text-emerald-200 shrink-0">
+                          {user?.identity_number || 'Ketua'}
+                        </span>
+                      </div>
+
+                      {/* 4 Manual Member Inputs: Nama + NPM/NIP */}
+                      <div className="space-y-2">
+                        {teamMembers.map((member, idx) => (
+                          <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-2">
+                            <div className="sm:col-span-7">
+                              <input
+                                type="text"
+                                required
+                                value={member.full_name}
+                                onChange={(e) => handleMemberChange(idx, 'full_name', e.target.value)}
+                                placeholder={`Nama ${tariffTier === 'mahasiswa' ? 'Mahasiswa' : 'Karyawan'} ${idx + 2}`}
+                                className="w-full h-9 px-2.5 rounded-lg border border-emerald-200 bg-white text-xs text-[#0E2A20] focus:outline-none focus:border-[#0F7D55]"
+                              />
+                            </div>
+                            <div className="sm:col-span-5">
+                              <input
+                                type="text"
+                                required
+                                value={member.identity_number}
+                                onChange={(e) => handleMemberChange(idx, 'identity_number', e.target.value)}
+                                placeholder={tariffTier === 'mahasiswa' ? `NPM ${idx + 2}` : `NIP / ID ${idx + 2}`}
+                                className="w-full h-9 px-2.5 rounded-lg border border-emerald-200 bg-white text-xs font-mono text-[#0E2A20] focus:outline-none focus:border-[#0F7D55]"
+                              />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {filledMembersCount >= 4 && (
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            onClick={handleSaveFavoriteTeam}
+                            className="text-[11px] font-bold text-[#0F7D55] hover:underline flex items-center gap-1 cursor-pointer"
+                          >
+                            <Bookmark className="w-3 h-3" />
+                            <span>Simpan Tim Favorit</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Payment Option Selector */}
+                  <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setPaymentType('dp_50')}
+                      className={`p-3 sm:p-4 rounded-xl border-2 text-left cursor-pointer transition-all ${paymentType === 'dp_50'
+                        ? 'border-[#12A150] bg-emerald-50/70'
+                        : 'border-slate-200 bg-white hover:border-slate-300'
+                        }`}
+                    >
+                      <div className="flex items-center justify-between gap-1 mb-0.5">
+                        <span className="font-sans font-bold text-xs sm:text-sm text-[var(--ink)]">DP 50%</span>
+                        <span className="text-[9px] text-[#0B7A3B] font-bold bg-emerald-100 px-1.5 py-0.5 rounded-full">POPULER</span>
+                      </div>
+                      <p className="text-[10px] sm:text-xs text-slate-500 mb-1.5">Sisa bayar di lapangan</p>
+                      <div className="font-sans text-sm sm:text-base font-extrabold text-[var(--ink)]">
+                        {formatRupiah(quote.dpAmount)}
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setPaymentType('full_100')}
+                      className={`p-3 sm:p-4 rounded-xl border-2 text-left cursor-pointer transition-all ${paymentType === 'full_100'
+                        ? 'border-[#12A150] bg-emerald-50/70'
+                        : 'border-slate-200 bg-white hover:border-slate-300'
+                        }`}
+                    >
+                      <div className="font-sans font-bold text-xs sm:text-sm text-[var(--ink)] mb-0.5">Lunas 100%</div>
+                      <p className="text-[10px] sm:text-xs text-slate-500 mb-1.5">Langsung main tanpa sisa</p>
+                      <div className="font-sans text-sm sm:text-base font-extrabold text-[var(--ink)]">
+                        {formatRupiah(quote.totalPrice)}
+                      </div>
+                    </button>
+                  </div>
+
+                  {/* QRIS Official Card */}
+                  <QRISCard
+                    amount={paymentType === 'full_100' ? quote.totalPrice : quote.dpAmount}
+                    bookingCode={`POLI-${(user?.username || 'RSV').toUpperCase().slice(0, 4)}`}
+                    qrisImage={activeField?.qris_image_path || null}
+                  />
+
+                  {/* File Upload Dropzone */}
+                  <div>
+                    <label className="block font-sans text-[11px] font-bold uppercase text-slate-600 mb-1.5">
+                      Unggah Bukti QRIS *
+                    </label>
+                    <FileUpload
+                      accept="image/*,application/pdf,.jpg,.jpeg,.png,.webp,.pdf"
+                      maxSizeMB={5}
+                      selectedFile={proofFile}
+                      onFileSelected={(file) => setProofFile(file)}
+                    />
+                  </div>
+
+                  {error && (
+                    <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-start gap-2">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                      <span>{error}</span>
+                    </div>
+                  )}
+
+                  <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2.5 pt-3 border-t border-slate-100">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="w-full sm:w-auto"
+                      onClick={handleBackToSchedule}
+                      icon={<ArrowLeft className="w-3.5 h-3.5" />}
+                    >
+                      Ubah Jadwal
+                    </Button>
+
+                    <Button
+                      type="submit"
+                      variant="accent"
+                      size="md"
+                      className="w-full sm:w-auto"
+                      loading={loading}
+                      disabled={!proofFile || (isCampusTier && filledMembersCount < 4)}
+                      icon={<CheckCircle2 className="w-4 h-4" />}
+                    >
+                      Konfirmasi Pembayaran
+                    </Button>
+                  </div>
+                </form>
+              )}
+
+            </div>
 
           </div>
-
-        </div>
         )}
       </div>
     </>

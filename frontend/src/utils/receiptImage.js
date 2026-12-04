@@ -252,8 +252,8 @@ export async function generateReceiptPhoto(booking) {
     tierRaw === 'mahasiswa'
       ? `Mahasiswa Polinela${memberCount >= 5 ? ` (${memberCount} KTM)` : ''}`
       : tierRaw === 'karyawan'
-      ? `Karyawan Polinela${memberCount >= 5 ? ` (${memberCount} Civitas)` : ''}`
-      : 'Umum';
+        ? `Karyawan Polinela${memberCount >= 5 ? ` (${memberCount} Civitas)` : ''}`
+        : 'Umum';
   const playDate = formatDateIndoLong(booking.booking_date || booking.play_date);
   const startHr = Number(booking.start_hour ?? 0);
   const endHr = Number(booking.end_hour ?? startHr + Number(booking.hours_count || 1));
@@ -362,6 +362,40 @@ export async function downloadReceiptPhoto(booking) {
   return { dataUrl, filename };
 }
 
+/**
+ * Mobile-friendly receipt share: opens native OS share sheet (WhatsApp, etc.) with PNG file + caption
+ * on HTTPS mobile browsers that support Web Share Level 2; falls back to PNG download on desktop.
+ */
+export async function shareOrDownloadReceiptPhoto(booking, customCaption = '') {
+  const { blob, dataUrl, filename } = await generateReceiptPhoto(booking);
+  const title = `Struk PoliSoccer ${booking?.booking_code || ''}`.trim();
+
+  try {
+    const file = new File([blob], filename, { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({
+        title,
+        text: customCaption || `Struk pemesanan lapangan Mini Soccer Polinela (#${booking?.booking_code || '-'}).`,
+        files: [file],
+      });
+      return { shared: true, downloaded: false, filename };
+    }
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      return { shared: false, cancelled: true, filename };
+    }
+    // Fall through to file download on unsupported devices
+  }
+
+  const a = document.createElement('a');
+  a.href = dataUrl;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  return { shared: false, downloaded: true, filename };
+}
+
 export async function shareReceiptPhotoToCustomer(booking) {
   const { blob, dataUrl, filename } = await generateReceiptPhoto(booking);
 
@@ -371,8 +405,8 @@ export async function shareReceiptPhotoToCustomer(booking) {
     statusStr === 'fully_paid'
       ? 'LUNAS 100%'
       : statusStr === 'dp_paid_50'
-      ? 'DP 50% TERKONFIRMASI'
-      : 'DIPROSES';
+        ? 'DP 50% TERKONFIRMASI'
+        : 'DIPROSES';
   const startHr = String(booking.start_hour ?? 0).padStart(2, '0');
   const endHr = String(
     booking.end_hour ?? Number(booking.start_hour || 0) + Number(booking.hours_count || 1)

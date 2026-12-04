@@ -24,6 +24,7 @@ router.patch('/bookings/:id/confirm-payment', adminController.confirmFullPayment
 router.patch('/bookings/:id/reject-proof', adminController.rejectProof);
 router.patch('/bookings/:id/verify-identity', adminController.verifyIdentity);
 router.patch('/bookings/:id/change-to-umum', adminController.changeToUmum);
+router.patch('/bookings/:id/reschedule', adminController.rescheduleBooking);
 router.patch('/bookings/:id/cancel', adminController.cancelBooking);
 router.post('/bookings/manual', adminController.manualBooking);
 

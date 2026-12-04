@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { useLocation, Link } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
 import { adminMenuItems } from './adminMenu';
 import { useAuth } from '../../context/AuthContext';
@@ -17,13 +17,14 @@ import { Tabs } from '../../components/ui/Tabs';
 import { Input } from '../../components/ui/Input';
 import { 
   Search, PlusCircle, CheckCircle2, Phone, 
-  MessageCircle, Sun, Moon, Tag, ImageDown, Share2
+  MessageCircle, ImageDown, Share2, CalendarClock, AlertCircle
 } from 'lucide-react';
 import { generateReceiptPhoto, downloadReceiptPhoto, shareReceiptPhotoToCustomer } from '../../utils/receiptImage';
 
 export function AdminReservations() {
   const { user } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
 
   const [bookings, setBookings] = useState([]);
   const [fields, setFields] = useState([]);
@@ -35,22 +36,20 @@ export function AdminReservations() {
   const [selectedBooking, setSelectedBooking] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  // Manual Walk-in Booking Modal State
-  const [walkinModalOpen, setWalkinModalOpen] = useState(false);
-  const [walkinLoading, setWalkinLoading] = useState(false);
-  const [walkinForm, setWalkinForm] = useState({
-    field_id: 1,
-    booking_date: new Date().toISOString().split('T')[0],
+  // Reschedule Modal State
+  const [rescheduleModalOpen, setRescheduleModalOpen] = useState(false);
+  const [rescheduleLoading, setRescheduleLoading] = useState(false);
+  const [rescheduleError, setRescheduleError] = useState('');
+  const [rescheduleForm, setRescheduleForm] = useState({
+    booking_date: '',
     start_hour: 16,
-    duration: 2,
-    customer_name: '',
-    whatsapp: '',
-    category: 'umum',
-    payment_status: 'fully_paid',
+    duration: 1,
+    reason: ''
   });
 
   // Action states
   const [actionLoading, setActionLoading] = useState(false);
+  const [actionFeedback, setActionFeedback] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
   const [showRejectInput, setShowRejectInput] = useState(false);
   const [receiptPreviewUrl, setReceiptPreviewUrl] = useState('');
@@ -127,6 +126,7 @@ export function AdminReservations() {
   const openDrawer = (booking) => {
     setSelectedBooking(booking);
     setShowRejectInput(false);
+    setActionFeedback(null);
     setDrawerOpen(true);
   };
 
@@ -225,104 +225,51 @@ export function AdminReservations() {
     }
   };
 
-  // Automatic Walk-in Price Calculation (Pagi-Siang vs Sore-Malam + Active Discount)
-  const activeWalkinField = useMemo(() => {
-    return fields.find(f => f.id === Number(walkinForm.field_id)) || fields[0] || {
-      id: 1,
-      name: 'Lapangan Mini Soccer Polinela',
-      day_start_hour: 6,
-      night_start_hour: 15,
-      close_hour: 24,
-      price_umum: 150000,
-      price_mahasiswa: 100000,
-      price_karyawan: 120000,
-      price_umum_malam: 200000,
-      price_mahasiswa_malam: 135000,
-      price_karyawan_malam: 160000,
-      discount_active: false,
-      discount_percent: 0,
-      discount_amount: 0,
-      discount_label: ''
-    };
-  }, [fields, walkinForm.field_id]);
+  const openRescheduleModal = (bookingObj) => {
+    if (!bookingObj) return;
+    const dur = Math.max(1, Math.min(3, parseInt(bookingObj.hours_count, 10) || (Number(bookingObj.end_hour) - Number(bookingObj.start_hour)) || 1));
+    setRescheduleForm({
+      booking_date: bookingObj.booking_date || new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date()),
+      start_hour: Number(bookingObj.start_hour ?? 16),
+      duration: dur,
+      reason: ''
+    });
+    setRescheduleError('');
+    setRescheduleModalOpen(true);
+  };
 
-  const walkinQuote = useMemo(() => {
-    const startHr = Number(walkinForm.start_hour) || 16;
-    const dur = Number(walkinForm.duration) || 1;
-    const tier = walkinForm.category || 'umum';
-    const nightStart = Number(activeWalkinField.night_start_hour || 15);
-
-    let originalTotal = 0;
-    let finalTotal = 0;
-    let dayHours = 0;
-    let nightHours = 0;
-
-    for (let i = 0; i < dur; i++) {
-      const hr = startHr + i;
-      const isNight = hr >= nightStart;
-      if (isNight) nightHours++;
-      else dayHours++;
-
-      let raw = 150000;
-      if (isNight) {
-        raw = tier === 'mahasiswa'
-          ? Number(activeWalkinField.price_mahasiswa_malam || 135000)
-          : tier === 'karyawan'
-          ? Number(activeWalkinField.price_karyawan_malam || 160000)
-          : Number(activeWalkinField.price_umum_malam || 200000);
-      } else {
-        raw = tier === 'mahasiswa'
-          ? Number(activeWalkinField.price_mahasiswa || 100000)
-          : tier === 'karyawan'
-          ? Number(activeWalkinField.price_karyawan || 120000)
-          : Number(activeWalkinField.price_umum || 150000);
-      }
-
-      let finalHr = raw;
-      if (activeWalkinField.discount_active) {
-        const pct = Math.max(0, Math.min(95, Number(activeWalkinField.discount_percent) || 0));
-        const amt = Math.max(0, Math.round(Number(activeWalkinField.discount_amount) || 0));
-        if (pct > 0) finalHr = Math.round(finalHr * (100 - pct) / 100);
-        if (amt > 0) finalHr = Math.max(0, finalHr - amt);
-      }
-
-      originalTotal += raw;
-      finalTotal += finalHr;
-    }
-
-    const discountSaved = Math.max(0, originalTotal - finalTotal);
-    const paidNow = walkinForm.payment_status === 'dp_paid_50' ? Math.round(finalTotal * 0.5) : finalTotal;
-    const remaining = finalTotal - paidNow;
-
-    return {
-      originalTotal,
-      finalTotal,
-      discountSaved,
-      paidNow,
-      remaining,
-      dayHours,
-      nightHours,
-      nightStart
-    };
-  }, [activeWalkinField, walkinForm.start_hour, walkinForm.duration, walkinForm.category, walkinForm.payment_status]);
-
-  const handleWalkinSubmit = async (e) => {
+  const handleRescheduleSubmit = async (e) => {
     e.preventDefault();
-    setWalkinLoading(true);
+    if (!selectedBooking) return;
+    setRescheduleLoading(true);
+    setRescheduleError('');
     try {
-      await apiClient.admin.manualBooking({
-        ...walkinForm,
-        end_hour: Number(walkinForm.start_hour) + Number(walkinForm.duration),
-        total_price: walkinQuote.finalTotal,
-        paid_amount: walkinQuote.paidNow,
-        payment_type: walkinForm.payment_status === 'dp_paid_50' ? 'dp_50' : 'full_100'
+      const startHr = Number(rescheduleForm.start_hour);
+      const endHr = startHr + Number(rescheduleForm.duration);
+      const res = await apiClient.admin.rescheduleBooking(selectedBooking.id, {
+        booking_date: rescheduleForm.booking_date,
+        start_hour: startHr,
+        end_hour: endHr,
+        reason: rescheduleForm.reason.trim() || 'Geser jadwal oleh Admin'
       });
-      setWalkinModalOpen(false);
+      const updated = res?.data || {
+        ...selectedBooking,
+        booking_date: rescheduleForm.booking_date,
+        start_hour: startHr,
+        end_hour: endHr,
+        hours_count: Number(rescheduleForm.duration)
+      };
+      setSelectedBooking((prev) => (prev ? { ...prev, ...updated } : prev));
+      setRescheduleModalOpen(false);
+      setActionFeedback({
+        type: 'success',
+        message: res?.message || `Jadwal berhasil digeser ke ${rescheduleForm.booking_date} (${String(startHr).padStart(2, '0')}:00–${String(endHr).padStart(2, '0')}:00 WIB).`
+      });
       fetchBookings();
     } catch (err) {
-      alert(getErrorMessage(err));
+      setRescheduleError(getErrorMessage(err));
     } finally {
-      setWalkinLoading(false);
+      setRescheduleLoading(false);
     }
   };
 
@@ -404,8 +351,10 @@ export function AdminReservations() {
     },
   ];
 
-  const openHr = Number(activeWalkinField?.day_start_hour || 6);
-  const closeHr = Number(activeWalkinField?.close_hour || 24);
+  const primaryField = fields.find(f => f.id === Number(selectedBooking?.field_id)) || fields[0] || {};
+  const openHr = Number(primaryField?.day_start_hour || 6);
+  const closeHr = Number(primaryField?.close_hour || 24);
+  const nightStartHr = Number(primaryField?.night_start_hour || 15);
   const totalAvailHours = Math.max(1, closeHr - openHr);
 
   return (
@@ -418,7 +367,7 @@ export function AdminReservations() {
       <PageHeader
         title="Manajemen Reservasi Lapangan"
         highlightWord="Reservasi"
-        subtitle="Verifikasi bukti pembayaran QRIS, kirim konfirmasi otomatis ke WhatsApp pemesan, dan catat sewa langsung"
+        subtitle="Verifikasi bukti pembayaran QRIS, geser jadwal, kirim konfirmasi WhatsApp, dan catat sewa langsung"
         breadcrumbs={[
           { label: 'BERANDA', path: '/' },
           { label: 'ADMINISTRATOR', path: '/admin' },
@@ -429,9 +378,9 @@ export function AdminReservations() {
             variant="accent"
             size="md"
             icon={<PlusCircle className="w-4 h-4" />}
-            onClick={() => setWalkinModalOpen(true)}
+            onClick={() => navigate('/admin/booking-langsung')}
           >
-            Booking Manual / Walk-in
+            Booking Langsung (Walk-in)
           </Button>
         }
       />
@@ -482,7 +431,19 @@ export function AdminReservations() {
       >
         {selectedBooking && (
           <div className="space-y-6 text-xs font-mono">
-            
+            {actionFeedback && (
+              <div className={`p-3 rounded-xl border flex items-start gap-2 text-xs font-sans ${
+                actionFeedback.type === 'success'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : 'bg-rose-50 border-rose-200 text-rose-800'
+              }`}>
+                {actionFeedback.type === 'success'
+                  ? <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  : <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />}
+                <span className="font-semibold">{actionFeedback.message}</span>
+              </div>
+            )}
+
             {/* Status & Timing */}
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
               <div className="flex items-center justify-between">
@@ -556,13 +517,23 @@ export function AdminReservations() {
                   </div>
                 </div>
               )}
-              <div className="pt-2 border-t border-slate-200">
+              <div className="pt-2 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <Link
                   to={`/admin/verifikasi-scan/${selectedBooking.booking_code}`}
-                  className="inline-flex items-center justify-center w-full py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] uppercase tracking-wide transition-colors"
+                  className="inline-flex items-center justify-center py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] uppercase tracking-wide transition-colors"
                 >
-                  Buka Halaman Scan QR &amp; Pelunasan →
+                  Scan QR &amp; Pelunasan →
                 </Link>
+                {selectedBooking.payment_status !== 'expired_cancelled' && (
+                  <button
+                    type="button"
+                    onClick={() => openRescheduleModal(selectedBooking)}
+                    className="inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 font-bold text-[11px] uppercase tracking-wide transition-colors cursor-pointer"
+                  >
+                    <CalendarClock className="w-3.5 h-3.5" />
+                    <span>Geser Jadwal</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -737,87 +708,56 @@ export function AdminReservations() {
         )}
       </Drawer>
 
-      {/* Walk-in Booking Modal with Automatic Day/Night + Discount Calculator */}
-      {walkinModalOpen && (
+      {/* Reschedule Modal */}
+      {rescheduleModalOpen && selectedBooking && (
         <Modal
-          isOpen={walkinModalOpen}
-          onClose={() => setWalkinModalOpen(false)}
-          title="Booking Manual / Walk-in di Lokasi"
+          isOpen={rescheduleModalOpen}
+          onClose={() => setRescheduleModalOpen(false)}
+          title={`Geser Jadwal #${selectedBooking.booking_code}`}
         >
-          <form onSubmit={handleWalkinSubmit} className="space-y-4 font-sans text-xs">
-            <div className="space-y-1">
-              <label className="text-slate-500 uppercase font-bold text-[11px]">Nama Penyewa</label>
-              <input
-                type="text"
-                required
-                value={walkinForm.customer_name}
-                onChange={(e) => setWalkinForm({ ...walkinForm, customer_name: e.target.value })}
-                placeholder="Nama tim / penyewa langsung"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-semibold"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-slate-500 uppercase font-bold text-[11px]">Nomor WhatsApp</label>
-                <input
-                  type="text"
-                  required
-                  value={walkinForm.whatsapp}
-                  onChange={(e) => setWalkinForm({ ...walkinForm, whatsapp: e.target.value })}
-                  placeholder="08123456789"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-mono font-semibold"
-                />
+          <form onSubmit={handleRescheduleSubmit} className="space-y-4 font-sans text-xs">
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+              <div className="text-[11px] font-bold uppercase text-slate-500">Jadwal Saat Ini</div>
+              <div className="font-bold text-slate-900">
+                {selectedBooking.customer_name} • {formatDate(selectedBooking.booking_date)} ({formatHourRange(selectedBooking.start_hour, selectedBooking.end_hour)} WIB)
               </div>
-
-              <div className="space-y-1">
-                <label className="text-slate-500 uppercase font-bold text-[11px]">Kategori Tarif</label>
-                <select
-                  value={walkinForm.category}
-                  onChange={(e) => setWalkinForm({ ...walkinForm, category: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-semibold bg-white"
-                >
-                  <option value="umum">Umum</option>
-                  <option value="mahasiswa">Mahasiswa Polinela</option>
-                  <option value="karyawan">Karyawan / Dosen</option>
-                </select>
+              <div className="text-[11px] text-slate-500">
+                Nominal pembayaran &amp; status pembukuan tetap dipertahankan otomatis.
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            {rescheduleError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{rescheduleError}</span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="text-slate-500 uppercase font-bold text-[11px]">Tanggal Main</label>
+                <label className="text-slate-500 uppercase font-bold text-[11px]">Tanggal Main Baru</label>
                 <input
                   type="date"
                   required
-                  value={walkinForm.booking_date}
-                  onChange={(e) => setWalkinForm({ ...walkinForm, booking_date: e.target.value })}
+                  value={rescheduleForm.booking_date}
+                  onChange={(e) => setRescheduleForm({ ...rescheduleForm, booking_date: e.target.value })}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-mono font-semibold"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-slate-500 uppercase font-bold text-[11px]">Jam Mulai</label>
-                <select
-                  value={walkinForm.start_hour}
-                  onChange={(e) => setWalkinForm({ ...walkinForm, start_hour: Number(e.target.value) })}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-mono font-semibold bg-white"
-                >
-                  {Array.from({ length: totalAvailHours }, (_, i) => i + openHr).map((hr) => (
-                    <option key={hr} value={hr}>
-                      {String(hr).padStart(2, '0')}:00 WIB ({hr >= walkinQuote.nightStart ? 'Sore–Malam' : 'Pagi–Siang'})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
                 <label className="text-slate-500 uppercase font-bold text-[11px]">Durasi Bermain</label>
                 <select
-                  value={walkinForm.duration}
-                  onChange={(e) => setWalkinForm({ ...walkinForm, duration: Number(e.target.value) })}
+                  value={rescheduleForm.duration}
+                  onChange={(e) => {
+                    const nextDur = Number(e.target.value);
+                    const maxStart = closeHr - nextDur;
+                    setRescheduleForm((prev) => ({
+                      ...prev,
+                      duration: nextDur,
+                      start_hour: Math.min(prev.start_hour, maxStart)
+                    }));
+                  }}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-semibold bg-white"
                 >
                   <option value={1}>1 Jam</option>
@@ -825,63 +765,54 @@ export function AdminReservations() {
                   <option value={3}>3 Jam</option>
                 </select>
               </div>
-
-              <div className="space-y-1">
-                <label className="text-slate-500 uppercase font-bold text-[11px]">Skema Pembayaran</label>
-                <select
-                  value={walkinForm.payment_status}
-                  onChange={(e) => setWalkinForm({ ...walkinForm, payment_status: e.target.value })}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-semibold bg-white"
-                >
-                  <option value="fully_paid">Lunas 100%</option>
-                  <option value="dp_paid_50">DP 50%</option>
-                </select>
-              </div>
             </div>
 
-            {/* Live Automatic Walk-in Price Breakdown Box */}
-            <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-2">
-              <div className="flex items-center justify-between text-[11px] font-bold uppercase text-emerald-800">
-                <span>Rincian Kalkulasi Otomatis</span>
-                <span>
-                  {walkinQuote.dayHours > 0 ? `${walkinQuote.dayHours} Jam Pagi/Siang` : ''}
-                  {walkinQuote.dayHours > 0 && walkinQuote.nightHours > 0 ? ' + ' : ''}
-                  {walkinQuote.nightHours > 0 ? `${walkinQuote.nightHours} Jam Sore/Malam` : ''}
-                </span>
-              </div>
+            <div className="space-y-1">
+              <label className="text-slate-500 uppercase font-bold text-[11px]">Jam Mulai Baru</label>
+              <select
+                value={rescheduleForm.start_hour}
+                onChange={(e) => setRescheduleForm({ ...rescheduleForm, start_hour: Number(e.target.value) })}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-mono font-semibold bg-white"
+              >
+                {Array.from(
+                  { length: Math.max(1, totalAvailHours - Number(rescheduleForm.duration) + 1) },
+                  (_, i) => i + openHr
+                ).map((hr) => {
+                  const endHr = hr + Number(rescheduleForm.duration);
+                  return (
+                    <option key={hr} value={hr}>
+                      {String(hr).padStart(2, '0')}:00 – {String(endHr).padStart(2, '0')}:00 WIB ({hr >= nightStartHr ? 'Sore–Malam' : 'Pagi–Siang'})
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
 
-              {walkinQuote.discountSaved > 0 && (
-                <div className="flex items-center justify-between text-xs text-rose-600 font-semibold">
-                  <span>Diskon Promo Aktif:</span>
-                  <span className="font-mono">-{formatRupiah(walkinQuote.discountSaved)}</span>
-                </div>
-              )}
-
-              <div className="flex items-center justify-between text-xs text-slate-700">
-                <span>Total Tarif Sewa:</span>
-                <span className="font-mono font-bold">{formatRupiah(walkinQuote.finalTotal)}</span>
-              </div>
-
-              <div className="flex items-center justify-between text-sm font-extrabold text-[#0B7A3B] pt-1.5 border-t border-emerald-200/80">
-                <span>Dibayar Sekarang ({walkinForm.payment_status === 'dp_paid_50' ? 'DP 50%' : 'Lunas 100%'}):</span>
-                <span className="font-mono">{formatRupiah(walkinQuote.paidNow)}</span>
-              </div>
+            <div className="space-y-1">
+              <label className="text-slate-500 uppercase font-bold text-[11px]">Alasan Geser Jadwal (Opsional)</label>
+              <input
+                type="text"
+                value={rescheduleForm.reason}
+                onChange={(e) => setRescheduleForm({ ...rescheduleForm, reason: e.target.value })}
+                placeholder="Contoh: Hujan deras / permintaan penyewa"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-medium"
+              />
             </div>
 
             <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
               <button
                 type="button"
-                onClick={() => setWalkinModalOpen(false)}
+                onClick={() => setRescheduleModalOpen(false)}
                 className="py-2.5 px-4 rounded-xl border border-slate-200 font-bold cursor-pointer"
               >
                 Batal
               </button>
               <button
                 type="submit"
-                disabled={walkinLoading}
-                className="py-2.5 px-5 rounded-xl bg-[#12A150] hover:bg-[#0E8A43] text-white font-bold uppercase cursor-pointer"
+                disabled={rescheduleLoading}
+                className="py-2.5 px-5 rounded-xl bg-[#12A150] hover:bg-[#0E8A43] text-white font-bold uppercase cursor-pointer disabled:opacity-50"
               >
-                {walkinLoading ? 'Menyimpan...' : 'Simpan Booking Walk-in'}
+                {rescheduleLoading ? 'Menyimpan...' : 'Simpan Jadwal Baru'}
               </button>
             </div>
           </form>

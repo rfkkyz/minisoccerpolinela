@@ -13,11 +13,18 @@ const { logActivity } = require('../services/activity.service');
 const { generateBookingCode } = require('../utils/bookingCodeGenerator');
 
 /**
+ * Helper: format current date in WIB (Asia/Jakarta) as YYYY-MM-DD
+ */
+function getTodayWIB() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+}
+
+/**
  * GET /api/admin/summary
  */
 async function getAdminSummary(req, res, next) {
   try {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getTodayWIB();
     const startOfMonth = today.slice(0, 7) + '-01';
 
     // 1. Stats
@@ -53,6 +60,82 @@ async function getAdminSummary(req, res, next) {
       }
     });
 
+    // 1b. Daily Cash Breakdown (Today WIB - Tunai vs QRIS & Walk-in vs Online)
+    const todayBookingsList = await Booking.findAll({
+      where: {
+        booking_date: today,
+        payment_status: { [Op.ne]: 'expired_cancelled' }
+      },
+      include: [{ model: Field, as: 'field', attributes: ['id', 'name'] }],
+      order: [['start_hour', 'ASC']]
+    });
+
+    const todayPaidBookings = todayBookingsList.filter((b) =>
+      ['dp_paid_50', 'fully_paid'].includes(b.payment_status)
+    );
+
+    let cashRevenue = 0;
+    let qrisRevenue = 0;
+    let walkinCount = 0;
+    let onlineCount = 0;
+
+    for (const b of todayPaidBookings) {
+      const amount = parseFloat(b.paid_amount || 0);
+      const isCash = String(b.settlement_method || '').toLowerCase() === 'cash';
+      if (isCash) {
+        cashRevenue += amount;
+      } else {
+        qrisRevenue += amount;
+      }
+      if (b.is_manual) {
+        walkinCount += 1;
+      } else {
+        onlineCount += 1;
+      }
+    }
+
+    const dailyCash = {
+      date: today,
+      total_revenue: cashRevenue + qrisRevenue,
+      cash_revenue: cashRevenue,
+      qris_revenue: qrisRevenue,
+      walkin_count: walkinCount,
+      online_count: onlineCount,
+      paid_count: todayPaidBookings.length
+    };
+
+    // 1c. Last 7 days revenue trend (WIB)
+    const dayLabels = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+    const last7Dates = [];
+    const baseDate = new Date(`${today}T12:00:00+07:00`);
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(baseDate.getTime() - i * 86400000);
+      const iso = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(d);
+      last7Dates.push({
+        iso,
+        label: dayLabels[d.getDay()]
+      });
+    }
+
+    const sevenDaysBookings = await Booking.findAll({
+      where: {
+        booking_date: { [Op.between]: [last7Dates[0].iso, today] },
+        payment_status: { [Op.in]: ['dp_paid_50', 'fully_paid'] }
+      },
+      attributes: ['booking_date', 'paid_amount']
+    });
+
+    const revByDate = {};
+    for (const b of sevenDaysBookings) {
+      revByDate[b.booking_date] = (revByDate[b.booking_date] || 0) + parseFloat(b.paid_amount || 0);
+    }
+
+    const chartData = last7Dates.map((d) => ({
+      name: `${d.label} ${d.iso.slice(8, 10)}`,
+      date: d.iso,
+      value: revByDate[d.iso] || 0
+    }));
+
     // 2. Action Required Bookings (latest 10)
     const actionRequired = await Booking.findAll({
       where: {
@@ -80,11 +163,15 @@ async function getAdminSummary(req, res, next) {
       data: {
         stats: {
           today_bookings: todayBookingsCount,
+          today_revenue: dailyCash.total_revenue,
           need_confirmation: needConfirmationCount,
           pending_payment: pendingPaymentCount,
           monthly_revenue: monthlyRevenue,
           cancelled_this_month: cancelledThisMonth
         },
+        daily_cash: dailyCash,
+        chart_data: chartData,
+        today_bookings: todayBookingsList,
         action_required: actionRequired,
         today_slots: todaySlots
       }
@@ -1614,6 +1701,179 @@ async function checkInTicket(req, res, next) {
   }
 }
 
+/**
+ * PATCH /api/admin/bookings/:id/reschedule
+ * Reschedules an active booking to a new date and/or hour range safely inside a transaction
+ */
+async function rescheduleBooking(req, res, next) {
+  const transaction = await sequelize.transaction();
+  try {
+    const { booking_date, start_hour, end_hour, reason = 'Permintaan geser jadwal' } = req.body || {};
+
+    const booking = await Booking.findByPk(req.params.id, { transaction });
+    if (!booking) {
+      await transaction.rollback();
+      return res.status(404).json({ success: false, code: 'NOT_FOUND', message: 'Booking tidak ditemukan.' });
+    }
+
+    if (booking.payment_status === 'expired_cancelled') {
+      await transaction.rollback();
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_STATUS',
+        message: 'Booking yang sudah dibatalkan tidak dapat digeser jadwalnya.'
+      });
+    }
+
+    const targetDate = String(booking_date || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
+      await transaction.rollback();
+      return res.status(400).json({
+        success: false,
+        code: 'VALIDATION_ERROR',
+        message: 'Format tanggal baru tidak valid (YYYY-MM-DD).'
+      });
+    }
+
+    const s = parseInt(start_hour, 10);
+    const defaultDuration = parseInt(booking.hours_count, 10) || Math.max(1, (booking.end_hour - booking.start_hour) || 1);
+    const e = end_hour !== undefined && end_hour !== null && end_hour !== ''
+      ? parseInt(end_hour, 10)
+      : s + defaultDuration;
+
+    if (Number.isNaN(s) || Number.isNaN(e) || e <= s) {
+      await transaction.rollback();
+      return res.status(400).json({
+        success: false,
+        code: 'VALIDATION_ERROR',
+        message: 'Jam mulai dan jam selesai tidak valid.'
+      });
+    }
+
+    const hours = [];
+    for (let h = s; h < e; h++) hours.push(h);
+
+    if (hours.length < 1 || hours.length > 3) {
+      await transaction.rollback();
+      return res.status(400).json({
+        success: false,
+        code: 'VALIDATION_ERROR',
+        message: 'Durasi jadwal harus antara 1 hingga 3 jam berurutan.'
+      });
+    }
+
+    const field = await Field.findByPk(booking.field_id, { transaction });
+    const openHour = parseInt(field?.day_start_hour, 10) || 6;
+    const closeHour = parseInt(field?.close_hour, 10) || 24;
+    for (const h of hours) {
+      if (h < openHour || h >= closeHour) {
+        await transaction.rollback();
+        return res.status(400).json({
+          success: false,
+          code: 'VALIDATION_ERROR',
+          message: `Jam ${String(h).padStart(2, '0')}:00 di luar jam operasional (${String(openHour).padStart(2, '0')}:00–${String(closeHour).padStart(2, '0')}:00 WIB).`
+        });
+      }
+    }
+
+    // Check collisions against OTHER bookings (exclude this booking.id)
+    const conflicts = await BookingSlot.findAll({
+      where: {
+        field_id: booking.field_id,
+        booking_date: targetDate,
+        hour: { [Op.in]: hours },
+        is_active: true,
+        booking_id: { [Op.ne]: booking.id }
+      },
+      transaction,
+      lock: transaction.LOCK.UPDATE
+    });
+
+    if (conflicts.length > 0) {
+      await transaction.rollback();
+      return res.status(409).json({
+        success: false,
+        code: 'SLOT_TAKEN',
+        message: 'Jadwal baru bentrok dengan pesanan lain yang sudah aktif.'
+      });
+    }
+
+    const blockedConflicts = await BlockedSlot.findAll({
+      where: {
+        field_id: booking.field_id,
+        booking_date: targetDate,
+        hour: { [Op.in]: hours }
+      },
+      transaction
+    });
+
+    if (blockedConflicts.length > 0) {
+      await transaction.rollback();
+      return res.status(409).json({
+        success: false,
+        code: 'SLOT_BLOCKED',
+        message: 'Salah satu jam pada jadwal baru sedang diblokir / perawatan.'
+      });
+    }
+
+    const oldSchedule = {
+      booking_date: booking.booking_date,
+      start_hour: booking.start_hour,
+      end_hour: booking.end_hour
+    };
+
+    // Release old slots cleanly before creating new slots (prevents self-collision on same date)
+    await BookingSlot.destroy({
+      where: { booking_id: booking.id },
+      transaction
+    });
+
+    const newSlots = hours.map((h) => ({
+      booking_id: booking.id,
+      field_id: booking.field_id,
+      booking_date: targetDate,
+      hour: h,
+      is_active: true,
+      active_flag: 1,
+      status: booking.payment_status
+    }));
+
+    await BookingSlot.bulkCreate(newSlots, { transaction });
+
+    booking.booking_date = targetDate;
+    booking.start_hour = s;
+    booking.end_hour = e;
+    booking.hours_count = hours.length;
+    await booking.save({ transaction });
+
+    await transaction.commit();
+
+    await logActivity({
+      actorId: req.user.id,
+      actorRole: req.user.role,
+      action: 'RESCHEDULE_BOOKING',
+      entityType: 'booking',
+      entityId: booking.id,
+      detail: {
+        code: booking.booking_code,
+        old_schedule: oldSchedule,
+        new_schedule: { booking_date: targetDate, start_hour: s, end_hour: e },
+        reason: String(reason || '').trim()
+      },
+      req
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `Jadwal ${booking.booking_code} berhasil digeser ke ${targetDate} (${String(s).padStart(2, '0')}:00–${String(e).padStart(2, '0')}:00 WIB).`,
+      data: booking
+    });
+  } catch (err) {
+    await transaction.rollback();
+    next(err);
+  }
+}
+
 module.exports = {
   getAdminSummary,
   getBookings,
@@ -1625,6 +1885,7 @@ module.exports = {
   rejectProof,
   verifyIdentity,
   changeToUmum,
+  rescheduleBooking,
   cancelBooking,
   manualBooking,
   getSchedule,
