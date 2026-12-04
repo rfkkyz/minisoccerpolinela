@@ -645,23 +645,6 @@ export function UserBookingWizard({ guestMode = false }) {
           origin: { y: 0.5 }
         });
       } catch (_) {}
-
-      // Langsung arahkan ke WhatsApp Admin (dengan link verifikasi cepat untuk HP Admin)
-      const adminVerifyLink = `${window.location.origin}/admin/verifikasi-scan/${finalCode}`;
-      const waText = encodeURIComponent(
-        `Halo Admin PoliSoccer Polinela, saya ingin konfirmasi & verifikasi booking lapangan setelah pembayaran ${paymentType === 'full_100' ? 'Lunas 100%' : 'DP 50%'}:\n\n` +
-        `• Kode Booking: #${finalCode}\n` +
-        `• Nama Pemesan: ${finalCustomerName}\n` +
-        `• Kategori: ${(isGuest ? 'UMUM (Tanpa Login)' : tariffTier.toUpperCase())}${isCampusTier ? ` (${cleanedMembers.length + 1} Civitas Polinela)` : ''}\n` +
-        `• Lapangan: ${finalFieldName}\n` +
-        `• Tanggal Main: ${formatDateIndo(selectedDate)}\n` +
-        `• Jam Main: ${minHour}:00 - ${minHour + duration}:00 WIB (${duration} Jam)\n` +
-        `• Skema Pembayaran: ${paymentType === 'full_100' ? 'Lunas 100%' : 'DP 50%'}\n` +
-        `• Nominal Dibayar (QRIS): ${formatRupiah(finalPaidAmount)}\n` +
-        `• Link Verifikasi Cepat Admin: ${adminVerifyLink}\n\n` +
-        `Bukti pembayaran QRIS sudah saya unggah di sistem. Mohon segera diverifikasi agar jadwal kami terkunci resmi. Terima kasih!`
-      );
-      window.open(`https://wa.me/${adminWaNumber}?text=${waText}`, '_blank', 'noopener,noreferrer');
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -774,13 +757,13 @@ export function UserBookingWizard({ guestMode = false }) {
             {/* Header Konfirmasi */}
             <div className="text-center max-w-md mx-auto space-y-1.5">
               <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#12A150] to-[#0A803E] text-white mx-auto flex items-center justify-center shadow-sm">
-                <MessageCircle className="w-6 h-6 fill-white" />
+                <CheckCircle2 className="w-6 h-6" />
               </div>
               <h2 className="font-extrabold text-lg sm:text-2xl text-[var(--ink)] tracking-tight font-sans">
-                Konfirmasi ke WhatsApp Admin
+                Pembayaran Berhasil Dikirim!
               </h2>
               <p className="text-xs text-slate-600 font-sans">
-                Bukti <strong>{createdBookingData.payment_type === 'full_100' ? 'Lunas 100%' : 'DP 50%'}</strong> tercatat. Kirim konfirmasi ke WA Admin untuk verifikasi.
+                Bukti <strong>{createdBookingData.payment_type === 'full_100' ? 'Lunas 100%' : 'DP 50%'}</strong> tercatat. Klik tombol di bawah untuk konfirmasi ke WhatsApp Admin.
               </p>
             </div>
 
@@ -811,7 +794,7 @@ export function UserBookingWizard({ guestMode = false }) {
                         className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-white text-[#0B7A3B] hover:bg-emerald-50 font-extrabold text-xs uppercase tracking-wide shadow-sm transition-all"
                       >
                         <MessageCircle className="w-4 h-4 fill-[#0B7A3B]" />
-                        <span>Kirim ke WhatsApp Admin</span>
+                        <span>Konfirmasi ke WhatsApp</span>
                       </a>
 
                       <button
@@ -1456,9 +1439,9 @@ export function UserBookingWizard({ guestMode = false }) {
                     className="w-full sm:w-auto"
                     loading={loading}
                     disabled={!proofFile || (isCampusTier && filledMembersCount < 4)}
-                    icon={<MessageCircle className="w-4 h-4 fill-white" />}
+                    icon={<CheckCircle2 className="w-4 h-4" />}
                   >
-                    Kirim &amp; Konfirmasi WA
+                    Konfirmasi Pembayaran
                   </Button>
                 </div>
               </form>
