@@ -41,6 +41,7 @@ const AdminSummary = lazyWithRetry(() => import('./pages/admin/AdminSummary'));
 const AdminReservations = lazyWithRetry(() => import('./pages/admin/AdminReservations'));
 const AdminSchedule = lazyWithRetry(() => import('./pages/admin/AdminSchedule'));
 const AdminVerifyScan = lazyWithRetry(() => import('./pages/admin/AdminVerifyScan'));
+const AdminWalkinBooking = lazyWithRetry(() => import('./pages/admin/AdminWalkinBooking'));
 const AdminNews = lazyWithRetry(() => import('./pages/admin/AdminNews'));
 const AdminUsers = lazyWithRetry(() => import('./pages/admin/AdminUsers'));
 const AdminProfile = lazyWithRetry(() => import('./pages/admin/AdminProfile'));
@@ -210,6 +211,14 @@ export default function App() {
                 element={
                   <RoleGuard allowedRoles={['admin']}>
                     <AdminReservations />
+                  </RoleGuard>
+                }
+              />
+              <Route
+                path="/admin/booking-langsung"
+                element={
+                  <RoleGuard allowedRoles={['admin', 'superadmin']}>
+                    <AdminWalkinBooking />
                   </RoleGuard>
                 }
               />

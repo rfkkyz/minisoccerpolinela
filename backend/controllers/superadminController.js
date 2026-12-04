@@ -631,6 +631,14 @@ async function getReports(req, res, next) {
       karyawan: { category: 'Karyawan', count: 0, revenue: 0, hours: 0 },
       umum: { category: 'Umum', count: 0, revenue: 0, hours: 0 }
     };
+    const channelMap = {
+      online: { channel: 'Online Web', count: 0, revenue: 0 },
+      walkin: { channel: 'Walk-in / Langsung', count: 0, revenue: 0 }
+    };
+    const methodMap = {
+      qris: { method: 'QRIS', count: 0, revenue: 0 },
+      cash: { method: 'Tunai (Cash)', count: 0, revenue: 0 }
+    };
 
     bookings.forEach(b => {
       byStatus[b.payment_status] = (byStatus[b.payment_status] || 0) + 1;
@@ -648,11 +656,20 @@ async function getReports(req, res, next) {
           catMap[tier].revenue += rev;
           catMap[tier].hours += hrs;
         }
+        const chKey = b.is_manual ? 'walkin' : 'online';
+        channelMap[chKey].count += 1;
+        channelMap[chKey].revenue += rev;
+
+        const mKey = String(b.settlement_method || '').toLowerCase() === 'cash' ? 'cash' : 'qris';
+        methodMap[mKey].count += 1;
+        methodMap[mKey].revenue += rev;
       }
     });
 
     const breakdownByField = Object.entries(fieldRevenueMap).map(([name, total]) => ({ name, total, value: total }));
     const breakdownByCategory = [catMap.mahasiswa, catMap.karyawan, catMap.umum];
+    const breakdownByChannel = [channelMap.online, channelMap.walkin];
+    const breakdownByMethod = [methodMap.qris, methodMap.cash];
 
     return res.status(200).json({
       success: true,
@@ -664,6 +681,8 @@ async function getReports(req, res, next) {
         avg_duration: avgDuration,
         breakdown_by_field: breakdownByField,
         breakdown_by_category: breakdownByCategory,
+        breakdown_by_channel: breakdownByChannel,
+        breakdown_by_method: breakdownByMethod,
         summary: {
           total_bookings: bookings.length,
           total_revenue: revenueTotal

@@ -192,6 +192,49 @@ export function SuperReports() {
             </div>
           </div>
         </div>
+
+        {/* Online vs Walk-in & Tunai vs QRIS Breakdown */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="bg-[var(--surface)] p-5 rounded-[22px] border border-[var(--line)] shadow-sm space-y-3">
+            <h3 className="font-sans font-bold text-sm sm:text-base text-[var(--ink)]">
+              Sumber Transaksi (Online vs Walk-in)
+            </h3>
+            <div className="space-y-2.5">
+              {(report?.breakdown_by_channel || [
+                { channel: 'Online Web', count: 0, revenue: 0 },
+                { channel: 'Walk-in / Langsung', count: 0, revenue: 0 },
+              ]).map((ch) => (
+                <div key={ch.channel} className="p-3 rounded-xl bg-[var(--paper-2)] border border-[var(--line)] flex items-center justify-between">
+                  <div>
+                    <div className="text-xs font-bold text-[var(--ink)]">{ch.channel}</div>
+                    <div className="text-[11px] font-mono text-[var(--ink-3)]">{ch.count} Transaksi</div>
+                  </div>
+                  <div className="font-mono text-sm font-bold text-[#0F7D55]">{formatRupiah(ch.revenue)}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="bg-[var(--surface)] p-5 rounded-[22px] border border-[var(--line)] shadow-sm space-y-3">
+            <h3 className="font-sans font-bold text-sm sm:text-base text-[var(--ink)]">
+              Rekap Metode Bayar (QRIS vs Tunai)
+            </h3>
+            <div className="space-y-2.5">
+              {(report?.breakdown_by_method || [
+                { method: 'QRIS', count: 0, revenue: 0 },
+                { method: 'Tunai (Cash)', count: 0, revenue: 0 },
+              ]).map((m) => (
+                <div key={m.method} className="p-3 rounded-xl bg-[var(--paper-2)] border border-[var(--line)] flex items-center justify-between">
+                  <div>
+                    <div className="text-xs font-bold text-[var(--ink)]">{m.method}</div>
+                    <div className="text-[11px] font-mono text-[var(--ink-3)]">{m.count} Transaksi</div>
+                  </div>
+                  <div className="font-mono text-sm font-bold text-[#0F7D55]">{formatRupiah(m.revenue)}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
       </div>
     </DashboardLayout>
   );

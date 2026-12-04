@@ -1,10 +1,11 @@
 import {
   ShieldAlert, UserPlus, Users, FileText,
-  Settings, DollarSign, Activity, SlidersHorizontal, QrCode
+  Settings, DollarSign, Activity, SlidersHorizontal, QrCode, PlusCircle
 } from 'lucide-react';
 
 export const superMenuItems = [
   { path: '/superadmin', label: 'Ringkasan Sistem', icon: Activity, exact: true },
+  { path: '/admin/booking-langsung', label: 'Booking Langsung', icon: PlusCircle },
   { path: '/admin/verifikasi-scan', label: 'Scan QR & Pelunasan', icon: QrCode },
   { path: '/superadmin/lapangan', label: 'Edit Harga & Diskon', icon: DollarSign },
   { path: '/superadmin/admin', label: 'Akun Pengelola', icon: UserPlus },

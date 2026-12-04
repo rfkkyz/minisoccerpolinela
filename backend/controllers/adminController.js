@@ -525,33 +525,104 @@ async function cancelBooking(req, res, next) {
 
 /**
  * POST /api/admin/bookings/manual
- * Walk-in manual booking by admin with strict collision check
+ * Walk-in manual booking by admin (Skenario 1-3: Instant Lunas, DP 50% hari lain, & Tarif Mahasiswa/Karyawan 5 Civitas)
  */
 async function manualBooking(req, res, next) {
   const transaction = await sequelize.transaction();
   try {
     const {
-      field_id,
+      field_id = 1,
       booking_date,
       start_hour,
       end_hour,
+      hours: rawHours,
       customer_name,
-      whatsapp,
+      whatsapp = '',
       category = 'umum',
+      tariff_tier,
+      identity_number = '',
+      members: rawMembersInput,
       total_price,
       payment_type = 'full_100',
-      payment_status = 'fully_paid'
+      payment_status = 'fully_paid',
+      payment_method,
+      settlement_method,
+      check_in_now = false
     } = req.body;
 
-    const targetFieldId = parseInt(field_id, 10);
-    const targetDate = String(booking_date).trim();
-    const s = parseInt(start_hour, 10);
-    const e = parseInt(end_hour, 10);
+    const targetFieldId = parseInt(field_id, 10) || 1;
+    const targetDate = String(booking_date || '').trim();
+    const cleanName = String(customer_name || '').trim();
+    const cleanWa = String(whatsapp || '').trim();
 
-    const hours = [];
-    for (let h = s; h < e; h++) hours.push(h);
+    if (!targetDate || !cleanName) {
+      await transaction.rollback();
+      return res.status(400).json({
+        success: false,
+        code: 'VALIDATION_ERROR',
+        message: 'Tanggal main dan nama pemesan/tim wajib diisi.'
+      });
+    }
 
-    // Collision check
+    let hours = [];
+    if (Array.isArray(rawHours) && rawHours.length > 0) {
+      hours = [...new Set(rawHours.map((h) => parseInt(h, 10)).filter((h) => !Number.isNaN(h)))].sort((a, b) => a - b);
+    } else {
+      const s = parseInt(start_hour, 10);
+      const e = parseInt(end_hour, 10);
+      if (!Number.isNaN(s) && !Number.isNaN(e) && e > s) {
+        for (let h = s; h < e; h++) hours.push(h);
+      }
+    }
+
+    if (hours.length === 0 || hours.length > 3) {
+      await transaction.rollback();
+      return res.status(400).json({
+        success: false,
+        code: 'VALIDATION_ERROR',
+        message: 'Pilih 1 hingga 3 jam bermain yang berurutan.'
+      });
+    }
+
+    for (let i = 1; i < hours.length; i++) {
+      if (hours[i] !== hours[i - 1] + 1) {
+        await transaction.rollback();
+        return res.status(400).json({
+          success: false,
+          code: 'VALIDATION_ERROR',
+          message: 'Jam bermain harus berurutan tanpa jeda.'
+        });
+      }
+    }
+
+    const s = Math.min(...hours);
+    const e = Math.max(...hours) + 1;
+
+    const field = await Field.findByPk(targetFieldId, { transaction });
+    if (!field) {
+      await transaction.rollback();
+      return res.status(404).json({
+        success: false,
+        code: 'NOT_FOUND',
+        message: 'Lapangan tidak ditemukan.'
+      });
+    }
+
+    // Validate operational hours against field config
+    const openHour = parseInt(field.day_start_hour, 10) || 6;
+    const closeHour = parseInt(field.close_hour, 10) || 24;
+    for (const h of hours) {
+      if (h < openHour || h >= closeHour) {
+        await transaction.rollback();
+        return res.status(400).json({
+          success: false,
+          code: 'VALIDATION_ERROR',
+          message: `Jam ${String(h).padStart(2, '0')}:00 di luar jam operasional (${String(openHour).padStart(2, '0')}:00–${String(closeHour).padStart(2, '0')}:00 WIB).`
+        });
+      }
+    }
+
+    // Collision check against active booking_slots and blocked_slots
     const conflicts = await BookingSlot.findAll({
       where: {
         field_id: targetFieldId,
@@ -572,40 +643,155 @@ async function manualBooking(req, res, next) {
       });
     }
 
-    const field = await Field.findByPk(targetFieldId, { transaction });
+    const blockedConflicts = await BlockedSlot.findAll({
+      where: {
+        field_id: targetFieldId,
+        booking_date: targetDate,
+        hour: { [Op.in]: hours }
+      },
+      transaction
+    });
+    if (blockedConflicts.length > 0) {
+      await transaction.rollback();
+      return res.status(409).json({
+        success: false,
+        code: 'SLOT_BLOCKED',
+        message: 'Salah satu jam yang dipilih sedang diblokir / perawatan.'
+      });
+    }
+
+    const tier = String(tariff_tier || category || 'umum').toLowerCase().trim();
+    if (!['umum', 'mahasiswa', 'karyawan'].includes(tier)) {
+      await transaction.rollback();
+      return res.status(400).json({
+        success: false,
+        code: 'VALIDATION_ERROR',
+        message: 'Kategori tarif tidak valid.'
+      });
+    }
+
+    // Skenario 3: Tarif Mahasiswa / Karyawan wajib menyertakan 4 nama + NPM/NIP anggota
+    const isCampusTier = tier === 'mahasiswa' || tier === 'karyawan';
+    const leaderIdNum = String(identity_number || '').trim();
+    let manualMembers = [];
+
+    if (isCampusTier) {
+      const idLabel = tier === 'mahasiswa' ? 'NPM' : 'NIP / ID Karyawan';
+      const roleLabel = tier === 'mahasiswa' ? 'Mahasiswa' : 'Karyawan';
+
+      if (leaderIdNum.length < 4 || leaderIdNum.length > 30) {
+        await transaction.rollback();
+        return res.status(400).json({
+          success: false,
+          code: 'VALIDATION_ERROR',
+          message: `${idLabel} pemesan (ketua) wajib diisi (4–30 karakter).`
+        });
+      }
+
+      let rawList = rawMembersInput || [];
+      if (typeof rawList === 'string') {
+        try { rawList = JSON.parse(rawList); } catch { rawList = []; }
+      }
+      if (!Array.isArray(rawList)) rawList = [];
+
+      const cleaned = rawList
+        .map((m) => ({
+          full_name: String(m?.full_name || m?.name || m?.member_name || '').trim(),
+          identity_number: String(m?.identity_number || m?.id_number || '').trim(),
+        }))
+        .filter((m) => m.full_name || m.identity_number);
+
+      if (cleaned.length < 4) {
+        await transaction.rollback();
+        return res.status(400).json({
+          success: false,
+          code: 'MIN_MEMBERS_REQUIRED',
+          message: `Tarif ${roleLabel} wajib menyertakan 4 nama & ${idLabel} anggota (total 5 orang termasuk pemesan).`
+        });
+      }
+
+      const seenIds = new Set([leaderIdNum.toLowerCase()]);
+      for (let i = 0; i < cleaned.length; i++) {
+        const { full_name: mName, identity_number: mId } = cleaned[i];
+        if (mName.length < 2) {
+          await transaction.rollback();
+          return res.status(400).json({
+            success: false,
+            code: 'INVALID_MEMBERS',
+            message: `Nama anggota ke-${i + 1} wajib diisi.`
+          });
+        }
+        if (mId.length < 4 || mId.length > 30) {
+          await transaction.rollback();
+          return res.status(400).json({
+            success: false,
+            code: 'INVALID_MEMBERS',
+            message: `${idLabel} anggota ke-${i + 1} (${mName}) wajib diisi (4–30 karakter).`
+          });
+        }
+        const normId = mId.toLowerCase();
+        if (seenIds.has(normId)) {
+          await transaction.rollback();
+          return res.status(400).json({
+            success: false,
+            code: 'DUPLICATE_MEMBER_ID',
+            message: `${idLabel} "${mId}" tercatat ganda. Setiap anggota wajib memiliki ${idLabel} berbeda.`
+          });
+        }
+        seenIds.add(normId);
+      }
+
+      manualMembers = cleaned;
+    }
+
+    const resolvedPayStatus = payment_status === 'dp_paid_50' ? 'dp_paid_50' : 'fully_paid';
+    const resolvedPayType = resolvedPayStatus === 'dp_paid_50' ? 'dp_50' : (payment_type === 'dp_50' ? 'dp_50' : 'full_100');
+    const resolvedMethod = ['cash', 'qris'].includes(String(settlement_method || payment_method || '').toLowerCase())
+      ? String(settlement_method || payment_method).toLowerCase()
+      : 'cash';
+
     const bookingCode = await generateBookingCode(targetDate);
     const bookingId = uuidv4();
-    const tier = String(req.body.tariff_tier || category || 'umum').toLowerCase().trim();
     const hoursCount = hours.length;
     const quote = calculateTariffQuote({
       field,
       hours,
       hoursCount,
-      paymentType: payment_type,
+      paymentType: resolvedPayType,
       tariffTier: tier
     });
     const pricePerHour = quote.price_per_hour;
-    const finalPrice = parseFloat(total_price) || quote.total;
+    const finalPrice = parseFloat(total_price) > 0 ? parseFloat(total_price) : quote.total;
+    const paidAmount = resolvedPayStatus === 'fully_paid' ? finalPrice : Math.round(finalPrice * 0.5);
+    const now = new Date();
+    const shouldCheckIn = Boolean(check_in_now);
 
     const newBooking = await Booking.create({
       id: bookingId,
       booking_code: bookingCode,
       user_id: null, // Walk-in
       field_id: targetFieldId,
-      customer_name: customer_name.trim(),
-      whatsapp: whatsapp.trim(),
+      customer_name: cleanName,
+      whatsapp: cleanWa || '-',
       tariff_tier: tier,
+      identity_number: leaderIdNum || null,
       price_per_hour: pricePerHour,
       hours_count: hoursCount,
       booking_date: targetDate,
       start_hour: s,
       end_hour: e,
       total_price: finalPrice,
-      paid_amount: payment_status === 'fully_paid' ? finalPrice : Math.round(finalPrice * 0.5),
-      payment_status,
-      payment_type,
+      paid_amount: paidAmount,
+      payment_status: resolvedPayStatus,
+      payment_type: resolvedPayType,
+      settlement_method: resolvedMethod,
+      settled_by: resolvedPayStatus === 'fully_paid' ? req.user.id : null,
+      settled_at: resolvedPayStatus === 'fully_paid' ? now : null,
+      is_checked_in: shouldCheckIn,
+      checked_in_at: shouldCheckIn ? now : null,
+      checked_in_by: shouldCheckIn ? req.user.id : null,
       confirmed_by: req.user.id,
-      confirmed_at: new Date(),
+      confirmed_at: now,
       is_manual: true
     }, { transaction });
 
@@ -616,10 +802,40 @@ async function manualBooking(req, res, next) {
       hour: h,
       is_active: true,
       active_flag: 1,
-      status: payment_status
+      status: resolvedPayStatus
     }));
 
     await BookingSlot.bulkCreate(slotEntries, { transaction });
+
+    let savedMembers = [];
+    if (isCampusTier && manualMembers.length > 0) {
+      const memberRows = [
+        {
+          id: uuidv4(),
+          booking_id: bookingId,
+          user_id: null,
+          member_name: cleanName,
+          identity_number: leaderIdNum,
+          role_in_team: 'leader'
+        },
+        ...manualMembers.map((m) => ({
+          id: uuidv4(),
+          booking_id: bookingId,
+          user_id: null,
+          member_name: m.full_name,
+          identity_number: m.identity_number,
+          role_in_team: 'member'
+        }))
+      ];
+      await BookingMember.bulkCreate(memberRows, { transaction });
+      savedMembers = memberRows.map((r) => ({
+        id: r.id,
+        full_name: r.member_name,
+        identity_number: r.identity_number,
+        role_in_team: r.role_in_team
+      }));
+    }
+
     await transaction.commit();
 
     await logActivity({
@@ -628,14 +844,27 @@ async function manualBooking(req, res, next) {
       action: 'BOOKING_MANUAL',
       entityType: 'booking',
       entityId: bookingId,
-      detail: { code: bookingCode, customer: customer_name },
+      detail: {
+        code: bookingCode,
+        customer: cleanName,
+        tariff_tier: tier,
+        payment_status: resolvedPayStatus,
+        settlement_method: resolvedMethod,
+        paid_amount: paidAmount,
+        checked_in: shouldCheckIn
+      },
       req
     });
 
     return res.status(201).json({
       success: true,
-      message: 'Booking manual walk-in berhasil didaftarkan.',
-      data: newBooking
+      message: 'Booking langsung berhasil dicatat ke pembukuan.',
+      data: {
+        ...newBooking.toJSON(),
+        field_name: field.name,
+        remaining_balance: Math.max(0, finalPrice - paidAmount),
+        members: savedMembers
+      }
     });
   } catch (err) {
     if (transaction && !transaction.finished) await transaction.rollback();
