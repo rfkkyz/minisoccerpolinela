@@ -72,7 +72,7 @@ export const content = {
       {
         num: '02',
         title: 'UMUM LANGSUNG / CIVITAS LOGIN',
-        desc: 'Umum langsung masuk pemesanan tanpa akun. Mahasiswa/Karyawan login email Polinela & undang 4 teman (total 5 Civitas).',
+        desc: 'Umum langsung masuk pemesanan tanpa akun. Mahasiswa/Karyawan login email Polinela & isi 4 nama + NPM/NIP anggota.',
       },
       {
         num: '03',

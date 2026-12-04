@@ -13,7 +13,15 @@ const BookingMember = sequelize.define('BookingMember', {
   },
   user_id: {
     type: DataTypes.STRING(36),
-    allowNull: false
+    allowNull: true
+  },
+  member_name: {
+    type: DataTypes.STRING(150),
+    allowNull: true
+  },
+  identity_number: {
+    type: DataTypes.STRING(60),
+    allowNull: true
   },
   role_in_team: {
     type: DataTypes.ENUM('leader', 'member'),

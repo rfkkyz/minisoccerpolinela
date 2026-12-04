@@ -545,11 +545,11 @@ export function AdminReservations() {
                     {selectedBooking.members.map((m, idx) => (
                       <div key={m.id || idx} className="text-[11px] flex justify-between text-slate-700">
                         <span className="truncate">
-                          {idx + 1}. {m.user?.full_name || m.full_name || '-'}
+                          {idx + 1}. {m.member_name || m.user?.full_name || m.full_name || '-'}
                           {m.role_in_team === 'leader' ? ' (Ketua)' : ''}
                         </span>
                         <span className="font-mono text-slate-400 shrink-0 ml-2">
-                          {m.user?.identity_number || m.identity_number || '-'}
+                          {m.identity_number || m.user?.identity_number || '-'}
                         </span>
                       </div>
                     ))}

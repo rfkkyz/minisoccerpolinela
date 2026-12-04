@@ -79,70 +79,55 @@ export function UserBookingWizard({ guestMode = false }) {
   const requestedTier = queryParams.get('tier');
   const showTierNotice = requestedTier && user?.category && requestedTier.toLowerCase() !== user.category.toLowerCase();
 
-  // Invite 4 Polinela Teammates (Total 5 Civitas for mahasiswa/karyawan)
+  // 4 Manual Polinela Teammates (Nama + NPM/NIP — Total 5 Civitas termasuk pemesan)
   const isCampusTier = !isGuest && (tariffTier === 'mahasiswa' || tariffTier === 'karyawan');
-  const [invitedMembers, setInvitedMembers] = useState([]);
-  const [civitasQuery, setCivitasQuery] = useState('');
-  const [civitasResults, setCivitasResults] = useState([]);
-  const [searchingCivitas, setSearchingCivitas] = useState(false);
+  const createEmptyMembers = () =>
+    Array.from({ length: 4 }, () => ({ full_name: '', identity_number: '' }));
+  const [teamMembers, setTeamMembers] = useState(createEmptyMembers);
   const [savedTeamCount, setSavedTeamCount] = useState(0);
+
+  const filledMembersCount = useMemo(
+    () => teamMembers.filter((m) => m.full_name.trim().length >= 2 && m.identity_number.trim().length >= 4).length,
+    [teamMembers]
+  );
 
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(`polisoccer_fav_team_${user?.id || 'anon'}`);
+      const raw = localStorage.getItem(`polisoccer_fav_team_v2_${user?.id || 'anon'}`);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) setSavedTeamCount(parsed.length);
+        if (Array.isArray(parsed) && parsed.length >= 4) setSavedTeamCount(4);
       }
     } catch {}
   }, [user?.id]);
 
-  useEffect(() => {
-    if (!isCampusTier || currentStep !== 2) return;
-    let active = true;
-    const timer = setTimeout(() => {
-      setSearchingCivitas(true);
-      apiClient.bookings
-        .searchCivitas(civitasQuery, tariffTier)
-        .then((res) => {
-          if (active) setCivitasResults(Array.isArray(res.data) ? res.data : []);
-        })
-        .catch(() => {
-          if (active) setCivitasResults([]);
-        })
-        .finally(() => {
-          if (active) setSearchingCivitas(false);
-        });
-    }, 200);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-    };
-  }, [isCampusTier, currentStep, civitasQuery, tariffTier]);
-
-  const handleAddMember = (member) => {
-    if (invitedMembers.some((m) => m.id === member.id)) return;
-    setInvitedMembers((prev) => [...prev, member]);
-  };
-
-  const handleRemoveMember = (memberId) => {
-    setInvitedMembers((prev) => prev.filter((m) => m.id !== memberId));
+  const handleMemberChange = (idx, field, value) => {
+    setTeamMembers((prev) =>
+      prev.map((row, i) => (i === idx ? { ...row, [field]: value } : row))
+    );
   };
 
   const handleSaveFavoriteTeam = () => {
-    if (invitedMembers.length < 4) return;
+    if (filledMembersCount < 4) return;
     try {
-      localStorage.setItem(`polisoccer_fav_team_${user?.id || 'anon'}`, JSON.stringify(invitedMembers));
-      setSavedTeamCount(invitedMembers.length);
+      localStorage.setItem(`polisoccer_fav_team_v2_${user?.id || 'anon'}`, JSON.stringify(teamMembers));
+      setSavedTeamCount(4);
     } catch {}
   };
 
   const handleLoadFavoriteTeam = () => {
     try {
-      const raw = localStorage.getItem(`polisoccer_fav_team_${user?.id || 'anon'}`);
+      const raw = localStorage.getItem(`polisoccer_fav_team_v2_${user?.id || 'anon'}`);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) setInvitedMembers(parsed);
+        if (Array.isArray(parsed) && parsed.length >= 4) {
+          setTeamMembers(
+            parsed.slice(0, 4).map((m) => ({
+              full_name: String(m?.full_name || ''),
+              identity_number: String(m?.identity_number || ''),
+            }))
+          );
+        }
       }
     } catch {}
   };
@@ -548,11 +533,36 @@ export function UserBookingWizard({ guestMode = false }) {
       return;
     }
 
-    if (isCampusTier && invitedMembers.length < 4) {
-      setError(
-        `Tarif ${tariffTier === 'mahasiswa' ? 'Mahasiswa' : 'Karyawan'} wajib mengundang minimal 4 teman berakun Polinela (total 5 Civitas termasuk Anda). Saat ini baru ${invitedMembers.length + 1}/5 orang.`
-      );
-      return;
+    const cleanedMembers = isCampusTier
+      ? teamMembers.map((m) => ({
+          full_name: m.full_name.trim(),
+          identity_number: m.identity_number.trim(),
+        }))
+      : [];
+
+    if (isCampusTier) {
+      const idLabel = tariffTier === 'mahasiswa' ? 'NPM' : 'NIP / ID Karyawan';
+      const roleLabel = tariffTier === 'mahasiswa' ? 'Mahasiswa' : 'Karyawan';
+      for (let i = 0; i < 4; i++) {
+        if (!cleanedMembers[i]?.full_name || cleanedMembers[i].full_name.length < 2) {
+          setError(`Nama ${roleLabel} ke-${i + 1} wajib diisi.`);
+          return;
+        }
+        if (!cleanedMembers[i]?.identity_number || cleanedMembers[i].identity_number.length < 4) {
+          setError(`${idLabel} untuk ${cleanedMembers[i].full_name} wajib diisi (min. 4 karakter).`);
+          return;
+        }
+      }
+      const idSet = new Set();
+      if (user?.identity_number) idSet.add(String(user.identity_number).trim().toLowerCase());
+      for (const m of cleanedMembers) {
+        const norm = m.identity_number.toLowerCase();
+        if (idSet.has(norm)) {
+          setError(`${idLabel} "${m.identity_number}" tercatat ganda. Setiap anggota wajib memiliki ${idLabel} berbeda.`);
+          return;
+        }
+        idSet.add(norm);
+      }
     }
 
     if (!proofFile) {
@@ -581,7 +591,7 @@ export function UserBookingWizard({ guestMode = false }) {
       formData.append('payment_type', paymentType);
 
       if (isCampusTier) {
-        formData.append('member_ids', JSON.stringify(invitedMembers.map((m) => m.id)));
+        formData.append('members', JSON.stringify(cleanedMembers));
       }
 
       if (proofFile) {
@@ -614,8 +624,8 @@ export function UserBookingWizard({ guestMode = false }) {
         payment_type: paymentType,
         members: isCampusTier
           ? [
-              { id: user.id, full_name: finalCustomerName, role_in_team: 'leader' },
-              ...invitedMembers,
+              { id: user.id, full_name: finalCustomerName, identity_number: user.identity_number || '-', role_in_team: 'leader' },
+              ...cleanedMembers.map((m, idx) => ({ id: `m-${idx}`, ...m, role_in_team: 'member' })),
             ]
           : [],
       };
@@ -642,7 +652,7 @@ export function UserBookingWizard({ guestMode = false }) {
         `Halo Admin PoliSoccer Polinela, saya ingin konfirmasi & verifikasi booking lapangan setelah pembayaran ${paymentType === 'full_100' ? 'Lunas 100%' : 'DP 50%'}:\n\n` +
         `• Kode Booking: #${finalCode}\n` +
         `• Nama Pemesan: ${finalCustomerName}\n` +
-        `• Kategori: ${(isGuest ? 'UMUM (Tanpa Login)' : tariffTier.toUpperCase())}${isCampusTier ? ` (${invitedMembers.length + 1} KTM/KTA Polinela)` : ''}\n` +
+        `• Kategori: ${(isGuest ? 'UMUM (Tanpa Login)' : tariffTier.toUpperCase())}${isCampusTier ? ` (${cleanedMembers.length + 1} Civitas Polinela)` : ''}\n` +
         `• Lapangan: ${finalFieldName}\n` +
         `• Tanggal Main: ${formatDateIndo(selectedDate)}\n` +
         `• Jam Main: ${minHour}:00 - ${minHour + duration}:00 WIB (${duration} Jam)\n` +
@@ -1277,24 +1287,26 @@ export function UserBookingWizard({ guestMode = false }) {
                   </div>
                 </div>
 
-                {/* Invite 4 Teman Polinela (Total 5 KTM/KTA) */}
+                {/* Input 4 Anggota Mahasiswa / Karyawan (Nama & NPM/NIP) */}
                 {isCampusTier && (
                   <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-300/80 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
                       <div className="font-sans font-bold text-xs sm:text-sm text-[#0E2A20] flex items-center gap-1.5">
                         <Users className="w-4 h-4 text-[#0F7D55]" />
-                        <span>Undang 4 Teman Polinela *</span>
+                        <span>
+                          Data 4 Anggota {tariffTier === 'mahasiswa' ? 'Mahasiswa' : 'Karyawan'} *
+                        </span>
                       </div>
 
                       <div className="flex items-center gap-1.5 shrink-0">
                         <span
                           className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold ${
-                            invitedMembers.length >= 4
+                            filledMembersCount >= 4
                               ? 'bg-[#0F7D55] text-white'
                               : 'bg-amber-100 text-amber-800 border border-amber-300'
                           }`}
                         >
-                          {invitedMembers.length + 1}/5
+                          {filledMembersCount + 1}/5
                         </span>
                         {savedTeamCount >= 4 && (
                           <button
@@ -1303,36 +1315,49 @@ export function UserBookingWizard({ guestMode = false }) {
                             className="px-2 py-0.5 rounded-lg bg-white border border-emerald-300 text-[#0F7D55] text-[10px] font-bold flex items-center gap-1 cursor-pointer"
                           >
                             <Bookmark className="w-3 h-3" />
-                            <span>Tim Favorit</span>
+                            <span>Pakai Tim</span>
                           </button>
                         )}
                       </div>
                     </div>
 
-                    {/* Selected Members Chips */}
-                    <div className="flex flex-wrap gap-1.5">
-                      <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-[#0E3A32] text-white text-[11px] font-bold">
-                        1. {customerName || user?.full_name} (Anda)
+                    {/* Pemesan (Ketua - Orang ke-1) */}
+                    <div className="px-2.5 py-1.5 rounded-lg bg-[#0E3A32] text-white text-[11px] font-semibold flex items-center justify-between gap-2">
+                      <span className="truncate">1. {customerName || user?.full_name} (Anda · Ketua)</span>
+                      <span className="font-mono text-[10px] text-emerald-200 shrink-0">
+                        {user?.identity_number || 'Ketua'}
                       </span>
-                      {invitedMembers.map((m, idx) => (
-                        <span
-                          key={m.id}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-emerald-300 text-[#0E2A20] text-[11px] font-semibold"
-                        >
-                          <span>{idx + 2}. {m.full_name}</span>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveMember(m.id)}
-                            className="w-4 h-4 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center cursor-pointer"
-                            aria-label="Hapus teman"
-                          >
-                            <X className="w-2.5 h-2.5" />
-                          </button>
-                        </span>
+                    </div>
+
+                    {/* 4 Manual Member Inputs: Nama + NPM/NIP */}
+                    <div className="space-y-2">
+                      {teamMembers.map((member, idx) => (
+                        <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-2">
+                          <div className="sm:col-span-7">
+                            <input
+                              type="text"
+                              required
+                              value={member.full_name}
+                              onChange={(e) => handleMemberChange(idx, 'full_name', e.target.value)}
+                              placeholder={`Nama ${tariffTier === 'mahasiswa' ? 'Mahasiswa' : 'Karyawan'} ${idx + 2}`}
+                              className="w-full h-9 px-2.5 rounded-lg border border-emerald-200 bg-white text-xs text-[#0E2A20] focus:outline-none focus:border-[#0F7D55]"
+                            />
+                          </div>
+                          <div className="sm:col-span-5">
+                            <input
+                              type="text"
+                              required
+                              value={member.identity_number}
+                              onChange={(e) => handleMemberChange(idx, 'identity_number', e.target.value)}
+                              placeholder={tariffTier === 'mahasiswa' ? `NPM ${idx + 2}` : `NIP / ID ${idx + 2}`}
+                              className="w-full h-9 px-2.5 rounded-lg border border-emerald-200 bg-white text-xs font-mono text-[#0E2A20] focus:outline-none focus:border-[#0F7D55]"
+                            />
+                          </div>
+                        </div>
                       ))}
                     </div>
 
-                    {invitedMembers.length >= 4 && (
+                    {filledMembersCount >= 4 && (
                       <div className="flex justify-end">
                         <button
                           type="button"
@@ -1344,52 +1369,6 @@ export function UserBookingWizard({ guestMode = false }) {
                         </button>
                       </div>
                     )}
-
-                    {/* Search Polinela Teammates */}
-                    <div className="space-y-1.5">
-                      <div className="relative">
-                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                        <input
-                          type="text"
-                          value={civitasQuery}
-                          onChange={(e) => setCivitasQuery(e.target.value)}
-                          placeholder="Cari nama, NPM/NIP, atau email Polinela..."
-                          className="w-full h-9 pl-8 pr-3 rounded-lg border border-emerald-200 bg-white text-xs focus:outline-none focus:border-[#0F7D55]"
-                        />
-                      </div>
-
-                      <div className="max-h-36 overflow-y-auto rounded-lg border border-emerald-200/80 bg-white divide-y divide-slate-100">
-                        {searchingCivitas ? (
-                          <div className="p-2.5 text-center text-xs text-slate-400">Mencari...</div>
-                        ) : civitasResults.filter((u) => !invitedMembers.some((m) => m.id === u.id)).length === 0 ? (
-                          <div className="p-2.5 text-center text-xs text-slate-400">
-                            Akun tidak ditemukan.
-                          </div>
-                        ) : (
-                          civitasResults
-                            .filter((u) => !invitedMembers.some((m) => m.id === u.id))
-                            .map((u) => (
-                              <button
-                                key={u.id}
-                                type="button"
-                                onClick={() => handleAddMember(u)}
-                                className="w-full px-2.5 py-2 text-left hover:bg-emerald-50 flex items-center justify-between gap-2 cursor-pointer"
-                              >
-                                <div className="min-w-0">
-                                  <div className="text-xs font-bold text-[#0E2A20] truncate">{u.full_name}</div>
-                                  <div className="text-[10px] text-slate-500 font-mono truncate">
-                                    {u.email}
-                                  </div>
-                                </div>
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-100 text-[#0F7D55] text-[10px] font-bold shrink-0">
-                                  <UserPlus className="w-3 h-3" />
-                                  <span>Pilih</span>
-                                </span>
-                              </button>
-                            ))
-                        )}
-                      </div>
-                    </div>
                   </div>
                 )}
 
@@ -1476,7 +1455,7 @@ export function UserBookingWizard({ guestMode = false }) {
                     size="md"
                     className="w-full sm:w-auto"
                     loading={loading}
-                    disabled={!proofFile || (isCampusTier && invitedMembers.length < 4)}
+                    disabled={!proofFile || (isCampusTier && filledMembersCount < 4)}
                     icon={<MessageCircle className="w-4 h-4 fill-white" />}
                   >
                     Kirim &amp; Konfirmasi WA

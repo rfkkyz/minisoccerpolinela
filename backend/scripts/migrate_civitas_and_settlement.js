@@ -14,14 +14,26 @@ async function run() {
       CREATE TABLE IF NOT EXISTS booking_members (
         id VARCHAR(36) NOT NULL PRIMARY KEY,
         booking_id VARCHAR(36) NOT NULL,
-        user_id VARCHAR(36) NOT NULL,
+        user_id VARCHAR(36) NULL,
+        member_name VARCHAR(150) NULL,
+        identity_number VARCHAR(60) NULL,
         role_in_team ENUM('leader', 'member') NOT NULL DEFAULT 'member',
         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
         INDEX idx_bm_booking (booking_id),
-        INDEX idx_bm_user (user_id),
-        UNIQUE KEY uq_bm_booking_user (booking_id, user_id)
+        INDEX idx_bm_user (user_id)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
+    const [bmCols] = await sequelize.query(`SHOW COLUMNS FROM booking_members`);
+    const bmColNames = new Set(bmCols.map(c => c.Field));
+    await sequelize.query(`ALTER TABLE booking_members MODIFY COLUMN user_id VARCHAR(36) NULL`);
+    if (!bmColNames.has('member_name')) {
+      await sequelize.query(`ALTER TABLE booking_members ADD COLUMN member_name VARCHAR(150) NULL AFTER user_id`);
+      console.log('Added booking_members.member_name');
+    }
+    if (!bmColNames.has('identity_number')) {
+      await sequelize.query(`ALTER TABLE booking_members ADD COLUMN identity_number VARCHAR(60) NULL AFTER member_name`);
+      console.log('Added booking_members.identity_number');
+    }
     const [tblStats] = await sequelize.query("SHOW TABLE STATUS WHERE Name = 'bookings'");
     const bookingsCollation = tblStats?.[0]?.Collation || 'utf8mb4_unicode_ci';
     await sequelize.query(`ALTER TABLE booking_members CONVERT TO CHARACTER SET utf8mb4 COLLATE ${bookingsCollation}`);

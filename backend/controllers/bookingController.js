@@ -604,83 +604,74 @@ async function reserve(req, res, next) {
       });
     }
 
-    // Validasi minimal 5 akun Polinela (1 Pemesan + 4 Teman yang di-invite) untuk tarif Mahasiswa / Karyawan
-    let invitedMembers = [];
+    // Validasi wajib menyertakan 4 nama + ID identitas (NPM / NIP) untuk tarif Mahasiswa / Karyawan (total 5 Civitas termasuk pemesan)
+    let manualMembers = [];
     if (isCampusTier) {
-      let rawMemberIds = req.body.member_ids || req.body['member_ids[]'] || [];
-      if (typeof rawMemberIds === 'string') {
+      let rawMembers = req.body.members || [];
+      if (typeof rawMembers === 'string') {
         try {
-          const parsed = JSON.parse(rawMemberIds);
-          rawMemberIds = Array.isArray(parsed) ? parsed : rawMemberIds.split(',');
+          rawMembers = JSON.parse(rawMembers);
         } catch {
-          rawMemberIds = rawMemberIds.split(',');
+          rawMembers = [];
         }
       }
-      if (!Array.isArray(rawMemberIds)) rawMemberIds = [];
+      if (!Array.isArray(rawMembers)) rawMembers = [];
 
-      const uniqueMemberIds = [...new Set(
-        rawMemberIds.map((id) => String(id || '').trim()).filter((id) => id && id !== user.id)
-      )];
+      const idLabel = tier === 'mahasiswa' ? 'NPM' : 'NIP / ID Karyawan';
+      const roleLabel = tier === 'mahasiswa' ? 'Mahasiswa' : 'Karyawan';
 
-      if (uniqueMemberIds.length < 4) {
+      const cleaned = rawMembers
+        .map((m) => ({
+          full_name: String(m?.full_name || m?.name || m?.member_name || '').trim(),
+          identity_number: String(m?.identity_number || m?.id_number || '').trim(),
+        }))
+        .filter((m) => m.full_name || m.identity_number);
+
+      if (cleaned.length < 4) {
         await transaction.rollback();
         return res.status(400).json({
           success: false,
           code: 'MIN_MEMBERS_REQUIRED',
-          message: `Tarif ${tier === 'mahasiswa' ? 'Mahasiswa' : 'Karyawan'} wajib mengundang minimal 4 teman berakun Polinela (total 5 Civitas Polinela termasuk Anda). Saat ini baru ${uniqueMemberIds.length + 1}/5 orang.`
+          message: `Tarif ${roleLabel} wajib menyertakan 4 nama & ${idLabel} ${roleLabel} (total 5 orang termasuk Anda).`
         });
       }
 
-      const allowedCategories = tier === 'mahasiswa' ? ['mahasiswa'] : ['karyawan', 'mahasiswa'];
-      const foundUsers = await User.findAll({
-        where: {
-          id: { [Op.in]: uniqueMemberIds },
-          is_active: true,
-          role: 'user',
-          category: { [Op.in]: allowedCategories }
-        },
-        attributes: ['id', 'full_name', 'email', 'category', 'identity_number', 'identity_status'],
-        transaction
-      });
-
-      if (foundUsers.length < 4) {
-        await transaction.rollback();
-        return res.status(400).json({
-          success: false,
-          code: 'INVALID_MEMBERS',
-          message: `Minimal 4 teman yang diundang harus merupakan akun ${tier === 'mahasiswa' ? 'Mahasiswa' : 'Civitas'} Polinela aktif yang terdaftar di sistem.`
-        });
+      const seenIds = new Set();
+      if (finalIdentityNumber) {
+        seenIds.add(String(finalIdentityNumber).trim().toLowerCase());
       }
 
-      // Anti-konflik: cek apakah salah satu dari 5 anggota sudah terdaftar main pada tanggal & jam yang sama
-      const allFiveIds = [user.id, ...foundUsers.map((u) => u.id)];
-      const overlappingMembers = await BookingMember.findAll({
-        where: { user_id: { [Op.in]: allFiveIds } },
-        include: [{
-          model: Booking,
-          as: 'booking',
-          required: true,
-          where: {
-            booking_date: targetDate,
-            payment_status: { [Op.in]: ['pending_hold', 'dp_paid_50', 'fully_paid'] },
-            start_hour: { [Op.lt]: Math.max(...hourList) + 1 },
-            end_hour: { [Op.gt]: Math.min(...hourList) }
-          },
-          attributes: ['id', 'booking_code']
-        }],
-        transaction
-      });
-
-      if (overlappingMembers.length > 0) {
-        await transaction.rollback();
-        return res.status(409).json({
-          success: false,
-          code: 'MEMBER_SCHEDULE_CONFLICT',
-          message: 'Salah satu akun anggota tim sudah terdaftar pada jadwal bermain lain di jam yang sama.'
-        });
+      for (let i = 0; i < cleaned.length; i++) {
+        const { full_name: mName, identity_number: mId } = cleaned[i];
+        if (mName.length < 2) {
+          await transaction.rollback();
+          return res.status(400).json({
+            success: false,
+            code: 'INVALID_MEMBERS',
+            message: `Nama anggota ke-${i + 1} wajib diisi dengan benar (minimal 2 huruf).`
+          });
+        }
+        if (mId.length < 4 || mId.length > 30) {
+          await transaction.rollback();
+          return res.status(400).json({
+            success: false,
+            code: 'INVALID_MEMBERS',
+            message: `${idLabel} anggota ke-${i + 1} (${mName}) wajib diisi (4–30 karakter).`
+          });
+        }
+        const normId = mId.toLowerCase();
+        if (seenIds.has(normId)) {
+          await transaction.rollback();
+          return res.status(400).json({
+            success: false,
+            code: 'DUPLICATE_MEMBER_ID',
+            message: `${idLabel} "${mId}" tercatat ganda. Setiap anggota wajib memiliki ${idLabel} berbeda.`
+          });
+        }
+        seenIds.add(normId);
       }
 
-      invitedMembers = foundUsers;
+      manualMembers = cleaned;
     }
 
     // Authoritative Server-side Price Calculation (3-tier tariff + Day/Night + Discount)
@@ -740,14 +731,23 @@ async function reserve(req, res, next) {
 
     await BookingSlot.bulkCreate(slotEntries, { transaction });
 
-    // Save 5+ Civitas Polinela team members (1 leader + 4+ invited friends)
-    if (isCampusTier && user && invitedMembers.length > 0) {
+    // Save 5 Civitas Polinela team members (1 leader + 4 manual anggota nama & NPM/NIP)
+    if (isCampusTier && user && manualMembers.length > 0) {
       const memberRows = [
-        { id: uuidv4(), booking_id: bookingId, user_id: user.id, role_in_team: 'leader' },
-        ...invitedMembers.map((m) => ({
+        {
           id: uuidv4(),
           booking_id: bookingId,
-          user_id: m.id,
+          user_id: user.id,
+          member_name: customer_name ? customer_name.trim() : user.full_name,
+          identity_number: finalIdentityNumber || user.identity_number || null,
+          role_in_team: 'leader'
+        },
+        ...manualMembers.map((m) => ({
+          id: uuidv4(),
+          booking_id: bookingId,
+          user_id: null,
+          member_name: m.full_name,
+          identity_number: m.identity_number,
           role_in_team: 'member'
         }))
       ];

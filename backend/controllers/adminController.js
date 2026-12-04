@@ -1229,13 +1229,13 @@ async function scanTicket(req, res, next) {
           ? booking.members.map((m) => ({
               id: m.id,
               role_in_team: m.role_in_team,
-              user_id: m.user_id,
-              full_name: m.user?.full_name || '-',
-              email: m.user?.email || '-',
-              category: m.user?.category || '-',
-              identity_number: m.user?.identity_number || '-',
+              user_id: m.user_id || null,
+              full_name: m.member_name || m.user?.full_name || '-',
+              email: m.user?.email || null,
+              category: m.user?.category || booking.tariff_tier || '-',
+              identity_number: m.identity_number || m.user?.identity_number || '-',
               identity_card_path: m.user?.identity_card_path || null,
-              identity_status: m.user?.identity_status || 'none'
+              identity_status: m.user?.identity_status || 'verified'
             }))
           : [],
         is_today: isToday,
@@ -1369,13 +1369,13 @@ async function checkInTicket(req, res, next) {
           ? booking.members.map((m) => ({
               id: m.id,
               role_in_team: m.role_in_team,
-              user_id: m.user_id,
-              full_name: m.user?.full_name || '-',
-              email: m.user?.email || '-',
-              category: m.user?.category || '-',
-              identity_number: m.user?.identity_number || '-',
+              user_id: m.user_id || null,
+              full_name: m.member_name || m.user?.full_name || '-',
+              email: m.user?.email || null,
+              category: m.user?.category || booking.tariff_tier || '-',
+              identity_number: m.identity_number || m.user?.identity_number || '-',
               identity_card_path: m.user?.identity_card_path || null,
-              identity_status: m.user?.identity_status || 'none'
+              identity_status: m.user?.identity_status || 'verified'
             }))
           : []
       }
