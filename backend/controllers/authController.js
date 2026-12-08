@@ -11,8 +11,25 @@ const { logActivity } = require('../services/activity.service');
 const { sendRegistrationOtpEmail, DEFAULT_SENDER_EMAIL } = require('../services/email.service');
 
 const OTP_EXPIRES_MINUTES = 10;
-const OTP_COOLDOWN_SECONDS = 60;
 const OTP_MAX_ATTEMPTS = 5;
+const OTP_MAX_SENDS_PER_HOUR = 5;
+// Progressive resend cooldown: 1st->60s (1m), 2nd->120s (2m), 3rd->180s (3m), 4th+->300s (5m)
+const OTP_COOLDOWN_SCHEDULE = [60, 120, 180, 300];
+
+function getRequiredCooldownSeconds(sendCount) {
+  if (sendCount <= 0) return 0;
+  const idx = Math.min(sendCount - 1, OTP_COOLDOWN_SCHEDULE.length - 1);
+  return OTP_COOLDOWN_SCHEDULE[idx];
+}
+
+function formatWaitDurationIndo(totalSeconds) {
+  const secs = Math.max(1, Math.ceil(Number(totalSeconds) || 0));
+  const mins = Math.floor(secs / 60);
+  const rem = secs % 60;
+  if (mins === 0) return `${rem} detik`;
+  if (rem === 0) return `${mins} menit`;
+  return `${mins} menit ${rem} detik`;
+}
 
 function getJwtSecret() {
   return process.env.JWT_SECRET || 'polisoccer_secret_fallback';
@@ -146,21 +163,46 @@ async function sendRegisterOtp(req, res, next) {
       });
     }
 
-    // Enforce per-email resend cooldown (60 seconds)
-    const latestRecord = await EmailVerification.findOne({
-      where: { email: cleanEmail, purpose: 'register' },
+    // Enforce hourly resend cap (max 5/hour) and progressive cooldown (60s -> 2m -> 3m -> 5m)
+    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
+    const recentRecords = await EmailVerification.findAll({
+      where: {
+        email: cleanEmail,
+        purpose: 'register',
+        created_at: { [Op.gte]: oneHourAgo }
+      },
       order: [['created_at', 'DESC']]
     });
 
-    if (latestRecord && latestRecord.created_at) {
+    const recentCount = recentRecords.length;
+
+    if (recentCount >= OTP_MAX_SENDS_PER_HOUR) {
+      const oldestInWindow = recentRecords[recentRecords.length - 1];
+      const unlockMs = new Date(oldestInWindow.created_at).getTime() + 60 * 60 * 1000;
+      const retryAfter = Math.max(1, Math.ceil((unlockMs - Date.now()) / 1000));
+      return res.status(429).json({
+        success: false,
+        code: 'OTP_HOURLY_LIMIT',
+        retry_after_seconds: retryAfter,
+        send_count: recentCount,
+        max_sends: OTP_MAX_SENDS_PER_HOUR,
+        message: `Batas pengiriman kode (${OTP_MAX_SENDS_PER_HOUR}x per jam) tercapai. Silakan coba lagi dalam ${formatWaitDurationIndo(retryAfter)}.`
+      });
+    }
+
+    if (recentCount > 0) {
+      const latestRecord = recentRecords[0];
+      const requiredCooldown = getRequiredCooldownSeconds(recentCount);
       const elapsedSec = Math.floor((Date.now() - new Date(latestRecord.created_at).getTime()) / 1000);
-      if (elapsedSec < OTP_COOLDOWN_SECONDS) {
-        const retryAfter = OTP_COOLDOWN_SECONDS - elapsedSec;
+      if (elapsedSec < requiredCooldown) {
+        const retryAfter = requiredCooldown - elapsedSec;
         return res.status(429).json({
           success: false,
           code: 'OTP_COOLDOWN',
           retry_after_seconds: retryAfter,
-          message: `Tunggu ${retryAfter} detik sebelum meminta kode verifikasi baru.`
+          send_count: recentCount,
+          max_sends: OTP_MAX_SENDS_PER_HOUR,
+          message: `Tunggu ${formatWaitDurationIndo(retryAfter)} sebelum mengirim ulang kode verifikasi.`
         });
       }
     }
@@ -213,16 +255,24 @@ async function sendRegisterOtp(req, res, next) {
     }
 
     const senderEmail = mailResult?.from || DEFAULT_SENDER_EMAIL;
+    const newSendCount = recentCount + 1;
+    const nextCooldownSeconds = getRequiredCooldownSeconds(newSendCount);
+
     return res.status(200).json({
       success: true,
       message: mailResult?.devMode
         ? `[Mode Dev] SMTP_PASS belum diatur — kode OTP dicetak di log terminal backend untuk ${cleanEmail}.`
-        : `Kode verifikasi 6 digit telah dikirim dari ${senderEmail} ke ${cleanEmail}. Periksa kotak masuk atau folder Spam Anda.`,
+        : newSendCount > 1
+          ? `Kode verifikasi baru (#${newSendCount}) telah dikirim ulang dari ${senderEmail} ke ${cleanEmail}.`
+          : `Kode verifikasi 6 digit telah dikirim dari ${senderEmail} ke ${cleanEmail}. Periksa kotak masuk atau folder Spam Anda.`,
       data: {
         email: cleanEmail,
         sender: senderEmail,
         expires_in_seconds: OTP_EXPIRES_MINUTES * 60,
-        cooldown_seconds: OTP_COOLDOWN_SECONDS,
+        expires_at: expiresAt.toISOString(),
+        cooldown_seconds: nextCooldownSeconds,
+        send_count: newSendCount,
+        max_sends: OTP_MAX_SENDS_PER_HOUR,
         dev_mode: Boolean(mailResult?.devMode)
       }
     });
