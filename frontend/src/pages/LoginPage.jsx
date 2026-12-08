@@ -62,7 +62,7 @@ export default function LoginPage() {
   return (
     <AuthLayout
       title="Masuk ke Akun"
-      subtitle="Gunakan email atau username terdaftar Anda"
+      subtitle="Masuk dengan akun Polinela Anda"
       badge="PORTAL MASUK"
     >
       <form onSubmit={handleSubmit} className="space-y-4">

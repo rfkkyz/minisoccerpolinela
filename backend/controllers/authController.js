@@ -184,9 +184,7 @@ async function sendRegisterOtp(req, res, next) {
         success: false,
         code: 'OTP_HOURLY_LIMIT',
         retry_after_seconds: retryAfter,
-        send_count: recentCount,
-        max_sends: OTP_MAX_SENDS_PER_HOUR,
-        message: `Batas pengiriman kode (${OTP_MAX_SENDS_PER_HOUR}x per jam) tercapai. Silakan coba lagi dalam ${formatWaitDurationIndo(retryAfter)}.`
+        message: `Terlalu banyak permintaan kode. Coba lagi dalam ${formatWaitDurationIndo(retryAfter)}.`
       });
     }
 
@@ -200,9 +198,7 @@ async function sendRegisterOtp(req, res, next) {
           success: false,
           code: 'OTP_COOLDOWN',
           retry_after_seconds: retryAfter,
-          send_count: recentCount,
-          max_sends: OTP_MAX_SENDS_PER_HOUR,
-          message: `Tunggu ${formatWaitDurationIndo(retryAfter)} sebelum mengirim ulang kode verifikasi.`
+          message: `Tunggu ${formatWaitDurationIndo(retryAfter)} untuk kirim ulang kode.`
         });
       }
     }
@@ -246,34 +242,26 @@ async function sendRegisterOtp(req, res, next) {
       console.error('❌ [EMAIL OTP ERROR]', mailErr);
       return res.status(mailErr.status || 503).json({
         success: false,
-        code: mailErr.code || 'EMAIL_SEND_FAILED',
-        message:
-          mailErr.code === 'SMTP_NOT_CONFIGURED'
-            ? mailErr.message
-            : `Gagal mengirim kode verifikasi dari ${DEFAULT_SENDER_EMAIL}. Pastikan konfigurasi SMTP App Password Gmail sudah benar lalu coba lagi.`
+        code: 'EMAIL_SEND_FAILED',
+        message: 'Gagal mengirim kode verifikasi. Silakan coba beberapa saat lagi.'
       });
     }
 
-    const senderEmail = mailResult?.from || DEFAULT_SENDER_EMAIL;
     const newSendCount = recentCount + 1;
     const nextCooldownSeconds = getRequiredCooldownSeconds(newSendCount);
 
     return res.status(200).json({
       success: true,
-      message: mailResult?.devMode
-        ? `[Mode Dev] SMTP_PASS belum diatur — kode OTP dicetak di log terminal backend untuk ${cleanEmail}.`
-        : newSendCount > 1
-          ? `Kode verifikasi baru (#${newSendCount}) telah dikirim ulang dari ${senderEmail} ke ${cleanEmail}.`
-          : `Kode verifikasi 6 digit telah dikirim dari ${senderEmail} ke ${cleanEmail}. Periksa kotak masuk atau folder Spam Anda.`,
+      message: newSendCount > 1
+        ? 'Kode verifikasi baru telah dikirim ke email Anda.'
+        : 'Kode verifikasi telah dikirim ke email Anda.',
       data: {
         email: cleanEmail,
-        sender: senderEmail,
         expires_in_seconds: OTP_EXPIRES_MINUTES * 60,
         expires_at: expiresAt.toISOString(),
         cooldown_seconds: nextCooldownSeconds,
         send_count: newSendCount,
-        max_sends: OTP_MAX_SENDS_PER_HOUR,
-        dev_mode: Boolean(mailResult?.devMode)
+        max_sends: OTP_MAX_SENDS_PER_HOUR
       }
     });
   } catch (err) {
@@ -370,7 +358,7 @@ async function verifyRegisterOtp(req, res, next) {
 
     return res.status(200).json({
       success: true,
-      message: 'Email kampus berhasil diverifikasi! Silakan lanjutkan pendaftaran akun.',
+      message: 'Email berhasil diverifikasi.',
       data: {
         email: cleanEmail,
         email_verification_token: verificationToken

@@ -80,7 +80,7 @@ export function SuperSummary() {
             
             <div className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-full bg-emerald-50/80 border border-emerald-300 text-[#0B7A3B] font-sans text-[10px] sm:text-xs font-bold shadow-xs self-start sm:self-auto">
               <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-[#12A150] animate-pulse" />
-              <span>SERVER &amp; CRON BERJALAN NORMAL</span>
+              <span>SISTEM AKTIF &amp; NORMAL</span>
             </div>
           </div>
 
@@ -92,8 +92,8 @@ export function SuperSummary() {
                 <Database className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2]" />
               </div>
               <div className="min-w-0">
-                <div className="text-slate-400 font-sans font-bold text-[9px] sm:text-[10px] uppercase tracking-wider truncate">DATABASE ENGINE</div>
-                <div className="font-sans font-bold text-xs sm:text-sm text-[var(--ink)] truncate">MariaDB InnoDB</div>
+                <div className="text-slate-400 font-sans font-bold text-[9px] sm:text-[10px] uppercase tracking-wider truncate">PENYIMPANAN DATA</div>
+                <div className="font-sans font-bold text-xs sm:text-sm text-[var(--ink)] truncate">Terhubung Normal</div>
               </div>
             </div>
 
@@ -103,7 +103,7 @@ export function SuperSummary() {
               </div>
               <div className="min-w-0">
                 <div className="text-slate-400 font-sans font-bold text-[9px] sm:text-[10px] uppercase tracking-wider truncate">SISTEM RESERVASI</div>
-                <div className="font-sans font-bold text-xs sm:text-sm text-[var(--ink)] truncate">Anti-Bentrok Terlindungi</div>
+                <div className="font-sans font-bold text-xs sm:text-sm text-[var(--ink)] truncate">Anti-Bentrok Aktif</div>
               </div>
             </div>
 
@@ -112,8 +112,8 @@ export function SuperSummary() {
                 <Server className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2]" />
               </div>
               <div className="min-w-0">
-                <div className="text-slate-400 font-sans font-bold text-[9px] sm:text-[10px] uppercase tracking-wider truncate">BACKEND SERVICE</div>
-                <div className="font-sans font-bold text-xs sm:text-sm text-[var(--ink)] truncate">Express • Node.js</div>
+                <div className="text-slate-400 font-sans font-bold text-[9px] sm:text-[10px] uppercase tracking-wider truncate">LAYANAN WEB</div>
+                <div className="font-sans font-bold text-xs sm:text-sm text-[var(--ink)] truncate">Online 24 Jam</div>
               </div>
             </div>
 
@@ -122,8 +122,8 @@ export function SuperSummary() {
                 <ShieldCheck className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2]" />
               </div>
               <div className="min-w-0">
-                <div className="text-slate-400 font-sans font-bold text-[9px] sm:text-[10px] uppercase tracking-wider truncate">ZONA WAKTU SISTEM</div>
-                <div className="font-sans font-bold text-xs sm:text-sm text-[var(--ink)] truncate">Asia/Jakarta (WIB)</div>
+                <div className="text-slate-400 font-sans font-bold text-[9px] sm:text-[10px] uppercase tracking-wider truncate">ZONA WAKTU</div>
+                <div className="font-sans font-bold text-xs sm:text-sm text-[var(--ink)] truncate">WIB (Lampung)</div>
               </div>
             </div>
 

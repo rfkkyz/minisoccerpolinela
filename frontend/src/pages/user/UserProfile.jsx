@@ -242,10 +242,10 @@ export function UserProfile() {
               <div className="space-y-4">
                 <div className="p-4 rounded-[16px] bg-emerald-50/80 border border-emerald-200 text-emerald-900 text-xs flex items-start gap-2.5">
                   <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  <div className="space-y-1">
-                    <div className="font-bold">Terverifikasi melalui Email Kampus Polinela</div>
+                  <div className="space-y-0.5">
+                    <div className="font-bold">Akun Kampus Terverifikasi</div>
                     <p className="text-emerald-800/90 leading-relaxed">
-                      Anda tidak perlu mengunggah foto KTM/ID Card di website. Cukup tunjukkan KTM/KTA fisik (minimal 5 orang civitas Polinela) kepada petugas saat tiba di lapangan.
+                      Tunjukkan KTM/KTA fisik saat tiba di lapangan untuk tarif Civitas Polinela.
                     </p>
                   </div>
                 </div>

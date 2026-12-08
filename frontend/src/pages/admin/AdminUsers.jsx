@@ -287,11 +287,9 @@ export function AdminUsers() {
                 </div>
               </div>
             ) : (
-              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 font-sans text-xs flex items-start gap-2">
-                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <span>
-                  Akun diverifikasi menggunakan <strong>kode OTP email kampus Polinela</strong> (tanpa unggah foto KTM). Verifikasi fisik dilakukan di lapangan saat check-in.
-                </span>
+              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 font-sans text-xs flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>Terverifikasi melalui email kampus Polinela.</span>
               </div>
             )}
 

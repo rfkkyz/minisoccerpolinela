@@ -1,18 +1,24 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { apiClient } from '../api';
 import { getErrorMessage } from '../utils/errorMessage';
-import { 
-  User, Mail, Phone, Lock, Eye, EyeOff, ArrowRight, 
-  FileText, CheckCircle2, ShieldCheck, Send, RefreshCw, Clock 
+import {
+  User, Mail, Phone, Lock, Eye, EyeOff, ArrowRight, ArrowLeft,
+  FileText, CheckCircle2, RefreshCw, Clock, Loader2
 } from 'lucide-react';
 import { AuthLayout } from '../components/layout/AuthLayout';
 import { Input } from '../components/ui/Input';
 import { Select } from '../components/ui/Select';
 import { Button } from '../components/ui/Button';
 
-const OTP_STORAGE_KEY = 'polisoccer_register_otp_v1';
+const OTP_STORAGE_KEY = 'polisoccer_register_otp_v2';
+const STEPS = [
+  { id: 1, label: 'Email' },
+  { id: 2, label: 'Kode' },
+  { id: 3, label: 'Data' },
+  { id: 4, label: 'Sandi' }
+];
 
 function formatClock(totalSeconds) {
   const s = Math.max(0, Math.floor(Number(totalSeconds) || 0));
@@ -27,7 +33,7 @@ function formatWaitLabel(totalSeconds) {
   const rem = s % 60;
   if (mins === 0) return `${rem} detik`;
   if (rem === 0) return `${mins} menit`;
-  return `${mins} menit ${rem} detik`;
+  return `${mins}m ${rem}d`;
 }
 
 export function RegisterPage() {
@@ -37,43 +43,70 @@ export function RegisterPage() {
 
   const queryParams = new URLSearchParams(location.search);
   const redirectUrl = queryParams.get('redirect') || null;
-  const initialCategory = queryParams.get('tier') || queryParams.get('category') || 'umum';
+  const initialCategory = queryParams.get('tier') || queryParams.get('category') || 'mahasiswa';
 
-  // Form State
-  const [name, setName] = useState('');
-  const [username, setUsername] = useState('');
+  // Wizard Step: 1 = Email | 2 = 6-Box OTP | 3 = Data Diri | 4 = Buat Sandi
+  const [step, setStep] = useState(1);
+
+  // Step 1: Email
   const [email, setEmail] = useState('');
-  const [whatsapp, setWhatsapp] = useState('');
   const [category, setCategory] = useState(
     ['mahasiswa', 'karyawan'].includes(initialCategory) ? initialCategory : 'mahasiswa'
   );
-  const [identityNumber, setIdentityNumber] = useState('');
 
-  // Email OTP Verification State (timestamp-based so timers stay accurate when switching to Gmail on mobile)
-  const [otpSent, setOtpSent] = useState(false);
+  // Step 2: 6-Box OTP
+  const [otpDigits, setOtpDigits] = useState(['', '', '', '', '', '']);
   const [otpSending, setOtpSending] = useState(false);
   const [otpVerifying, setOtpVerifying] = useState(false);
-  const [otpCode, setOtpCode] = useState('');
+  const [otpSuccessFlash, setOtpSuccessFlash] = useState(false);
   const [cooldownUntilMs, setCooldownUntilMs] = useState(0);
   const [expiresAtMs, setExpiresAtMs] = useState(0);
   const [nowTick, setNowTick] = useState(() => Date.now());
-  const [otpSendCount, setOtpSendCount] = useState(0);
-  const [otpMaxSends, setOtpMaxSends] = useState(5);
-  const [otpInfo, setOtpInfo] = useState('');
-  const [otpError, setOtpError] = useState('');
-  const [emailVerified, setEmailVerified] = useState(false);
   const [emailVerificationToken, setEmailVerificationToken] = useState('');
-  const [verifiedEmail, setVerifiedEmail] = useState('');
+  const otpInputRefs = useRef([]);
+  const verifyingLockRef = useRef(false);
 
+  // Step 3: Data Diri
+  const [name, setName] = useState('');
+  const [whatsapp, setWhatsapp] = useState('');
+  const [identityNumber, setIdentityNumber] = useState('');
+
+  // Step 4: Kata Sandi
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [agreeTerms, setAgreeTerms] = useState(false);
 
+  // Global feedback
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  // Restore active OTP countdown if user refreshes or switches tabs on mobile
+  const cleanEmail = (email || '').trim().toLowerCase();
+  const isStudentEmail = /^[^\s@]+@student\.polinela\.ac\.id$/.test(cleanEmail);
+  const isStaffEmail = /^[^\s@]+@polinela\.ac\.id$/.test(cleanEmail) && !isStudentEmail;
+  const isCampusEmailValid = isStudentEmail || isStaffEmail;
+
+  const otpCooldown = cooldownUntilMs > nowTick ? Math.ceil((cooldownUntilMs - nowTick) / 1000) : 0;
+  const otpExpiresLeft = expiresAtMs > nowTick ? Math.ceil((expiresAtMs - nowTick) / 1000) : 0;
+  const isOtpExpired = step === 2 && expiresAtMs > 0 && otpExpiresLeft === 0;
+
+  const clearStoredSession = () => {
+    try {
+      sessionStorage.removeItem(OTP_STORAGE_KEY);
+    } catch {
+      // Ignore
+    }
+  };
+
+  const saveStoredSession = (payload) => {
+    try {
+      sessionStorage.setItem(OTP_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Ignore
+    }
+  };
+
+  // Restore OTP session if mobile browser reloads while switching to email app
   useEffect(() => {
     try {
       const raw = sessionStorage.getItem(OTP_STORAGE_KEY);
@@ -81,34 +114,31 @@ export function RegisterPage() {
       const saved = JSON.parse(raw);
       if (!saved?.email) return;
       const now = Date.now();
-      const stillRelevant = (saved.expiresAtMs && saved.expiresAtMs > now) || (saved.cooldownUntilMs && saved.cooldownUntilMs > now);
-      if (stillRelevant) {
-        setEmail(saved.email);
-        if (saved.email.endsWith('@student.polinela.ac.id')) {
-          setCategory('mahasiswa');
-          const prefix = saved.email.split('@')[0];
-          if (/^[0-9]{8,12}$/.test(prefix)) setIdentityNumber((prev) => prev || prefix);
-        } else if (saved.email.endsWith('@polinela.ac.id')) {
-          setCategory('karyawan');
-        }
-        setOtpSent(true);
-        setCooldownUntilMs(Number(saved.cooldownUntilMs) || 0);
-        setExpiresAtMs(Number(saved.expiresAtMs) || 0);
-        setOtpSendCount(Number(saved.sendCount) || 1);
-        setOtpMaxSends(Number(saved.maxSends) || 5);
-        setOtpInfo(`Kode verifikasi 6 digit telah dikirim dari minsocpolinela@gmail.com ke ${saved.email}.`);
-      } else {
-        sessionStorage.removeItem(OTP_STORAGE_KEY);
+      const hasValidTimer =
+        (saved.expiresAtMs && saved.expiresAtMs > now) ||
+        (saved.cooldownUntilMs && saved.cooldownUntilMs > now);
+      if (!hasValidTimer) {
+        clearStoredSession();
+        return;
       }
+
+      setEmail(saved.email);
+      if (saved.email.endsWith('@student.polinela.ac.id')) {
+        setCategory('mahasiswa');
+        const prefix = saved.email.split('@')[0];
+        if (/^[0-9]{8,12}$/.test(prefix)) setIdentityNumber((prev) => prev || prefix);
+      } else if (saved.email.endsWith('@polinela.ac.id')) {
+        setCategory('karyawan');
+      }
+      setCooldownUntilMs(Number(saved.cooldownUntilMs) || 0);
+      setExpiresAtMs(Number(saved.expiresAtMs) || 0);
+      setStep(2);
     } catch {
-      // Ignore storage error
+      // Ignore
     }
   }, []);
 
-  const otpCooldown = cooldownUntilMs > nowTick ? Math.ceil((cooldownUntilMs - nowTick) / 1000) : 0;
-  const otpExpiresLeft = expiresAtMs > nowTick ? Math.ceil((expiresAtMs - nowTick) / 1000) : 0;
-  const isOtpExpired = otpSent && expiresAtMs > 0 && otpExpiresLeft === 0;
-
+  // Tick timer every second when on Step 2 with active countdown
   useEffect(() => {
     if (otpCooldown <= 0 && otpExpiresLeft <= 0) return;
     const timer = setInterval(() => {
@@ -117,34 +147,19 @@ export function RegisterPage() {
     return () => clearInterval(timer);
   }, [otpCooldown > 0, otpExpiresLeft > 0]);
 
-  const clearStoredOtp = () => {
-    try {
-      sessionStorage.removeItem(OTP_STORAGE_KEY);
-    } catch {
-      // Ignore
+  // Auto-focus first OTP box on entering Step 2
+  useEffect(() => {
+    if (step === 2) {
+      const t = setTimeout(() => {
+        otpInputRefs.current[0]?.focus();
+      }, 80);
+      return () => clearTimeout(t);
     }
-  };
-
-  const persistOtpState = (payload) => {
-    try {
-      sessionStorage.setItem(OTP_STORAGE_KEY, JSON.stringify(payload));
-    } catch {
-      // Ignore
-    }
-  };
-
-  const categoryOptions = [
-    { value: 'mahasiswa', label: 'Mahasiswa Polinela (@student.polinela.ac.id)' },
-    { value: 'karyawan', label: 'Karyawan / Dosen Polinela (@polinela.ac.id)' }
-  ];
-
-  const cleanEmailLower = (email || '').trim().toLowerCase();
-  const isCampusEmailValid =
-    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmailLower) &&
-    (cleanEmailLower.endsWith('@student.polinela.ac.id') || cleanEmailLower.endsWith('@polinela.ac.id'));
+  }, [step]);
 
   const handleEmailChange = (val) => {
     setEmail(val);
+    setError('');
     const lower = val.trim().toLowerCase();
     if (lower.endsWith('@student.polinela.ac.id')) {
       setCategory('mahasiswa');
@@ -155,75 +170,53 @@ export function RegisterPage() {
     } else if (lower.endsWith('@polinela.ac.id')) {
       setCategory('karyawan');
     }
-    if (lower !== verifiedEmail) {
-      setEmailVerified(false);
-      setEmailVerificationToken('');
-      setOtpSent(false);
-      setOtpCode('');
-      setCooldownUntilMs(0);
-      setExpiresAtMs(0);
-      setOtpSendCount(0);
-      setOtpInfo('');
-      setOtpError('');
-      clearStoredOtp();
-    }
   };
 
-  const handleResetEmail = () => {
-    setEmailVerified(false);
-    setEmailVerificationToken('');
-    setVerifiedEmail('');
-    setOtpSent(false);
-    setOtpCode('');
-    setCooldownUntilMs(0);
-    setExpiresAtMs(0);
-    setOtpSendCount(0);
-    setOtpInfo('');
-    setOtpError('');
-    clearStoredOtp();
-  };
-
-  const handleSendOtp = async () => {
+  // Request OTP (used both on Step 1 "Lanjut" and Step 2 "Kirim Ulang")
+  const requestOtp = async (isResend = false) => {
     setError('');
-    setOtpError('');
-    setOtpInfo('');
-
     if (!isCampusEmailValid) {
-      setOtpError('Masukkan alamat email kampus Polinela yang valid (@student.polinela.ac.id atau @polinela.ac.id).');
+      setError('Gunakan email kampus @student.polinela.ac.id atau @polinela.ac.id.');
       return;
     }
 
     setOtpSending(true);
     try {
-      const res = await apiClient.auth.sendRegisterOtp(cleanEmailLower);
+      const res = await apiClient.auth.sendRegisterOtp(cleanEmail);
       const now = Date.now();
       const cooldownSec = Number(res?.data?.cooldown_seconds) || 60;
       const expiresSec = Number(res?.data?.expires_in_seconds) || 600;
-      const nextSendCount = Number(res?.data?.send_count) || (otpSendCount + 1);
-      const maxSends = Number(res?.data?.max_sends) || 5;
       const nextCooldownUntil = now + cooldownSec * 1000;
       const nextExpiresAt = res?.data?.expires_at
         ? new Date(res.data.expires_at).getTime()
         : now + expiresSec * 1000;
 
       setNowTick(now);
-      setOtpSent(true);
-      setOtpCode('');
       setCooldownUntilMs(nextCooldownUntil);
       setExpiresAtMs(nextExpiresAt);
-      setOtpSendCount(nextSendCount);
-      setOtpMaxSends(maxSends);
-      setOtpInfo(
-        res?.message ||
-          `Kode verifikasi 6 digit telah dikirim dari minsocpolinela@gmail.com ke ${cleanEmailLower}.`
-      );
-      persistOtpState({
-        email: cleanEmailLower,
+      setOtpDigits(['', '', '', '', '', '']);
+      setOtpSuccessFlash(false);
+
+      if (isStudentEmail) {
+        setCategory('mahasiswa');
+        const prefix = cleanEmail.split('@')[0];
+        if (/^[0-9]{8,12}$/.test(prefix) && !identityNumber) {
+          setIdentityNumber(prefix);
+        }
+      } else {
+        setCategory('karyawan');
+      }
+
+      saveStoredSession({
+        email: cleanEmail,
         cooldownUntilMs: nextCooldownUntil,
-        expiresAtMs: nextExpiresAt,
-        sendCount: nextSendCount,
-        maxSends
+        expiresAtMs: nextExpiresAt
       });
+
+      setStep(2);
+      if (isResend) {
+        setTimeout(() => otpInputRefs.current[0]?.focus(), 60);
+      }
     } catch (err) {
       const errData = err?.response?.data;
       const retrySec = Number(errData?.retry_after_seconds || 0);
@@ -232,131 +225,219 @@ export function RegisterPage() {
         const nextCooldownUntil = now + retrySec * 1000;
         setNowTick(now);
         setCooldownUntilMs(nextCooldownUntil);
-        setOtpSent(true);
-        if (errData?.send_count) setOtpSendCount(Number(errData.send_count));
-        if (errData?.max_sends) setOtpMaxSends(Number(errData.max_sends));
-        persistOtpState({
-          email: cleanEmailLower,
-          cooldownUntilMs: nextCooldownUntil,
-          expiresAtMs,
-          sendCount: Number(errData?.send_count) || otpSendCount || 1,
-          maxSends: Number(errData?.max_sends) || otpMaxSends
-        });
+        if (errData?.code === 'OTP_COOLDOWN' && step === 1) {
+          // Existing OTP still valid — let user go directly to Step 2
+          setStep(2);
+        }
       }
-      setOtpError(getErrorMessage(err));
+      setError(getErrorMessage(err));
     } finally {
       setOtpSending(false);
     }
   };
 
-  const handleVerifyOtp = async () => {
-    setOtpError('');
+  const handleStep1Submit = (e) => {
+    e.preventDefault();
+    requestOtp(false);
+  };
+
+  // Auto-verify when all 6 boxes are filled
+  const verifyOtpString = async (codeStr) => {
+    if (verifyingLockRef.current || codeStr.length !== 6) return;
     if (isOtpExpired) {
-      setOtpError('Kode verifikasi sudah kedaluwarsa. Klik "Kirim Ulang Kode" untuk mendapatkan kode baru.');
-      return;
-    }
-    const digits = (otpCode || '').replace(/\D/g, '').trim();
-    if (digits.length !== 6) {
-      setOtpError('Masukkan 6 digit kode verifikasi yang dikirim ke email kampus Anda.');
+      setError('Kode sudah kedaluwarsa. Klik Kirim Ulang Kode.');
       return;
     }
 
+    verifyingLockRef.current = true;
     setOtpVerifying(true);
+    setError('');
+
     try {
-      const res = await apiClient.auth.verifyRegisterOtp(cleanEmailLower, digits);
+      const res = await apiClient.auth.verifyRegisterOtp(cleanEmail, codeStr);
       const token = res?.data?.email_verification_token;
       if (token) {
         setEmailVerificationToken(token);
-        setEmailVerified(true);
-        setVerifiedEmail(cleanEmailLower);
-        setOtpInfo('Email kampus berhasil diverifikasi.');
-        setOtpError('');
-        clearStoredOtp();
+        setOtpSuccessFlash(true);
+        clearStoredSession();
+        setTimeout(() => {
+          setOtpSuccessFlash(false);
+          setStep(3);
+        }, 450);
       }
     } catch (err) {
-      setOtpError(getErrorMessage(err));
+      setError(getErrorMessage(err));
+      setOtpDigits(['', '', '', '', '', '']);
+      setTimeout(() => otpInputRefs.current[0]?.focus(), 50);
     } finally {
       setOtpVerifying(false);
+      verifyingLockRef.current = false;
     }
   };
 
-  const handleSubmit = async (e) => {
+  const handleOtpInputChange = (index, rawValue) => {
+    if (otpVerifying || otpSuccessFlash || isOtpExpired) return;
+    const onlyDigits = String(rawValue || '').replace(/\D/g, '');
+    setError('');
+
+    if (!onlyDigits) {
+      const next = [...otpDigits];
+      next[index] = '';
+      setOtpDigits(next);
+      return;
+    }
+
+    // Handle paste or OS autofill into a single box
+    if (onlyDigits.length > 1) {
+      const next = [...otpDigits];
+      for (let i = 0; i < 6; i++) {
+        if (i >= index && onlyDigits[i - index]) {
+          next[i] = onlyDigits[i - index];
+        } else if (index === 0 && onlyDigits[i]) {
+          next[i] = onlyDigits[i];
+        }
+      }
+      setOtpDigits(next);
+      const lastFilled = Math.min(5, index + onlyDigits.length - 1);
+      otpInputRefs.current[lastFilled]?.focus();
+      const joined = next.join('');
+      if (joined.length === 6) {
+        verifyOtpString(joined);
+      }
+      return;
+    }
+
+    const next = [...otpDigits];
+    next[index] = onlyDigits;
+    setOtpDigits(next);
+
+    if (index < 5) {
+      otpInputRefs.current[index + 1]?.focus();
+    }
+
+    const joined = next.join('');
+    if (joined.length === 6) {
+      verifyOtpString(joined);
+    }
+  };
+
+  const handleOtpKeyDown = (index, e) => {
+    if (e.key === 'Backspace') {
+      if (!otpDigits[index] && index > 0) {
+        e.preventDefault();
+        const next = [...otpDigits];
+        next[index - 1] = '';
+        setOtpDigits(next);
+        otpInputRefs.current[index - 1]?.focus();
+      }
+    } else if (e.key === 'ArrowLeft' && index > 0) {
+      e.preventDefault();
+      otpInputRefs.current[index - 1]?.focus();
+    } else if (e.key === 'ArrowRight' && index < 5) {
+      e.preventDefault();
+      otpInputRefs.current[index + 1]?.focus();
+    }
+  };
+
+  const handleOtpPaste = (e) => {
+    e.preventDefault();
+    if (otpVerifying || otpSuccessFlash || isOtpExpired) return;
+    const pasted = (e.clipboardData?.getData('text') || '').replace(/\D/g, '').slice(0, 6);
+    if (!pasted) return;
+    setError('');
+    const next = ['', '', '', '', '', ''];
+    for (let i = 0; i < pasted.length; i++) {
+      next[i] = pasted[i];
+    }
+    setOtpDigits(next);
+    const focusIdx = Math.min(5, pasted.length - 1);
+    otpInputRefs.current[focusIdx]?.focus();
+    if (pasted.length === 6) {
+      verifyOtpString(pasted);
+    }
+  };
+
+  const handleBackToEmail = () => {
+    setError('');
+    setOtpDigits(['', '', '', '', '', '']);
+    setEmailVerificationToken('');
+    setCooldownUntilMs(0);
+    setExpiresAtMs(0);
+    clearStoredSession();
+    setStep(1);
+  };
+
+  // Step 3 -> Step 4 validation
+  const handleStep3Submit = (e) => {
     e.preventDefault();
     setError('');
 
-    if (!isCampusEmailValid) {
-      setError(
-        'Pendaftaran akun khusus Civitas Polinela menggunakan email kampus (@student.polinela.ac.id atau @polinela.ac.id). Untuk masyarakat Umum, silakan klik tombol "Booking Umum" di atas.'
-      );
-      return;
-    }
-
-    const cleanOtpDigits = (otpCode || '').replace(/\D/g, '').trim();
-    if (!emailVerificationToken && cleanOtpDigits.length !== 6) {
-      setError(
-        'Email kampus wajib diverifikasi terlebih dahulu. Klik tombol "Kirim Kode" lalu masukkan 6 digit kode yang dikirim dari minsocpolinela@gmail.com.'
-      );
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      setError('Konfirmasi kata sandi tidak cocok.');
+    if (name.trim().length < 2) {
+      setError('Nama lengkap minimal 2 karakter.');
       return;
     }
 
     const cleanPhone = (whatsapp || '').replace(/\D/g, '');
-    if (!cleanPhone) {
-      setError('Nomor WhatsApp wajib diisi.');
-      return;
-    }
     if (!/^(08|628)[0-9]{8,12}$/.test(cleanPhone)) {
-      setError('Nomor WhatsApp tidak valid. Format: 08xx atau 628xx dengan panjang 10-14 digit angka.');
+      setError('Nomor WhatsApp tidak valid (contoh: 081234567890).');
       return;
     }
 
+    const cleanId = (identityNumber || '').trim();
+    if (category === 'mahasiswa' && !/^[0-9]{8,12}$/.test(cleanId)) {
+      setError('NPM harus berupa 8–12 digit angka.');
+      return;
+    }
+    if (category === 'karyawan' && !/^[A-Za-z0-9.\-\s]{6,20}$/.test(cleanId)) {
+      setError('NIP / ID Pegawai harus berupa 6–20 karakter.');
+      return;
+    }
+
+    setStep(4);
+  };
+
+  // Step 4 -> Final Register
+  const handleFinalSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+
+    if (password.length < 8) {
+      setError('Kata sandi minimal 8 karakter.');
+      return;
+    }
+    if (!/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
+      setError('Kata sandi harus mengandung huruf dan angka.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('Konfirmasi kata sandi tidak cocok.');
+      return;
+    }
     if (!agreeTerms) {
-      setError('Anda harus menyetujui syarat & ketentuan reservasi.');
+      setError('Centang persetujuan ketentuan terlebih dahulu.');
       return;
     }
-
-    if (category !== 'umum') {
-      const cleanId = (identityNumber || '').trim();
-      if (!cleanId) {
-        setError(`Kategori ${category === 'mahasiswa' ? 'Mahasiswa' : 'Karyawan'} wajib mengisi nomor identitas (${category === 'mahasiswa' ? 'NPM' : 'NIP'}).`);
-        return;
-      }
-      if (category === 'mahasiswa' && !/^[0-9]{8,12}$/.test(cleanId)) {
-        setError('NPM Mahasiswa harus berupa 8-12 digit angka.');
-        return;
-      }
-      if (category === 'karyawan' && !/^[A-Za-z0-9\.\-\s]{6,20}$/.test(cleanId)) {
-        setError('NIP/NIK Karyawan harus berupa 6-20 karakter.');
-        return;
-      }
+    if (!emailVerificationToken) {
+      setError('Sesi verifikasi email habis. Ulangi dari awal.');
+      setStep(1);
+      return;
     }
 
     setLoading(true);
-
     try {
+      const cleanPhone = (whatsapp || '').replace(/\D/g, '');
       const formData = new FormData();
-      formData.append('name', name);
-      formData.append('username', username || email.split('@')[0]);
-      formData.append('email', cleanEmailLower);
+      formData.append('name', name.trim());
+      formData.append('username', cleanEmail.split('@')[0]);
+      formData.append('email', cleanEmail);
       formData.append('whatsapp', cleanPhone);
       formData.append('category', category);
+      formData.append('identity_number', identityNumber.trim());
       formData.append('password', password);
-      if (emailVerificationToken) {
-        formData.append('email_verification_token', emailVerificationToken);
-      } else if (cleanOtpDigits.length === 6) {
-        formData.append('otp_code', cleanOtpDigits);
-      }
-
-      if (category !== 'umum') {
-        formData.append('identity_number', identityNumber.trim());
-      }
+      formData.append('email_verification_token', emailVerificationToken);
 
       await register(formData);
-      clearStoredOtp();
+      clearStoredSession();
 
       if (redirectUrl) {
         navigate(redirectUrl);
@@ -364,264 +445,351 @@ export function RegisterPage() {
         navigate('/dashboard');
       }
     } catch (err) {
+      const code = err?.response?.data?.code;
       setError(getErrorMessage(err));
+      if (code && code.startsWith('EMAIL_VERIFICATION')) {
+        setStep(1);
+      }
     } finally {
       setLoading(false);
     }
   };
 
+  const hasMinLength = password.length >= 8;
+  const hasLetterAndDigit = /[A-Za-z]/.test(password) && /[0-9]/.test(password);
+
+  const headerMeta = {
+    1: {
+      title: 'Daftar Akun',
+      subtitle: 'Masukkan email kampus Polinela Anda'
+    },
+    2: {
+      title: 'Verifikasi Kode',
+      subtitle: 'Masukkan 6 digit kode dari email Anda'
+    },
+    3: {
+      title: 'Data Diri',
+      subtitle: 'Lengkapi identitas akun Anda'
+    },
+    4: {
+      title: 'Buat Kata Sandi',
+      subtitle: 'Langkah terakhir untuk membuat akun'
+    }
+  }[step];
+
   return (
     <AuthLayout
-      title="Daftar Akun Polinela"
-      subtitle="Khusus email kampus @student.polinela.ac.id / @polinela.ac.id dengan verifikasi kode OTP"
-      badge="CIVITAS POLINELA"
-      className="max-w-[560px]"
+      title={headerMeta.title}
+      subtitle={headerMeta.subtitle}
+      badge={`LANGKAH ${step} DARI 4`}
+      className="max-w-[460px]"
     >
-      {/* Shortcut Banner for Masyarakat Umum (No Login Needed!) */}
-      <div className="mb-4 px-3.5 py-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-emerald-900">
-          Masyarakat Umum? Langsung pesan tanpa akun.
-        </span>
-        <Link
-          to="/booking"
-          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#0F7D55] hover:bg-[#0B6644] text-white font-bold text-xs shrink-0 transition-colors"
-        >
-          <span>Booking Umum</span>
-          <ArrowRight className="w-3.5 h-3.5" />
-        </Link>
+      {/* Clean 4-Step Progress Bar */}
+      <div className="mb-5">
+        <div className="grid grid-cols-4 gap-1.5">
+          {STEPS.map((s) => {
+            const isDone = step > s.id;
+            const isActive = step === s.id;
+            return (
+              <div key={s.id} className="space-y-1">
+                <div
+                  className={`h-1.5 rounded-full transition-all duration-300 ${
+                    isDone
+                      ? 'bg-[#12A150]'
+                      : isActive
+                        ? 'bg-[#0F7D55]'
+                        : 'bg-slate-200'
+                  }`}
+                />
+                <div
+                  className={`text-[10px] font-mono uppercase tracking-wider text-center font-bold ${
+                    isActive
+                      ? 'text-[#0F7D55]'
+                      : isDone
+                        ? 'text-emerald-700'
+                        : 'text-slate-400'
+                  }`}
+                >
+                  {s.label}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {error && (
-          <div className="p-3.5 rounded-[12px] bg-rose-50 border border-rose-200 text-[var(--danger)] text-xs font-medium flex items-start gap-2">
-            <span className="text-sm leading-none shrink-0">⚠</span>
-            <span>{error}</span>
-          </div>
-        )}
+      {error && (
+        <div className="mb-4 p-3 rounded-[12px] bg-rose-50 border border-rose-200 text-[var(--danger)] text-xs font-medium flex items-start gap-2 animate-in fade-in duration-150">
+          <span className="text-sm leading-none shrink-0">⚠</span>
+          <span>{error}</span>
+        </div>
+      )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      {/* ==================== STEP 1: EMAIL KAMPUS ==================== */}
+      {step === 1 && (
+        <form onSubmit={handleStep1Submit} className="space-y-4 animate-in fade-in duration-200">
+          <div className="px-3.5 py-2.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-emerald-900">
+              Masyarakat Umum? Pesan tanpa akun.
+            </span>
+            <Link
+              to="/booking"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#0F7D55] hover:bg-[#0B6644] text-white font-bold text-xs shrink-0 transition-colors"
+            >
+              <span>Booking Umum</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+
+          <Input
+            label="Email Kampus Polinela"
+            type="email"
+            required
+            autoFocus
+            placeholder="npm@student.polinela.ac.id"
+            icon={Mail}
+            value={email}
+            onChange={(e) => handleEmailChange(e.target.value)}
+            hint="Gunakan @student.polinela.ac.id atau @polinela.ac.id"
+          />
+
+          {isCampusEmailValid && (
+            <div className="px-3 py-2 rounded-xl bg-emerald-50/80 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>Terdeteksi sebagai {isStudentEmail ? 'Mahasiswa Polinela' : 'Karyawan / Dosen Polinela'}</span>
+            </div>
+          )}
+
+          <Button
+            type="submit"
+            variant="accent"
+            size="lg"
+            block
+            loading={otpSending}
+            disabled={!isCampusEmailValid || otpSending}
+            iconRight={<ArrowRight className="w-4 h-4" />}
+          >
+            Lanjut
+          </Button>
+
+          <div className="pt-4 text-center border-t border-[var(--line)]">
+            <p className="text-xs text-[var(--ink-2)]">
+              Sudah punya akun?{' '}
+              <Link
+                to="/login"
+                className="font-bold text-[var(--accent-strong)] hover:underline"
+              >
+                Masuk
+              </Link>
+            </p>
+          </div>
+        </form>
+      )}
+
+      {/* ==================== STEP 2: KODE OTP 6 KOTAK (FULL FOCUS) ==================== */}
+      {step === 2 && (
+        <div className="space-y-5 animate-in fade-in duration-200">
+          <div className="text-center space-y-1">
+            <p className="text-xs text-[var(--ink-2)]">
+              Kode 6 digit telah dikirim ke
+            </p>
+            <div className="font-mono text-sm font-bold text-[var(--ink)] break-all">
+              {cleanEmail}
+            </div>
+          </div>
+
+          {/* 6 Separate OTP Boxes */}
+          <div className="space-y-3">
+            <div
+              className="flex items-center justify-center gap-2 sm:gap-2.5"
+              onPaste={handleOtpPaste}
+            >
+              {otpDigits.map((digit, idx) => (
+                <input
+                  key={idx}
+                  ref={(el) => {
+                    otpInputRefs.current[idx] = el;
+                  }}
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete={idx === 0 ? 'one-time-code' : 'off'}
+                  maxLength={1}
+                  disabled={otpVerifying || otpSuccessFlash || isOtpExpired}
+                  value={digit}
+                  onChange={(e) => handleOtpInputChange(idx, e.target.value)}
+                  onKeyDown={(e) => handleOtpKeyDown(idx, e)}
+                  aria-label={`Digit kode ${idx + 1}`}
+                  className={`w-11 h-12 sm:w-12 sm:h-14 rounded-2xl border-2 text-center font-mono text-xl sm:text-2xl font-extrabold outline-none transition-all duration-150 ${
+                    otpSuccessFlash
+                      ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                      : isOtpExpired
+                        ? 'border-rose-200 bg-slate-100 text-slate-400 cursor-not-allowed'
+                        : digit
+                          ? 'border-[#12A150] bg-emerald-50/40 text-[var(--ink)] shadow-xs'
+                          : 'border-[var(--line-strong)] bg-white text-[var(--ink)] focus:border-[#12A150] focus:ring-4 focus:ring-emerald-500/15'
+                  }`}
+                />
+              ))}
+            </div>
+
+            {/* Auto-Verify Status */}
+            {otpVerifying && (
+              <div className="flex items-center justify-center gap-2 text-xs font-semibold text-[#0F7D55]">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Memverifikasi kode...</span>
+              </div>
+            )}
+
+            {otpSuccessFlash && (
+              <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-emerald-700">
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Kode benar! Melanjutkan...</span>
+              </div>
+            )}
+
+            {/* Validity Countdown Pill */}
+            {!otpSuccessFlash && expiresAtMs > 0 && (
+              <div className="flex justify-center">
+                <span
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-mono text-[11px] font-bold border ${
+                    isOtpExpired
+                      ? 'bg-rose-50 text-rose-700 border-rose-200'
+                      : otpExpiresLeft <= 120
+                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                        : 'bg-slate-50 text-slate-600 border-slate-200'
+                  }`}
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>{isOtpExpired ? 'Kode kedaluwarsa' : `Berlaku ${formatClock(otpExpiresLeft)}`}</span>
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Resend Control */}
+          <div className="p-3.5 rounded-2xl bg-[var(--paper-2)] border border-[var(--line)] text-center space-y-2">
+            <p className="text-[11px] text-[var(--ink-3)]">
+              Belum masuk? Cek folder <strong>Spam</strong> di email Anda.
+            </p>
+            {otpCooldown > 0 ? (
+              <div className="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-slate-600">
+                <Clock className="w-3.5 h-3.5 text-amber-600" />
+                <span>Kirim ulang dalam {formatWaitLabel(otpCooldown)}</span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={otpSending}
+                onClick={() => requestOtp(true)}
+                className="inline-flex items-center gap-1.5 font-bold text-xs text-[#0F7D55] hover:text-[#0A5C3E] hover:underline disabled:opacity-50 cursor-pointer"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${otpSending ? 'animate-spin' : ''}`} />
+                <span>{otpSending ? 'Mengirim ulang...' : 'Kirim Ulang Kode'}</span>
+              </button>
+            )}
+          </div>
+
+          <div className="text-center pt-1">
+            <button
+              type="button"
+              onClick={handleBackToEmail}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Ubah email</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== STEP 3: DATA DIRI ==================== */}
+      {step === 3 && (
+        <form onSubmit={handleStep3Submit} className="space-y-4 animate-in fade-in duration-200">
+          <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span className="truncate">{cleanEmail}</span>
+          </div>
+
           <Input
             label="Nama Lengkap"
             type="text"
             required
-            placeholder="Rifki Rangga Saputra"
+            autoFocus
+            placeholder="Nama lengkap sesuai identitas"
             icon={User}
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value);
+              setError('');
+            }}
           />
 
           <Input
-            label="No. WhatsApp"
+            label="Nomor WhatsApp"
             type="tel"
             required
             placeholder="081234567890"
             icon={Phone}
             value={whatsapp}
-            onChange={(e) => setWhatsapp(e.target.value.replace(/\D/g, ''))}
-            hint="Format: 08xx / 628xx (10-14 digit)"
+            onChange={(e) => {
+              setWhatsapp(e.target.value.replace(/\D/g, ''));
+              setError('');
+            }}
           />
-        </div>
 
-        {/* Email Kampus + Autentifikasi Kode OTP */}
-        <div className="p-3.5 sm:p-4 rounded-[16px] bg-[var(--paper-2)]/70 border border-[var(--line-strong)] space-y-3">
-          <div className="space-y-1.5">
-            <div className="flex flex-col sm:flex-row sm:items-end gap-2.5">
-              <div className="flex-1 min-w-0">
-                <Input
-                  label="Email Kampus Polinela"
-                  type="email"
-                  required
-                  disabled={emailVerified || otpSent}
-                  placeholder="npm@student.polinela.ac.id"
-                  icon={Mail}
-                  value={email}
-                  onChange={(e) => handleEmailChange(e.target.value)}
-                />
-              </div>
-
-              {!emailVerified && !otpSent ? (
-                <Button
-                  type="button"
-                  variant="accent"
-                  size="md"
-                  loading={otpSending}
-                  disabled={!isCampusEmailValid || otpSending}
-                  onClick={handleSendOtp}
-                  icon={<Send className="w-3.5 h-3.5" />}
-                  className="h-12 shrink-0 whitespace-nowrap"
-                >
-                  Kirim Kode
-                </Button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={handleResetEmail}
-                  className="h-12 px-3.5 rounded-[12px] border border-slate-300 bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold shrink-0 cursor-pointer"
-                >
-                  Ganti Email
-                </button>
-              )}
-            </div>
-
-            {!emailVerified && !otpSent && (
-              <p className="text-[11px] text-[var(--ink-3)]">
-                Wajib <strong>@student.polinela.ac.id</strong> atau <strong>@polinela.ac.id</strong>. Kode OTP 6 digit dikirim dari <strong>minsocpolinela@gmail.com</strong>.
-              </p>
-            )}
-          </div>
-
-          {emailVerified ? (
-            <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>Email kampus terverifikasi ({verifiedEmail})</span>
-            </div>
-          ) : (
-            <>
-              {otpInfo && (
-                <div className="px-3 py-2 rounded-xl bg-emerald-50/90 border border-emerald-200 text-emerald-900 text-xs leading-relaxed">
-                  {otpInfo}
-                </div>
-              )}
-
-              {otpError && (
-                <div className="px-3 py-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
-                  ⚠ {otpError}
-                </div>
-              )}
-
-              {otpSent && (
-                <div className="pt-1 space-y-2.5 animate-in fade-in duration-200">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-2)]">
-                      Kode Verifikasi 6 Digit * {otpSendCount > 0 && <span className="text-[var(--ink-3)]">({otpSendCount}/{otpMaxSends})</span>}
-                    </label>
-
-                    {expiresAtMs > 0 && (
-                      <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full font-mono text-[11px] font-bold border ${
-                          isOtpExpired
-                            ? 'bg-rose-50 text-rose-700 border-rose-200'
-                            : otpExpiresLeft <= 120
-                              ? 'bg-amber-50 text-amber-800 border-amber-200'
-                              : 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                        }`}
-                      >
-                        <Clock className="w-3 h-3" />
-                        <span>{isOtpExpired ? 'Kode kedaluwarsa' : `Berlaku ${formatClock(otpExpiresLeft)}`}</span>
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      maxLength={6}
-                      disabled={isOtpExpired}
-                      placeholder="000000"
-                      value={otpCode}
-                      onChange={(e) => {
-                        setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6));
-                        setOtpError('');
-                      }}
-                      className="flex-1 px-4 py-2.5 rounded-xl border border-[var(--line-strong)] bg-white text-center font-mono text-base font-extrabold tracking-[0.35em] text-[var(--ink)] outline-none focus:border-[var(--accent-strong)] focus:ring-2 focus:ring-emerald-500/20 disabled:bg-slate-100 disabled:text-slate-400"
-                    />
-                    <Button
-                      type="button"
-                      variant="primary"
-                      size="md"
-                      loading={otpVerifying}
-                      disabled={otpCode.length !== 6 || otpVerifying || isOtpExpired}
-                      onClick={handleVerifyOtp}
-                      icon={<ShieldCheck className="w-4 h-4" />}
-                      className="shrink-0 whitespace-nowrap"
-                    >
-                      Verifikasi Kode
-                    </Button>
-                  </div>
-
-                  {/* Resend OTP Footer Bar with Progressive Cooldown Timer */}
-                  <div className="pt-2 border-t border-[var(--line)] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                    <span className="text-[11px] text-[var(--ink-3)] leading-snug">
-                      {isOtpExpired
-                        ? 'Masa berlaku habis. Kirim ulang untuk kode baru.'
-                        : 'Belum masuk? Cek folder Spam / Promosi di email kampus.'}
-                    </span>
-
-                    {otpCooldown > 0 ? (
-                      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-bold text-slate-600 bg-white px-2.5 py-1 rounded-lg border border-slate-200 shrink-0 self-start sm:self-auto">
-                        <Clock className="w-3 h-3 text-amber-600" />
-                        <span>Kirim ulang dalam {formatWaitLabel(otpCooldown)}</span>
-                      </span>
-                    ) : otpSendCount >= otpMaxSends ? (
-                      <span className="font-mono text-[11px] font-bold text-amber-700 shrink-0">
-                        Batas {otpMaxSends}/{otpMaxSends} kirim per jam tercapai
-                      </span>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={otpSending}
-                        onClick={handleSendOtp}
-                        className="inline-flex items-center gap-1.5 font-bold text-xs text-[#0F7D55] hover:text-[#0A5C3E] hover:underline disabled:opacity-50 shrink-0 self-start sm:self-auto cursor-pointer"
-                      >
-                        <RefreshCw className={`w-3.5 h-3.5 ${otpSending ? 'animate-spin' : ''}`} />
-                        <span>{otpSending ? 'Mengirim ulang...' : 'Kirim Ulang Kode'}</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-
-        <Select
-          label="Kategori Akun"
-          required
-          options={categoryOptions}
-          value={category}
-          onChange={(val) => setCategory(val)}
-        />
-
-        {category !== 'umum' && (
-          <div className="p-4 rounded-[16px] bg-[var(--surface-tint)] border border-[var(--line-strong)] space-y-2.5 animate-in fade-in duration-200">
-            <div className="text-xs font-mono font-semibold text-[var(--accent-strong)] uppercase">
-              Identitas {category === 'mahasiswa' ? 'Mahasiswa Polinela' : 'Karyawan / Dosen Polinela'}
-            </div>
-
-            <Input
-              label={category === 'mahasiswa' ? 'NPM (Nomor Pokok Mahasiswa)' : 'NIP / ID Pegawai'}
-              type="text"
+          {isStaffEmail && (
+            <Select
+              label="Kategori"
               required
-              placeholder={category === 'mahasiswa' ? 'Contoh: 21753000' : 'Contoh: 198805120001'}
-              icon={FileText}
-              value={identityNumber}
-              onChange={(e) => setIdentityNumber(e.target.value)}
-              hint="Tidak perlu upload foto KTM/KTA — cukup verifikasi kode OTP email kampus & tunjukkan kartu fisik saat di lapangan."
+              options={[
+                { value: 'karyawan', label: 'Karyawan / Dosen Polinela' },
+                { value: 'mahasiswa', label: 'Mahasiswa Polinela' }
+              ]}
+              value={category}
+              onChange={(val) => setCategory(val)}
             />
-          </div>
-        )}
+          )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <Input
+            label={category === 'mahasiswa' ? 'NPM' : 'NIP / ID Pegawai'}
+            type="text"
+            required
+            placeholder={category === 'mahasiswa' ? 'Contoh: 21753000' : 'Contoh: 198805120001'}
+            icon={FileText}
+            value={identityNumber}
+            onChange={(e) => {
+              setIdentityNumber(e.target.value);
+              setError('');
+            }}
+          />
+
+          <Button
+            type="submit"
+            variant="accent"
+            size="lg"
+            block
+            iconRight={<ArrowRight className="w-4 h-4" />}
+          >
+            Lanjut Buat Sandi
+          </Button>
+        </form>
+      )}
+
+      {/* ==================== STEP 4: BUAT KATA SANDI ==================== */}
+      {step === 4 && (
+        <form onSubmit={handleFinalSubmit} className="space-y-4 animate-in fade-in duration-200">
           <Input
             label="Kata Sandi"
             type={showPassword ? 'text' : 'password'}
             required
+            autoFocus
             placeholder="Minimal 8 karakter"
             icon={Lock}
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-
-          <Input
-            label="Konfirmasi Sandi"
-            type={showPassword ? 'text' : 'password'}
-            required
-            placeholder="Ulangi kata sandi"
-            icon={Lock}
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              setError('');
+            }}
             iconRight={
               <button
                 type="button"
@@ -632,22 +800,42 @@ export function RegisterPage() {
               </button>
             }
           />
-        </div>
 
-        <div className="pt-2 flex items-start gap-2.5">
-          <input
-            type="checkbox"
-            id="agreeTerms"
-            checked={agreeTerms}
-            onChange={(e) => setAgreeTerms(e.target.checked)}
-            className="mt-0.5 rounded border-[var(--line-strong)] text-[var(--accent-strong)] focus:ring-[var(--accent-strong)]"
+          <Input
+            label="Konfirmasi Kata Sandi"
+            type={showPassword ? 'text' : 'password'}
+            required
+            placeholder="Ulangi kata sandi"
+            icon={Lock}
+            value={confirmPassword}
+            onChange={(e) => {
+              setConfirmPassword(e.target.value);
+              setError('');
+            }}
           />
-          <label htmlFor="agreeTerms" className="text-xs text-[var(--ink-2)] leading-relaxed cursor-pointer select-none">
-            Saya menyetujui seluruh ketentuan sewa, jadwal operasional, dan peraturan lapangan Mini Soccer Politeknik Negeri Lampung.
-          </label>
-        </div>
 
-        <div className="pt-2">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+            <span className={`px-2.5 py-1 rounded-full border ${hasMinLength ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-50 text-slate-500 border-slate-200'}`}>
+              {hasMinLength ? '✓' : '•'} Min. 8 karakter
+            </span>
+            <span className={`px-2.5 py-1 rounded-full border ${hasLetterAndDigit ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-50 text-slate-500 border-slate-200'}`}>
+              {hasLetterAndDigit ? '✓' : '•'} Kombinasi huruf &amp; angka
+            </span>
+          </div>
+
+          <div className="pt-1 flex items-start gap-2.5">
+            <input
+              type="checkbox"
+              id="agreeTerms"
+              checked={agreeTerms}
+              onChange={(e) => setAgreeTerms(e.target.checked)}
+              className="mt-0.5 rounded border-[var(--line-strong)] text-[var(--accent-strong)] focus:ring-[var(--accent-strong)]"
+            />
+            <label htmlFor="agreeTerms" className="text-xs text-[var(--ink-2)] leading-relaxed cursor-pointer select-none">
+              Saya menyetujui ketentuan layanan Mini Soccer Politeknik Negeri Lampung.
+            </label>
+          </div>
+
           <Button
             type="submit"
             variant="accent"
@@ -656,22 +844,24 @@ export function RegisterPage() {
             loading={loading}
             iconRight={<ArrowRight className="w-4 h-4" />}
           >
-            Daftar Sekarang
+            Buat Akun
           </Button>
-        </div>
 
-        <div className="pt-4 text-center border-t border-[var(--line)]">
-          <p className="text-xs text-[var(--ink-2)]">
-            Sudah memiliki akun?{' '}
-            <Link
-              to="/login"
-              className="font-bold text-[var(--accent-strong)] hover:underline"
+          <div className="text-center pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setError('');
+                setStep(3);
+              }}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
             >
-              Masuk di sini
-            </Link>
-          </p>
-        </div>
-      </form>
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Kembali ke Data Diri</span>
+            </button>
+          </div>
+        </form>
+      )}
     </AuthLayout>
   );
 }

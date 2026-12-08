@@ -67,9 +67,7 @@ async function sendRegistrationOtpEmail({ to, code, expiresMinutes = 10 }) {
 
   if (!cfg.pass) {
     if (process.env.NODE_ENV === 'production') {
-      const err = new Error(
-        `Layanan pengiriman kode OTP (${cfg.user}) belum dikonfigurasi di server. Harap atur SMTP_PASS (Google App Password) pada file .env server.`
-      );
+      const err = new Error('SMTP_PASS is not configured on production server.');
       err.status = 503;
       err.code = 'SMTP_NOT_CONFIGURED';
       throw err;
