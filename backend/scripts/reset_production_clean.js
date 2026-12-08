@@ -141,7 +141,7 @@ async function run() {
       ];
       for (const [k, v] of coreSettings) {
         await sequelize.query(
-          'INSERT INTO settings (`key`, `value`) VALUES (:k, :v) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`)',
+          'INSERT INTO settings (`key`, `value`, `updated_at`) VALUES (:k, :v, NOW()) ON DUPLICATE KEY UPDATE `value` = VALUES(`value`), `updated_at` = NOW()',
           { replacements: { k, v } }
         );
       }

@@ -107,8 +107,8 @@ async function seedDatabase() {
 
     for (const [key, val] of defaultSettings) {
       await connection.query(`
-        INSERT INTO settings (\`key\`, \`value\`) VALUES (?, ?)
-        ON DUPLICATE KEY UPDATE \`value\` = VALUES(\`value\`);
+        INSERT INTO settings (\`key\`, \`value\`, \`updated_at\`) VALUES (?, ?, NOW())
+        ON DUPLICATE KEY UPDATE \`value\` = VALUES(\`value\`), \`updated_at\` = NOW();
       `, [key, val]);
     }
 
