@@ -42,9 +42,9 @@ async function seedDatabase() {
 
     // 2. OFFICIAL STAFF ACCOUNTS ONLY (Bcrypt Cost 12)
     console.log('[SEED] Ensuring Super Admin (Ali) and Pengelola accounts...');
-    const aliEmail = String(process.env.ALI_EMAIL || 'ali@polinela.ac.id').trim().toLowerCase();
+    const aliEmail = String(process.env.ALI_EMAIL || 'ali@minsoc.polinela').trim().toLowerCase();
     const aliPass = String(process.env.ALI_PASSWORD || 'AliPolinela2026!').trim();
-    const pengelolaEmail = String(process.env.PENGELOLA_EMAIL || 'pengelola@polinela.ac.id').trim().toLowerCase();
+    const pengelolaEmail = String(process.env.PENGELOLA_EMAIL || 'pengelola@minsoc.polinela').trim().toLowerCase();
     const pengelolaPass = String(process.env.PENGELOLA_PASSWORD || 'Pengelola2026!').trim();
 
     const salt12 = await bcrypt.genSalt(12);

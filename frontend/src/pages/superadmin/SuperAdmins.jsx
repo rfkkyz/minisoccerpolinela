@@ -298,13 +298,13 @@ export function SuperAdmins() {
             </div>
 
             <div className="space-y-1">
-              <label className="text-slate-500 uppercase font-semibold">Email Polinela</label>
+              <label className="text-slate-500 uppercase font-semibold">Email Login Admin</label>
               <input
                 type="email"
                 required
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
-                placeholder="admin@polinela.ac.id"
+                placeholder="pengelola@minsoc.polinela"
                 className="w-full px-3 py-2 rounded-xl border border-slate-200"
               />
             </div>

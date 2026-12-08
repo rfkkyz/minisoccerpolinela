@@ -651,9 +651,10 @@ async function login(req, res, next) {
     const cleanIdentifier = identifier.toLowerCase();
     const cleanPhone = normalizePhone(identifier);
 
-    // Search by email, campus username prefix (@polinela.ac.id / @student.polinela.ac.id), NPM/NIP, or normalized phone
+    // Search by email, internal/campus username prefix (@minsoc.polinela / @polinela.ac.id / @student.polinela.ac.id), NPM/NIP, or normalized phone
     const searchConditions = [
       { email: cleanIdentifier },
+      cleanIdentifier.includes('@') ? null : { email: `${cleanIdentifier}@minsoc.polinela` },
       cleanIdentifier.includes('@') ? null : { email: `${cleanIdentifier}@polinela.ac.id` },
       cleanIdentifier.includes('@') ? null : { email: `${cleanIdentifier}@student.polinela.ac.id` },
       { identity_number: identifier },

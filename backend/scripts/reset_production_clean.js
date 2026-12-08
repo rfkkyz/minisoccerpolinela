@@ -34,9 +34,9 @@ async function run() {
     // Ensure email_verifications table exists
     await EmailVerification.sync();
 
-    const aliEmail = String(process.env.ALI_EMAIL || 'ali@polinela.ac.id').trim().toLowerCase();
+    const aliEmail = String(process.env.ALI_EMAIL || 'ali@minsoc.polinela').trim().toLowerCase();
     const aliPassword = String(process.env.ALI_PASSWORD || 'AliPolinela2026!').trim();
-    const pengelolaEmail = String(process.env.PENGELOLA_EMAIL || 'pengelola@polinela.ac.id').trim().toLowerCase();
+    const pengelolaEmail = String(process.env.PENGELOLA_EMAIL || 'pengelola@minsoc.polinela').trim().toLowerCase();
     const pengelolaPassword = String(process.env.PENGELOLA_PASSWORD || 'Pengelola2026!').trim();
 
     const salt = await bcrypt.genSalt(12);
