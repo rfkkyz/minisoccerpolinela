@@ -30,7 +30,6 @@ export default function ForgotPasswordPage() {
   const [step, setStep] = useState(1);
 
   // Step 1 Form
-  const [categoryType, setCategoryType] = useState('akademik'); // 'akademik' (mhs/karyawan) or 'umum'
   const [identifier, setIdentifier] = useState('');
   const [phone, setPhone] = useState('');
 
@@ -68,11 +67,7 @@ export default function ForgotPasswordPage() {
     const cleanPhone = phone.trim();
 
     if (!cleanId) {
-      setError(
-        categoryType === 'akademik'
-          ? 'NPM, NIP, atau Email Polinela wajib diisi.'
-          : 'Alamat email terdaftar wajib diisi.'
-      );
+      setError('NPM, NIP, atau Email Kampus Polinela wajib diisi.');
       return;
     }
 
@@ -144,7 +139,6 @@ export default function ForgotPasswordPage() {
   // WhatsApp Helpdesk link
   const waHelpMessage = encodeURIComponent(
     `Halo Admin Polisoccer Polinela, saya memerlukan bantuan reset kata sandi akun saya.\n\n` +
-      `Kategori: ${categoryType === 'akademik' ? 'Mahasiswa / Karyawan' : 'Umum'}\n` +
       `Identitas (NPM/NIP/Email): ${identifier || '-'}\n` +
       `Nomor HP: ${phone || '-'}\n\n` +
       `Mohon bantuannya untuk mengatur ulang kata sandi. Terima kasih!`
@@ -155,7 +149,7 @@ export default function ForgotPasswordPage() {
       title={step === 3 ? 'Berhasil Diperbarui' : 'Pemulihan Akun'}
       subtitle={
         step === 1
-          ? 'Verifikasi data akun mahasiswa, karyawan, atau umum'
+          ? 'Verifikasi data akun Civitas Polinela terdaftar Anda'
           : step === 2
           ? 'Buat kata sandi baru untuk akun Anda'
           : 'Kata sandi akun Anda telah berhasil diperbarui'
@@ -172,61 +166,13 @@ export default function ForgotPasswordPage() {
             </div>
           )}
 
-          {/* Kategori Pengguna Tab */}
-          <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-[var(--ink)]">
-              Kategori Pengguna:
-            </label>
-            <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl border border-slate-200">
-              <button
-                type="button"
-                onClick={() => {
-                  setCategoryType('akademik');
-                  setError('');
-                }}
-                className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  categoryType === 'akademik'
-                    ? 'bg-white text-[#0A803E] shadow-xs border border-emerald-300'
-                    : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-                }`}
-              >
-                <GraduationCap className="w-3.5 h-3.5" />
-                <span>Mahasiswa / Karyawan</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setCategoryType('umum');
-                  setError('');
-                }}
-                className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  categoryType === 'umum'
-                    ? 'bg-white text-[#0A803E] shadow-xs border border-emerald-300'
-                    : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
-                }`}
-              >
-                <User className="w-3.5 h-3.5" />
-                <span>Masyarakat Umum</span>
-              </button>
-            </div>
-          </div>
-
           {/* Input Identifier (NPM/NIP atau Email) */}
           <Input
-            label={
-              categoryType === 'akademik'
-                ? 'NPM, NIP, atau Email Polinela'
-                : 'Alamat Email Terdaftar'
-            }
+            label="NPM, NIP, atau Email Kampus Polinela"
             type="text"
             required
-            placeholder={
-              categoryType === 'akademik'
-                ? 'Contoh: 21753045 atau karyawan@polinela.ac.id'
-                : 'Contoh: nama@gmail.com'
-            }
-            icon={categoryType === 'akademik' ? GraduationCap : Mail}
+            placeholder="Contoh: 21753045 atau nama@polinela.ac.id"
+            icon={GraduationCap}
             value={identifier}
             onChange={(e) => setIdentifier(e.target.value)}
           />

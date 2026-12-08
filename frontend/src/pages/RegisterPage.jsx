@@ -11,7 +11,6 @@ import { AuthLayout } from '../components/layout/AuthLayout';
 import { Input } from '../components/ui/Input';
 import { Select } from '../components/ui/Select';
 import { Button } from '../components/ui/Button';
-import { FileUpload } from '../components/ui/FileUpload';
 
 export function RegisterPage() {
   const navigate = useNavigate();
@@ -31,7 +30,6 @@ export function RegisterPage() {
     ['mahasiswa', 'karyawan'].includes(initialCategory) ? initialCategory : 'mahasiswa'
   );
   const [identityNumber, setIdentityNumber] = useState('');
-  const [identityFile, setIdentityFile] = useState(null);
 
   // Email OTP Verification State
   const [otpSent, setOtpSent] = useState(false);
@@ -76,6 +74,10 @@ export function RegisterPage() {
     const lower = val.trim().toLowerCase();
     if (lower.endsWith('@student.polinela.ac.id')) {
       setCategory('mahasiswa');
+      const prefix = lower.split('@')[0];
+      if (/^[0-9]{8,12}$/.test(prefix) && !identityNumber) {
+        setIdentityNumber(prefix);
+      }
     } else if (lower.endsWith('@polinela.ac.id')) {
       setCategory('karyawan');
     }
@@ -195,8 +197,8 @@ export function RegisterPage() {
 
     if (category !== 'umum') {
       const cleanId = (identityNumber || '').trim();
-      if (!cleanId || !identityFile) {
-        setError(`Kategori ${category === 'mahasiswa' ? 'Mahasiswa' : 'Karyawan'} wajib mengisi nomor identitas (NPM/NIP) dan mengunggah kartu.`);
+      if (!cleanId) {
+        setError(`Kategori ${category === 'mahasiswa' ? 'Mahasiswa' : 'Karyawan'} wajib mengisi nomor identitas (${category === 'mahasiswa' ? 'NPM' : 'NIP'}).`);
         return;
       }
       if (category === 'mahasiswa' && !/^[0-9]{8,12}$/.test(cleanId)) {
@@ -227,9 +229,6 @@ export function RegisterPage() {
 
       if (category !== 'umum') {
         formData.append('identity_number', identityNumber.trim());
-        if (identityFile) {
-          formData.append('identity_card', identityFile);
-        }
       }
 
       await register(formData);
@@ -419,32 +418,21 @@ export function RegisterPage() {
         />
 
         {category !== 'umum' && (
-          <div className="p-4 rounded-[16px] bg-[var(--surface-tint)] border border-[var(--line-strong)] space-y-3 animate-in fade-in duration-200">
+          <div className="p-4 rounded-[16px] bg-[var(--surface-tint)] border border-[var(--line-strong)] space-y-2.5 animate-in fade-in duration-200">
             <div className="text-xs font-mono font-semibold text-[var(--accent-strong)] uppercase">
-              Verifikasi {category === 'mahasiswa' ? 'Mahasiswa (KTM / NPM)' : 'Karyawan (ID Card / NIP)'}
+              Identitas {category === 'mahasiswa' ? 'Mahasiswa Polinela' : 'Karyawan / Dosen Polinela'}
             </div>
 
             <Input
-              label={category === 'mahasiswa' ? 'NPM (Nomor Pokok Mahasiswa)' : 'NIP / NIK Karyawan'}
+              label={category === 'mahasiswa' ? 'NPM (Nomor Pokok Mahasiswa)' : 'NIP / ID Pegawai'}
               type="text"
               required
-              placeholder="Contoh: 21753000"
+              placeholder={category === 'mahasiswa' ? 'Contoh: 21753000' : 'Contoh: 198805120001'}
               icon={FileText}
               value={identityNumber}
               onChange={(e) => setIdentityNumber(e.target.value)}
+              hint="Tidak perlu upload foto KTM/KTA — cukup verifikasi kode OTP email kampus & tunjukkan kartu fisik saat di lapangan."
             />
-
-            <div>
-              <label className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-2)] mb-1.5">
-                Unggah Foto Kartu Identitas (KTM / Kartu Pegawai) *
-              </label>
-              <FileUpload
-                accept="image/*,application/pdf"
-                maxSizeMB={3}
-                selectedFile={identityFile}
-                onFileSelected={(file) => setIdentityFile(file)}
-              />
-            </div>
           </div>
         )}
 

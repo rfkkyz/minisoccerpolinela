@@ -5,6 +5,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const bcrypt = require('bcryptjs');
 const { Op } = require('sequelize');
 const { v4: uuidv4 } = require('uuid');
 const { sequelize, Booking, BookingSlot, BookingMember, BlockedSlot, Field, User, News, GalleryImage } = require('../models');
@@ -1175,14 +1176,15 @@ async function getUsers(req, res, next) {
     const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
     const offset = (pageNum - 1) * limitNum;
 
-    const where = {};
+    // Default to standard 'user' accounts so staff/superadmin aren't accidentally altered from User Management
+    const where = { role: role || 'user' };
     if (category) where.category = category;
-    if (role) where.role = role;
     if (q) {
       where[Op.or] = [
         { full_name: { [Op.like]: `%${q.trim()}%` } },
         { email: { [Op.like]: `%${q.trim()}%` } },
-        { phone: { [Op.like]: `%${q.trim()}%` } }
+        { phone: { [Op.like]: `%${q.trim()}%` } },
+        { identity_number: { [Op.like]: `%${q.trim()}%` } }
       ];
     }
 
@@ -1214,33 +1216,73 @@ async function getUsers(req, res, next) {
 
 /**
  * PATCH /api/admin/users/:id/identity
+ * Supports updating identity_status, category (superadmin/admin), or toggling is_active
  */
 async function verifyUserIdentity(req, res, next) {
   try {
-    const { status = 'verified', reason = null } = req.body;
+    const { status, category, toggle_active, is_active, reason = null } = req.body || {};
     const user = await User.findByPk(req.params.id);
     if (!user) {
       return res.status(404).json({ success: false, code: 'NOT_FOUND', message: 'Pengguna tidak ditemukan.' });
     }
 
-    user.identity_status = status;
-    user.identity_verified_at = status === 'verified' ? new Date() : null;
+    if (user.role !== 'user' && req.user.role !== 'superadmin') {
+      return res.status(403).json({
+        success: false,
+        code: 'FORBIDDEN',
+        message: 'Tidak diizinkan mengubah akun pengelola/superadmin dari menu ini.'
+      });
+    }
+
+    const changes = {};
+
+    if (category && ['umum', 'mahasiswa', 'karyawan'].includes(String(category).toLowerCase())) {
+      user.category = String(category).toLowerCase();
+      changes.category = user.category;
+    }
+
+    if (toggle_active) {
+      if (user.id === req.user.id) {
+        return res.status(403).json({
+          success: false,
+          code: 'FORBIDDEN',
+          message: 'Tidak dapat menonaktifkan akun Anda sendiri.'
+        });
+      }
+      user.is_active = !user.is_active;
+      changes.is_active = user.is_active;
+    } else if (typeof is_active === 'boolean') {
+      user.is_active = is_active;
+      changes.is_active = user.is_active;
+    }
+
+    if (status && ['none', 'pending', 'verified', 'rejected'].includes(status)) {
+      user.identity_status = status;
+      user.identity_verified_at = status === 'verified' ? new Date() : null;
+      changes.identity_status = user.identity_status;
+    }
+
     await user.save();
 
     await logActivity({
       actorId: req.user.id,
       actorRole: req.user.role,
-      action: 'VERIFIKASI_USER_IDENTITAS',
+      action: 'PERBARUI_USER',
       entityType: 'user',
       entityId: user.id,
-      detail: { status, reason },
+      detail: { ...changes, reason },
       req
     });
 
     return res.status(200).json({
       success: true,
-      message: `Status verifikasi identitas pengguna diubah menjadi ${status}.`,
-      data: { id: user.id, status: user.identity_status }
+      message: 'Data akun pengguna berhasil diperbarui.',
+      data: {
+        id: user.id,
+        category: user.category,
+        is_active: user.is_active,
+        status: user.identity_status
+      }
     });
   } catch (err) {
     next(err);
@@ -1259,6 +1301,14 @@ async function resetUserPassword(req, res, next) {
         success: false,
         code: 'NOT_FOUND',
         message: 'Pengguna tidak ditemukan.'
+      });
+    }
+
+    if (user.role !== 'user' && req.user.role !== 'superadmin') {
+      return res.status(403).json({
+        success: false,
+        code: 'FORBIDDEN',
+        message: 'Hanya Superadmin yang dapat mereset kata sandi akun staf/admin.'
       });
     }
 

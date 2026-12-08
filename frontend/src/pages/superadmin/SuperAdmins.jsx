@@ -84,17 +84,25 @@ export function SuperAdmins() {
     }
   };
 
+  const [notice, setNotice] = useState(null);
+
   const handleToggleStatus = async (targetAdmin) => {
+    setNotice(null);
     if (targetAdmin.id === user.id) {
-      alert('Anda tidak dapat menonaktifkan akun Anda sendiri!');
+      setNotice({ type: 'error', text: 'Anda tidak dapat menonaktifkan akun Anda sendiri!' });
       return;
     }
 
     try {
-      await apiClient.superadmin.toggleAdminStatus(targetAdmin.id);
+      const nextActive = !targetAdmin.is_active;
+      const res = await apiClient.superadmin.toggleAdminStatus(targetAdmin.id, nextActive);
+      setNotice({
+        type: 'success',
+        text: res?.message || `Akun ${targetAdmin.full_name || targetAdmin.email} kini ${nextActive ? 'Aktif' : 'Nonaktif'}.`
+      });
       fetchAdmins();
     } catch (err) {
-      alert(getErrorMessage(err));
+      setNotice({ type: 'error', text: getErrorMessage(err) });
     }
   };
 
@@ -102,14 +110,18 @@ export function SuperAdmins() {
     e.preventDefault();
     if (!selectedAdmin || !newPassword) return;
     setResetLoading(true);
+    setNotice(null);
 
     try {
-      await apiClient.superadmin.resetPassword(selectedAdmin.id, { newPassword });
+      const res = await apiClient.superadmin.resetPassword(selectedAdmin.id, { newPassword });
       setResetModalOpen(false);
       setNewPassword('');
-      alert(`Password untuk ${selectedAdmin.username} berhasil direset.`);
+      setNotice({
+        type: 'success',
+        text: res?.message || `Kata sandi untuk ${selectedAdmin.full_name || selectedAdmin.email} berhasil diperbarui.`
+      });
     } catch (err) {
-      alert(getErrorMessage(err));
+      setNotice({ type: 'error', text: getErrorMessage(err) });
     } finally {
       setResetLoading(false);
     }
@@ -219,6 +231,17 @@ export function SuperAdmins() {
       />
 
       <div className="-mt-6 space-y-6">
+        {notice && (
+          <div className={`p-3.5 rounded-[14px] border text-xs font-semibold flex items-center justify-between gap-2 ${
+            notice.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              : 'bg-rose-50 border-rose-200 text-rose-700'
+          }`}>
+            <span>{notice.text}</span>
+            <button type="button" onClick={() => setNotice(null)} className="text-[11px] underline cursor-pointer">Tutup</button>
+          </div>
+        )}
+
         {/* Table View */}
         <Table
           columns={columns}

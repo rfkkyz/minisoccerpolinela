@@ -7,17 +7,16 @@ import { apiClient } from '../../api';
 import { getErrorMessage } from '../../utils/errorMessage';
 import { Input } from '../../components/ui/Input';
 import { Button } from '../../components/ui/Button';
-import { FileUpload } from '../../components/ui/FileUpload';
 import { Tabs } from '../../components/ui/Tabs';
 import { Chip } from '../../components/ui/Chip';
 import { StatusBadge } from '../../components/ui/StatusBadge';
 import { 
-  User, Mail, Phone, ShieldCheck, ShieldAlert, 
-  Upload, Lock, CheckCircle2, AlertCircle, FileText 
+  User, Mail, Phone, ShieldCheck, 
+  Lock, CheckCircle2, AlertCircle 
 } from 'lucide-react';
 
 export function UserProfile() {
-  const { user, updateUser, refreshUser } = useAuth();
+  const { user, updateUser } = useAuth();
   const [activeTab, setActiveTab] = useState('profile'); // 'profile' | 'identity' | 'security'
 
   // Profile Form State
@@ -26,13 +25,6 @@ export function UserProfile() {
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileSuccess, setProfileSuccess] = useState('');
   const [profileError, setProfileError] = useState('');
-
-  // Identity Upload State
-  const [identityNumber, setIdentityNumber] = useState(user?.identity_number || '');
-  const [identityFile, setIdentityFile] = useState(null);
-  const [identityLoading, setIdentityLoading] = useState(false);
-  const [identitySuccess, setIdentitySuccess] = useState('');
-  const [identityError, setIdentityError] = useState('');
 
   // Password Change State
   const [currentPassword, setCurrentPassword] = useState('');
@@ -46,7 +38,6 @@ export function UserProfile() {
     if (user) {
       if (!name) setName(user.name || user.full_name || '');
       if (!whatsapp) setWhatsapp(user.whatsapp || user.phone || '');
-      if (!identityNumber) setIdentityNumber(user.identity_number || '');
     }
   }, [user]);
 
@@ -86,46 +77,6 @@ export function UserProfile() {
       setProfileError(getErrorMessage(err));
     } finally {
       setProfileLoading(false);
-    }
-  };
-
-  const handleUploadIdentity = async (e) => {
-    e.preventDefault();
-    setIdentityError('');
-    setIdentitySuccess('');
-
-    const cleanId = (identityNumber || '').trim();
-    if (category === 'mahasiswa') {
-      if (!/^[0-9]{8,12}$/.test(cleanId)) {
-        setIdentityError('NPM Mahasiswa harus berupa 8-12 digit angka.');
-        return;
-      }
-    } else if (category === 'karyawan') {
-      if (!/^[A-Za-z0-9\.\-\s]{6,20}$/.test(cleanId)) {
-        setIdentityError('NIP / NIK Karyawan harus berupa 6-20 karakter.');
-        return;
-      }
-    }
-
-    if (!identityFile) {
-      setIdentityError('Harap pilih berkas foto kartu identitas.');
-      return;
-    }
-
-    setIdentityLoading(true);
-
-    try {
-      const formData = new FormData();
-      formData.append('identity_number', cleanId);
-      formData.append('identity_card', identityFile);
-      await apiClient.user.uploadIdentity(formData);
-      await refreshUser();
-      setIdentitySuccess('Dokumen identitas berhasil diunggah dan menunggu verifikasi admin.');
-      setIdentityFile(null);
-    } catch (err) {
-      setIdentityError(getErrorMessage(err));
-    } finally {
-      setIdentityLoading(false);
     }
   };
 
@@ -261,14 +212,14 @@ export function UserProfile() {
 
         {/* TAB 2: IDENTITAS & KATEGORI */}
         {activeTab === 'identity' && (
-          <div className="bg-[var(--surface)] p-6 sm:p-8 rounded-[24px] border border-[var(--line)] shadow-sm space-y-6 animate-in fade-in duration-150">
+          <div className="bg-[var(--surface)] p-6 sm:p-8 rounded-[24px] border border-[var(--line)] shadow-sm space-y-5 animate-in fade-in duration-150">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[var(--line)]">
               <div>
                 <h3 className="font-sans font-bold text-lg text-[var(--ink)]">
-                  Status Kategori & Kartu Identitas
+                  Status Akun &amp; Identitas Polinela
                 </h3>
                 <p className="text-xs text-[var(--ink-2)] mt-0.5">
-                  Kategori Anda menentukan tarif sewa tetap resmi yang berlaku.
+                  Kategori akun Anda menentukan tarif sewa resmi di lapangan Mini Soccer Polinela.
                 </p>
               </div>
 
@@ -284,57 +235,41 @@ export function UserProfile() {
                   Akun Anda terdaftar sebagai <strong>Masyarakat Umum</strong> dengan tarif sewa standar resmi.
                 </p>
                 <p className="text-[var(--ink-3)]">
-                  Jika Anda merupakan Mahasiswa aktif atau Dosen/Karyawan Politeknik Negeri Lampung, hubungi Administrator untuk penyesuaian kategori akun Anda.
+                  Jika Anda merupakan Mahasiswa aktif atau Dosen/Karyawan Politeknik Negeri Lampung, silakan daftar menggunakan email kampus resmi atau hubungi Pengelola Lapangan.
                 </p>
               </div>
             ) : (
-              <form onSubmit={handleUploadIdentity} className="space-y-4">
-                {identitySuccess && (
-                  <div className="p-3.5 rounded-[12px] bg-emerald-50 border border-emerald-200 text-[var(--accent-strong)] text-xs font-semibold flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>{identitySuccess}</span>
+              <div className="space-y-4">
+                <div className="p-4 rounded-[16px] bg-emerald-50/80 border border-emerald-200 text-emerald-900 text-xs flex items-start gap-2.5">
+                  <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <div className="font-bold">Terverifikasi melalui Email Kampus Polinela</div>
+                    <p className="text-emerald-800/90 leading-relaxed">
+                      Anda tidak perlu mengunggah foto KTM/ID Card di website. Cukup tunjukkan KTM/KTA fisik (minimal 5 orang civitas Polinela) kepada petugas saat tiba di lapangan.
+                    </p>
                   </div>
-                )}
-
-                {identityError && (
-                  <div className="p-3.5 rounded-[12px] bg-rose-50 border border-rose-200 text-[var(--danger)] text-xs font-semibold flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4" />
-                    <span>{identityError}</span>
-                  </div>
-                )}
-
-                <Input
-                  label={category === 'mahasiswa' ? 'NPM (Nomor Pokok Mahasiswa)' : 'NIP / NIK Karyawan'}
-                  type="text"
-                  required
-                  icon={FileText}
-                  value={identityNumber}
-                  onChange={(e) => setIdentityNumber(e.target.value)}
-                />
-
-                <div>
-                  <label className="block font-mono text-xs font-semibold uppercase tracking-wider text-[var(--ink-2)] mb-1.5">
-                    Perbarui Berkas Kartu Identitas (KTM / Kartu Pegawai)
-                  </label>
-                  <FileUpload
-                    accept="image/*,application/pdf"
-                    maxSizeMB={3}
-                    selectedFile={identityFile}
-                    onFileSelected={(file) => setIdentityFile(file)}
-                  />
                 </div>
 
-                <div className="flex justify-end pt-3 border-t border-[var(--line)]">
-                  <Button
-                    type="submit"
-                    variant="accent"
-                    loading={identityLoading}
-                    disabled={!identityFile}
-                  >
-                    Kirim untuk Diverifikasi
-                  </Button>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="p-3.5 rounded-[14px] bg-[var(--paper-2)] border border-[var(--line)]">
+                    <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--ink-3)] font-bold">
+                      Email Kampus Terdaftar
+                    </div>
+                    <div className="text-sm font-mono font-bold text-[var(--ink)] mt-1 break-all">
+                      {user?.email || '-'}
+                    </div>
+                  </div>
+
+                  <div className="p-3.5 rounded-[14px] bg-[var(--paper-2)] border border-[var(--line)]">
+                    <div className="text-[10px] font-mono uppercase tracking-wider text-[var(--ink-3)] font-bold">
+                      {category === 'mahasiswa' ? 'NPM (Nomor Pokok Mahasiswa)' : 'NIP / ID Pegawai'}
+                    </div>
+                    <div className="text-sm font-mono font-bold text-[var(--ink)] mt-1">
+                      {user?.identity_number || '-'}
+                    </div>
+                  </div>
                 </div>
-              </form>
+              </div>
             )}
           </div>
         )}

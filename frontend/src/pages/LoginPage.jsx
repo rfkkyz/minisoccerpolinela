@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { getErrorMessage } from '../utils/errorMessage';
-import { Mail, Lock, Eye, EyeOff, ArrowRight, KeyRound, Sparkles } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, ArrowRight } from 'lucide-react';
 import { AuthLayout } from '../components/layout/AuthLayout';
 import { Input } from '../components/ui/Input';
 import { Button } from '../components/ui/Button';
@@ -20,19 +20,6 @@ export default function LoginPage() {
 
   const queryParams = new URLSearchParams(location.search);
   const redirectUrl = queryParams.get('redirect') || null;
-
-  const demoAccounts = [
-    { label: 'Mahasiswa', email: 'mahasiswa@polinela.ac.id', pass: 'User12345' },
-    { label: 'Karyawan', email: 'karyawan@polinela.ac.id', pass: 'User12345' },
-    { label: 'Admin', email: 'admin@polinela.ac.id', pass: 'admin123' },
-    { label: 'Superadmin', email: 'superadmin@polinela.ac.id', pass: 'superadmin123' },
-  ];
-
-  const handleQuickFill = (acc) => {
-    setIdentifier(acc.email);
-    setPassword(acc.pass);
-    setError('');
-  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -86,37 +73,11 @@ export default function LoginPage() {
           </div>
         )}
 
-        {/* Quick Fill Demo Accounts (Otomatis disembunyikan saat build produksi) */}
-        {import.meta.env.DEV && (
-        <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-500/20 space-y-2">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#0A803E] uppercase tracking-wider">
-            <Sparkles className="w-3.5 h-3.5 text-[#12A150]" />
-            <span>Pilih Akun Cepat (Uji Coba):</span>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-            {demoAccounts.map((acc) => (
-              <button
-                key={acc.label}
-                type="button"
-                onClick={() => handleQuickFill(acc)}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer border text-center truncate ${
-                  identifier === acc.email
-                    ? 'bg-[#12A150] text-white border-[#12A150] shadow-xs'
-                    : 'bg-white hover:bg-emerald-100/60 text-[#0E2A20] border-emerald-200/80'
-                }`}
-              >
-                {acc.label}
-              </button>
-            ))}
-          </div>
-        </div>
-        )}
-
         <Input
-          label="Email atau Username"
+          label="Email, Username, atau NPM/NIP"
           type="text"
           required
-          placeholder="Contoh: mahasiswa@polinela.ac.id"
+          placeholder="Contoh: npm@student.polinela.ac.id"
           icon={Mail}
           value={identifier}
           onChange={(e) => setIdentifier(e.target.value)}

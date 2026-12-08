@@ -104,13 +104,19 @@ export function SuperUsers() {
       ),
     },
     {
-      header: 'VERIFIKASI KTM/KTA',
+      header: 'NPM / NIP & VERIFIKASI',
       accessor: 'identity_status',
-      render: (row) => (
-        <span className="text-[11px] font-mono uppercase text-slate-600">
-          {row.identity_status || row.identity_verification_status || 'none'}
-        </span>
-      ),
+      render: (row) => {
+        const st = row.identity_status || row.identity_verification_status || 'none';
+        return (
+          <div className="text-[11px] font-mono">
+            <div className="font-bold text-slate-800">{row.identity_number || '-'}</div>
+            <div className={`text-[10px] uppercase font-semibold ${st === 'verified' ? 'text-emerald-700' : 'text-slate-400'}`}>
+              {st === 'verified' ? 'Email Kampus Terverifikasi' : st}
+            </div>
+          </div>
+        );
+      },
     },
     {
       header: 'STATUS AKUN',

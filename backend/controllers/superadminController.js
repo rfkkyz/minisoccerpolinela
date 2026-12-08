@@ -214,10 +214,19 @@ async function resetAdminPassword(req, res, next) {
     const admin = await User.findByPk(req.params.id);
     if (!admin) return res.status(404).json({ success: false, code: 'NOT_FOUND', message: 'Admin tidak ditemukan.' });
 
-    const newPassword = Math.random().toString(36).slice(-8) + 'Poli2#';
+    const requestedPass = String(req.body?.newPassword || req.body?.new_password || '').trim();
+    if (requestedPass && requestedPass.length < 8) {
+      return res.status(400).json({
+        success: false,
+        code: 'VALIDATION_ERROR',
+        message: 'Kata sandi baru minimal 8 karakter.'
+      });
+    }
+
+    const newPassword = requestedPass || (Math.random().toString(36).slice(-8) + 'Poli2#');
     const salt = await bcrypt.genSalt(12);
     admin.password = await bcrypt.hash(newPassword, salt);
-    admin.must_change_password = true;
+    admin.must_change_password = !requestedPass;
     await admin.save();
 
     await logActivity({
@@ -232,7 +241,9 @@ async function resetAdminPassword(req, res, next) {
 
     return res.status(200).json({
       success: true,
-      message: 'Password admin berhasil direset. Harap segera catat password baru ini.',
+      message: requestedPass
+        ? `Kata sandi untuk ${admin.full_name || admin.email} berhasil diperbarui.`
+        : 'Password admin berhasil direset. Harap segera catat password baru ini.',
       temporary_password: newPassword
     });
   } catch (err) {
@@ -245,9 +256,11 @@ async function resetAdminPassword(req, res, next) {
  */
 async function toggleAdminStatus(req, res, next) {
   try {
-    const { is_active } = req.body;
+    const { is_active } = req.body || {};
     const target = await User.findByPk(req.params.id);
     if (!target) return res.status(404).json({ success: false, code: 'NOT_FOUND', message: 'Admin tidak ditemukan.' });
+
+    const nextActive = typeof is_active === 'boolean' ? is_active : !target.is_active;
 
     // Self protection
     if (target.id === req.user.id) {
@@ -259,7 +272,7 @@ async function toggleAdminStatus(req, res, next) {
     }
 
     // Preserve at least 1 active superadmin
-    if (target.role === 'superadmin' && is_active === false) {
+    if (target.role === 'superadmin' && nextActive === false) {
       const activeSuperCount = await User.count({ where: { role: 'superadmin', is_active: true } });
       if (activeSuperCount <= 1) {
         return res.status(403).json({
@@ -270,13 +283,13 @@ async function toggleAdminStatus(req, res, next) {
       }
     }
 
-    target.is_active = !!is_active;
+    target.is_active = nextActive;
     await target.save();
 
     await logActivity({
       actorId: req.user.id,
       actorRole: 'superadmin',
-      action: is_active ? 'AKTIFKAN_ADMIN' : 'NONAKTIFKAN_ADMIN',
+      action: nextActive ? 'AKTIFKAN_ADMIN' : 'NONAKTIFKAN_ADMIN',
       entityType: 'user',
       entityId: target.id,
       req
@@ -284,7 +297,8 @@ async function toggleAdminStatus(req, res, next) {
 
     return res.status(200).json({
       success: true,
-      message: `Status admin diubah menjadi ${is_active ? 'Aktif' : 'Nonaktif'}.`
+      message: `Status admin diubah menjadi ${nextActive ? 'Aktif' : 'Nonaktif'}.`,
+      data: { id: target.id, is_active: target.is_active }
     });
   } catch (err) {
     next(err);

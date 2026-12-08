@@ -651,11 +651,13 @@ async function login(req, res, next) {
     const cleanIdentifier = identifier.toLowerCase();
     const cleanPhone = normalizePhone(identifier);
 
-    // Search by email, username prefix (@polinela.ac.id), or normalized phone
+    // Search by email, campus username prefix (@polinela.ac.id / @student.polinela.ac.id), NPM/NIP, or normalized phone
     const searchConditions = [
       { email: cleanIdentifier },
       cleanIdentifier.includes('@') ? null : { email: `${cleanIdentifier}@polinela.ac.id` },
-      cleanPhone ? { phone: cleanPhone } : null
+      cleanIdentifier.includes('@') ? null : { email: `${cleanIdentifier}@student.polinela.ac.id` },
+      { identity_number: identifier },
+      cleanPhone && isValidIndonesianPhone(cleanPhone) ? { phone: cleanPhone } : null
     ].filter(Boolean);
 
     const user = await User.findOne({
@@ -922,10 +924,11 @@ async function forgotPassword(req, res, next) {
     const cleanIdentifier = cleanId.toLowerCase();
     const cleanPhone = normalizePhone(cleanRawPhone);
 
-    // Search user by email, polinela email alias, or identity_number (NPM/NIP)
+    // Search user by email, polinela email alias, student email alias, or identity_number (NPM/NIP)
     const searchConditions = [
       { email: cleanIdentifier },
       cleanIdentifier.includes('@') ? null : { email: `${cleanIdentifier}@polinela.ac.id` },
+      cleanIdentifier.includes('@') ? null : { email: `${cleanIdentifier}@student.polinela.ac.id` },
       { identity_number: cleanId }
     ].filter(Boolean);
 
