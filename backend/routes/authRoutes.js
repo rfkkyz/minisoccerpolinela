@@ -2,10 +2,12 @@ const express = require('express');
 const router = express.Router();
 const authController = require('../controllers/authController');
 const { requireAuth } = require('../middlewares/authMiddleware');
-const { loginLimiter, registerLimiter } = require('../middlewares/rateLimiter');
+const { loginLimiter, registerLimiter, otpLimiter } = require('../middlewares/rateLimiter');
 const upload = require('../middlewares/uploadMiddleware');
 const { magicBytesGuard } = upload;
 
+router.post('/send-register-otp', otpLimiter, authController.sendRegisterOtp);
+router.post('/verify-register-otp', loginLimiter, authController.verifyRegisterOtp);
 router.post('/register', registerLimiter, upload.single('identity_card'), magicBytesGuard, authController.register);
 router.post('/login', loginLimiter, authController.login);
 router.post('/logout', authController.logout);

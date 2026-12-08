@@ -2,11 +2,52 @@
  * Unified Auth Controller - POLISOCCER
  * Manages all roles ('user', 'admin', 'superadmin') in a single consolidated auth system.
  */
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const { Op } = require('sequelize');
-const { User } = require('../models');
+const { User, EmailVerification } = require('../models');
 const { logActivity } = require('../services/activity.service');
+const { sendRegistrationOtpEmail, DEFAULT_SENDER_EMAIL } = require('../services/email.service');
+
+const OTP_EXPIRES_MINUTES = 10;
+const OTP_COOLDOWN_SECONDS = 60;
+const OTP_MAX_ATTEMPTS = 5;
+
+function getJwtSecret() {
+  return process.env.JWT_SECRET || 'polisoccer_secret_fallback';
+}
+
+function hashOtpCode(email, code) {
+  return crypto
+    .createHmac('sha256', getJwtSecret())
+    .update(`${String(email).trim().toLowerCase()}:${String(code).trim()}`)
+    .digest('hex');
+}
+
+function timingSafeCompareHex(a, b) {
+  try {
+    const bufA = Buffer.from(String(a || ''), 'hex');
+    const bufB = Buffer.from(String(b || ''), 'hex');
+    if (bufA.length === 0 || bufA.length !== bufB.length) return false;
+    return crypto.timingSafeEqual(bufA, bufB);
+  } catch {
+    return false;
+  }
+}
+
+function parseCampusEmail(rawEmail) {
+  const cleanEmail = String(rawEmail || '').trim().toLowerCase();
+  const isBasicFormat = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail);
+  const isStudentEmail = isBasicFormat && cleanEmail.endsWith('@student.polinela.ac.id');
+  const isStaffEmail = isBasicFormat && cleanEmail.endsWith('@polinela.ac.id') && !isStudentEmail;
+  return {
+    cleanEmail,
+    isValidCampus: isStudentEmail || isStaffEmail,
+    isStudentEmail,
+    isStaffEmail
+  };
+}
 
 // Generate 8-hour JWT
 function generateToken(user) {
@@ -78,6 +119,337 @@ function validatePasswordStrength(password) {
     return 'Password harus mengandung kombinasi huruf dan angka.';
   }
   return null;
+}
+
+/**
+ * POST /api/auth/send-register-otp
+ * Generates and emails a 6-digit OTP to a Polinela campus email from minsocpolinela@gmail.com
+ */
+async function sendRegisterOtp(req, res, next) {
+  try {
+    const { cleanEmail, isValidCampus } = parseCampusEmail(req.body.email);
+
+    if (!cleanEmail || !isValidCampus) {
+      return res.status(400).json({
+        success: false,
+        code: 'CAMPUS_EMAIL_REQUIRED',
+        message: 'Masukkan email kampus Polinela yang valid (@student.polinela.ac.id atau @polinela.ac.id).'
+      });
+    }
+
+    const existingEmail = await User.findOne({ where: { email: cleanEmail } });
+    if (existingEmail) {
+      return res.status(409).json({
+        success: false,
+        code: 'EMAIL_ALREADY_REGISTERED',
+        message: 'Alamat email kampus ini sudah terdaftar. Silakan langsung masuk (Login).'
+      });
+    }
+
+    // Enforce per-email resend cooldown (60 seconds)
+    const latestRecord = await EmailVerification.findOne({
+      where: { email: cleanEmail, purpose: 'register' },
+      order: [['created_at', 'DESC']]
+    });
+
+    if (latestRecord && latestRecord.created_at) {
+      const elapsedSec = Math.floor((Date.now() - new Date(latestRecord.created_at).getTime()) / 1000);
+      if (elapsedSec < OTP_COOLDOWN_SECONDS) {
+        const retryAfter = OTP_COOLDOWN_SECONDS - elapsedSec;
+        return res.status(429).json({
+          success: false,
+          code: 'OTP_COOLDOWN',
+          retry_after_seconds: retryAfter,
+          message: `Tunggu ${retryAfter} detik sebelum meminta kode verifikasi baru.`
+        });
+      }
+    }
+
+    // Generate cryptographically random 6-digit OTP
+    const otpCode = String(crypto.randomInt(100000, 1000000));
+    const codeHash = hashOtpCode(cleanEmail, otpCode);
+    const expiresAt = new Date(Date.now() + OTP_EXPIRES_MINUTES * 60 * 1000);
+
+    // Invalidate older unconsumed codes for this email
+    await EmailVerification.update(
+      { consumed_at: new Date() },
+      {
+        where: {
+          email: cleanEmail,
+          purpose: 'register',
+          consumed_at: null
+        }
+      }
+    );
+
+    const record = await EmailVerification.create({
+      email: cleanEmail,
+      purpose: 'register',
+      code_hash: codeHash,
+      attempts: 0,
+      expires_at: expiresAt,
+      ip_address: req.ip || null
+    });
+
+    let mailResult;
+    try {
+      mailResult = await sendRegistrationOtpEmail({
+        to: cleanEmail,
+        code: otpCode,
+        expiresMinutes: OTP_EXPIRES_MINUTES
+      });
+    } catch (mailErr) {
+      // Remove record so user is not blocked by cooldown when email sending fails
+      await record.destroy().catch(() => {});
+      console.error('❌ [EMAIL OTP ERROR]', mailErr);
+      return res.status(mailErr.status || 503).json({
+        success: false,
+        code: mailErr.code || 'EMAIL_SEND_FAILED',
+        message:
+          mailErr.code === 'SMTP_NOT_CONFIGURED'
+            ? mailErr.message
+            : `Gagal mengirim kode verifikasi dari ${DEFAULT_SENDER_EMAIL}. Pastikan konfigurasi SMTP App Password Gmail sudah benar lalu coba lagi.`
+      });
+    }
+
+    const senderEmail = mailResult?.from || DEFAULT_SENDER_EMAIL;
+    return res.status(200).json({
+      success: true,
+      message: mailResult?.devMode
+        ? `[Mode Dev] SMTP_PASS belum diatur — kode OTP dicetak di log terminal backend untuk ${cleanEmail}.`
+        : `Kode verifikasi 6 digit telah dikirim dari ${senderEmail} ke ${cleanEmail}. Periksa kotak masuk atau folder Spam Anda.`,
+      data: {
+        email: cleanEmail,
+        sender: senderEmail,
+        expires_in_seconds: OTP_EXPIRES_MINUTES * 60,
+        cooldown_seconds: OTP_COOLDOWN_SECONDS,
+        dev_mode: Boolean(mailResult?.devMode)
+      }
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * POST /api/auth/verify-register-otp
+ * Verifies the 6-digit OTP code and returns a short-lived signed email_verification_token
+ */
+async function verifyRegisterOtp(req, res, next) {
+  try {
+    const { cleanEmail, isValidCampus } = parseCampusEmail(req.body.email);
+    const rawOtp = String(req.body.otp || req.body.otp_code || '').replace(/\D/g, '').trim();
+
+    if (!cleanEmail || !isValidCampus) {
+      return res.status(400).json({
+        success: false,
+        code: 'CAMPUS_EMAIL_REQUIRED',
+        message: 'Alamat email kampus Polinela tidak valid.'
+      });
+    }
+
+    if (!/^[0-9]{6}$/.test(rawOtp)) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_OTP_FORMAT',
+        message: 'Kode verifikasi harus berupa 6 digit angka.'
+      });
+    }
+
+    const record = await EmailVerification.findOne({
+      where: {
+        email: cleanEmail,
+        purpose: 'register',
+        consumed_at: null
+      },
+      order: [['created_at', 'DESC']]
+    });
+
+    if (!record) {
+      return res.status(400).json({
+        success: false,
+        code: 'OTP_NOT_FOUND',
+        message: 'Belum ada kode verifikasi aktif untuk email ini. Silakan klik "Kirim Kode" terlebih dahulu.'
+      });
+    }
+
+    if (new Date() > new Date(record.expires_at)) {
+      return res.status(400).json({
+        success: false,
+        code: 'OTP_EXPIRED',
+        message: 'Kode verifikasi telah kedaluwarsa (lebih dari 10 menit). Silakan kirim ulang kode baru.'
+      });
+    }
+
+    if (record.attempts >= OTP_MAX_ATTEMPTS) {
+      return res.status(429).json({
+        success: false,
+        code: 'OTP_MAX_ATTEMPTS',
+        message: 'Terlalu banyak percobaan kode salah (maksimal 5 kali). Silakan kirim ulang kode baru.'
+      });
+    }
+
+    const candidateHash = hashOtpCode(cleanEmail, rawOtp);
+    if (!timingSafeCompareHex(record.code_hash, candidateHash)) {
+      record.attempts = (record.attempts || 0) + 1;
+      await record.save();
+      const remaining = Math.max(0, OTP_MAX_ATTEMPTS - record.attempts);
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_OTP',
+        remaining_attempts: remaining,
+        message:
+          remaining > 0
+            ? `Kode verifikasi salah. Sisa percobaan: ${remaining} kali.`
+            : 'Kode verifikasi salah dan batas percobaan habis. Silakan kirim ulang kode baru.'
+      });
+    }
+
+    record.verified_at = new Date();
+    await record.save();
+
+    const verificationToken = jwt.sign(
+      {
+        vid: record.id,
+        email: cleanEmail,
+        action: 'register_email_verified'
+      },
+      getJwtSecret(),
+      { expiresIn: '30m' }
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: 'Email kampus berhasil diverifikasi! Silakan lanjutkan pendaftaran akun.',
+      data: {
+        email: cleanEmail,
+        email_verification_token: verificationToken
+      }
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * Helper: Verify campus email ownership during POST /api/auth/register
+ * Accepts either a pre-verified email_verification_token or a raw 6-digit otp_code
+ */
+async function resolveEmailVerificationForRegister(cleanEmail, { email_verification_token, otp_code, otp }) {
+  const token = String(email_verification_token || '').trim();
+  const rawOtp = String(otp_code || otp || '').replace(/\D/g, '').trim();
+
+  if (token) {
+    let decoded;
+    try {
+      decoded = jwt.verify(token, getJwtSecret());
+    } catch {
+      return {
+        ok: false,
+        status: 400,
+        code: 'EMAIL_VERIFICATION_EXPIRED',
+        message: 'Sesi verifikasi email telah kedaluwarsa. Silakan kirim dan verifikasi ulang kode OTP email kampus Anda.'
+      };
+    }
+
+    if (decoded.action !== 'register_email_verified' || decoded.email !== cleanEmail || !decoded.vid) {
+      return {
+        ok: false,
+        status: 400,
+        code: 'EMAIL_VERIFICATION_MISMATCH',
+        message: 'Token verifikasi email tidak cocok dengan alamat email kampus yang didaftarkan.'
+      };
+    }
+
+    const record = await EmailVerification.findByPk(decoded.vid);
+    if (!record || record.email !== cleanEmail || !record.verified_at || record.consumed_at) {
+      return {
+        ok: false,
+        status: 400,
+        code: 'EMAIL_VERIFICATION_INVALID',
+        message: 'Verifikasi email tidak valid atau sudah digunakan. Silakan minta kode verifikasi baru.'
+      };
+    }
+
+    return { ok: true, record };
+  }
+
+  if (rawOtp) {
+    if (!/^[0-9]{6}$/.test(rawOtp)) {
+      return {
+        ok: false,
+        status: 400,
+        code: 'INVALID_OTP_FORMAT',
+        message: 'Kode verifikasi email harus berupa 6 digit angka.'
+      };
+    }
+
+    const record = await EmailVerification.findOne({
+      where: {
+        email: cleanEmail,
+        purpose: 'register',
+        consumed_at: null
+      },
+      order: [['created_at', 'DESC']]
+    });
+
+    if (!record) {
+      return {
+        ok: false,
+        status: 400,
+        code: 'OTP_NOT_FOUND',
+        message: 'Belum ada kode verifikasi aktif untuk email ini. Silakan klik "Kirim Kode" terlebih dahulu.'
+      };
+    }
+
+    if (new Date() > new Date(record.expires_at)) {
+      return {
+        ok: false,
+        status: 400,
+        code: 'OTP_EXPIRED',
+        message: 'Kode verifikasi telah kedaluwarsa. Silakan kirim ulang kode baru.'
+      };
+    }
+
+    if (record.attempts >= OTP_MAX_ATTEMPTS) {
+      return {
+        ok: false,
+        status: 429,
+        code: 'OTP_MAX_ATTEMPTS',
+        message: 'Batas percobaan kode verifikasi habis. Silakan kirim ulang kode baru.'
+      };
+    }
+
+    const candidateHash = hashOtpCode(cleanEmail, rawOtp);
+    if (!timingSafeCompareHex(record.code_hash, candidateHash)) {
+      record.attempts = (record.attempts || 0) + 1;
+      await record.save();
+      const remaining = Math.max(0, OTP_MAX_ATTEMPTS - record.attempts);
+      return {
+        ok: false,
+        status: 400,
+        code: 'INVALID_OTP',
+        message:
+          remaining > 0
+            ? `Kode verifikasi email salah. Sisa percobaan: ${remaining} kali.`
+            : 'Kode verifikasi email salah dan batas percobaan habis. Silakan kirim ulang kode baru.'
+      };
+    }
+
+    if (!record.verified_at) {
+      record.verified_at = new Date();
+      await record.save();
+    }
+
+    return { ok: true, record };
+  }
+
+  return {
+    ok: false,
+    status: 400,
+    code: 'EMAIL_NOT_VERIFIED',
+    message: 'Email kampus belum diverifikasi. Silakan klik "Kirim Kode" lalu masukkan kode 6 digit yang dikirim ke email kampus Anda.'
+  };
 }
 
 /**
@@ -179,6 +551,20 @@ async function register(req, res, next) {
       }
     }
 
+    // Enforce campus email OTP verification before creating account
+    const emailVerif = await resolveEmailVerificationForRegister(cleanEmail, {
+      email_verification_token: req.body.email_verification_token,
+      otp_code: req.body.otp_code,
+      otp: req.body.otp
+    });
+    if (!emailVerif.ok) {
+      return res.status(emailVerif.status || 400).json({
+        success: false,
+        code: emailVerif.code || 'EMAIL_NOT_VERIFIED',
+        message: emailVerif.message
+      });
+    }
+
     // Hash password with cost 12
     const salt = await bcrypt.genSalt(12);
     const hashedPassword = await bcrypt.hash(password, salt);
@@ -205,6 +591,12 @@ async function register(req, res, next) {
       identity_verified_at: new Date()
     });
 
+    // Consume the email verification record so it cannot be reused
+    if (emailVerif.record) {
+      emailVerif.record.consumed_at = new Date();
+      await emailVerif.record.save();
+    }
+
     const token = generateToken(newUser);
 
     // Set httpOnly cookie
@@ -221,7 +613,7 @@ async function register(req, res, next) {
       action: 'REGISTER',
       entityType: 'user',
       entityId: newUser.id,
-      detail: { email: cleanEmail, name: full_name },
+      detail: { email: cleanEmail, name: full_name, email_verified: true },
       req
     });
 
@@ -680,6 +1072,8 @@ async function resetPassword(req, res, next) {
 }
 
 module.exports = {
+  sendRegisterOtp,
+  verifyRegisterOtp,
   register,
   login,
   logout,

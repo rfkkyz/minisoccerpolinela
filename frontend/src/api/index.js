@@ -50,6 +50,8 @@ api.interceptors.response.use(
 export const apiClient = {
   // 1. AUTHENTICATION
   auth: {
+    sendRegisterOtp: (email) => api.post('/auth/send-register-otp', { email }),
+    verifyRegisterOtp: (email, otp) => api.post('/auth/verify-register-otp', { email, otp }),
     register: (formData) => api.post('/auth/register', formData, {
       headers: { 'Content-Type': 'multipart/form-data' }
     }),

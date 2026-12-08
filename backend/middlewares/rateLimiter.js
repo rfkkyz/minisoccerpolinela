@@ -74,10 +74,24 @@ const statusLimiter = rateLimit({
   }
 });
 
+const otpLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 8,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: skipInTest,
+  message: {
+    success: false,
+    code: 'RATE_LIMITED',
+    message: 'Terlalu banyak permintaan kode verifikasi email. Silakan tunggu 15 menit lalu coba lagi.'
+  }
+});
+
 module.exports = {
   loginLimiter,
   authLimiter: loginLimiter, // Backward compatibility alias
   registerLimiter,
+  otpLimiter,
   publicLimiter,
   lockLimiter,
   statusLimiter

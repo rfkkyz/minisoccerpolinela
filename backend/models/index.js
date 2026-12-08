@@ -10,6 +10,7 @@ const News = require('./News');
 const GalleryImage = require('./GalleryImage');
 const ActivityLog = require('./ActivityLog');
 const Setting = require('./Setting');
+const EmailVerification = require('./EmailVerification');
 
 // 1. Users & Bookings
 User.hasMany(Booking, { foreignKey: 'user_id', as: 'bookings' });
@@ -69,5 +70,6 @@ module.exports = {
   News,
   GalleryImage,
   ActivityLog,
-  Setting
+  Setting,
+  EmailVerification
 };

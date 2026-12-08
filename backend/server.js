@@ -6,7 +6,7 @@ const cookieParser = require('cookie-parser');
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 
-const { sequelize } = require('./models');
+const { sequelize, EmailVerification } = require('./models');
 const routes = require('./routes');
 const errorHandler = require('./middlewares/errorHandler');
 const { startLockCleanupCron } = require('./jobs/lockCleanupCron');
@@ -93,6 +93,9 @@ async function startServer() {
   try {
     await sequelize.authenticate();
     console.log('✅ [DATABASE] Terhubung dengan sukses ke MySQL/MariaDB (polisoccer_db).');
+
+    // Ensure email_verifications table exists for campus email OTP auth
+    await EmailVerification.sync();
 
     // Start background auto-cleanup cron job (runs every minute)
     startLockCleanupCron();
