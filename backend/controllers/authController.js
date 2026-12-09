@@ -8,7 +8,7 @@ const bcrypt = require('bcryptjs');
 const { Op } = require('sequelize');
 const { User, EmailVerification } = require('../models');
 const { logActivity } = require('../services/activity.service');
-const { sendRegistrationOtpEmail, DEFAULT_SENDER_EMAIL } = require('../services/email.service');
+const { sendRegistrationOtpEmail, sendPasswordResetOtpEmail, DEFAULT_SENDER_EMAIL } = require('../services/email.service');
 
 const OTP_EXPIRES_MINUTES = 10;
 const OTP_MAX_ATTEMPTS = 5;
@@ -942,56 +942,57 @@ async function changePassword(req, res, next) {
   }
 }
 
+function maskEmailAddress(emailStr) {
+  const parts = String(emailStr || '').split('@');
+  if (parts.length !== 2) return emailStr;
+  const local = parts[0];
+  if (local.length <= 2) return `${local[0] || '*'}***@${parts[1]}`;
+  return `${local.slice(0, 2)}****${local.slice(-1)}@${parts[1]}`;
+}
+
+async function findUserByCampusIdentifier(rawIdentifier) {
+  const cleanId = String(rawIdentifier || '').trim();
+  if (!cleanId) return null;
+  const cleanLower = cleanId.toLowerCase();
+  const searchConditions = [
+    { email: cleanLower },
+    cleanLower.includes('@') ? null : { email: `${cleanLower}@student.polinela.ac.id` },
+    cleanLower.includes('@') ? null : { email: `${cleanLower}@polinela.ac.id` },
+    { identity_number: cleanId }
+  ].filter(Boolean);
+
+  return User.findOne({ where: { [Op.or]: searchConditions } });
+}
+
 /**
  * POST /api/auth/forgot-password
- * Step 1: Verify user identity via Email/NPM/NIP + registered WhatsApp Phone
+ * Step 1: Send 6-digit OTP to registered campus email (closes NPM+WA takeover hole!)
  */
 async function forgotPassword(req, res, next) {
   try {
-    const { identifier, phone } = req.body;
-    const cleanId = String(identifier || '').trim();
-    const cleanRawPhone = String(phone || '').trim();
-
-    if (!cleanId || !cleanRawPhone) {
+    const cleanId = String(req.body.identifier || req.body.email || '').trim();
+    if (!cleanId) {
       return res.status(400).json({
         success: false,
         code: 'VALIDATION_ERROR',
-        message: 'Email / NPM / NIP dan nomor WhatsApp wajib diisi.'
+        message: 'Masukkan email kampus atau NPM/NIP Anda.'
       });
     }
 
-    const cleanIdentifier = cleanId.toLowerCase();
-    const cleanPhone = normalizePhone(cleanRawPhone);
-
-    // Search user by email, polinela email alias, student email alias, or identity_number (NPM/NIP)
-    const searchConditions = [
-      { email: cleanIdentifier },
-      cleanIdentifier.includes('@') ? null : { email: `${cleanIdentifier}@polinela.ac.id` },
-      cleanIdentifier.includes('@') ? null : { email: `${cleanIdentifier}@student.polinela.ac.id` },
-      { identity_number: cleanId }
-    ].filter(Boolean);
-
-    const user = await User.findOne({
-      where: {
-        [Op.or]: searchConditions
-      }
-    });
-
+    const user = await findUserByCampusIdentifier(cleanId);
     if (!user) {
       return res.status(404).json({
         success: false,
         code: 'USER_NOT_FOUND',
-        message: 'Akun dengan Email atau NPM/NIP tersebut tidak ditemukan di sistem.'
+        message: 'Akun dengan email atau NPM/NIP tersebut tidak ditemukan.'
       });
     }
 
-    // Verify phone match
-    const userNormalizedPhone = normalizePhone(user.phone);
-    if (!userNormalizedPhone || userNormalizedPhone !== cleanPhone) {
-      return res.status(400).json({
+    if (user.role !== 'user') {
+      return res.status(403).json({
         success: false,
-        code: 'PHONE_MISMATCH',
-        message: 'Nomor WhatsApp tidak cocok dengan nomor yang terdaftar pada akun ini.'
+        code: 'STAFF_RESET_RESTRICTED',
+        message: 'Akun pengelola/admin menggunakan pengaturan sandi melalui Super Admin.'
       });
     }
 
@@ -999,37 +1000,209 @@ async function forgotPassword(req, res, next) {
       return res.status(403).json({
         success: false,
         code: 'ACCOUNT_INACTIVE',
-        message: 'Akun Anda berstatus nonaktif. Silakan hubungi Superadmin / BPU.'
+        message: 'Akun Anda berstatus nonaktif. Hubungi pengelola lapangan.'
       });
     }
 
-    // Generate short-lived reset token (valid for 15 minutes)
-    const resetToken = jwt.sign(
-      {
-        id: user.id,
-        email: user.email,
-        action: 'reset_password'
+    const cleanEmail = String(user.email).trim().toLowerCase();
+
+    // Enforce hourly resend cap & progressive cooldown (60s -> 2m -> 3m -> 5m)
+    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
+    const recentRecords = await EmailVerification.findAll({
+      where: {
+        email: cleanEmail,
+        purpose: 'reset_password',
+        created_at: { [Op.gte]: oneHourAgo }
       },
-      process.env.JWT_SECRET || 'polisoccer_secret_fallback',
-      { expiresIn: '15m' }
+      order: [['created_at', 'DESC']]
+    });
+
+    const recentCount = recentRecords.length;
+    if (recentCount >= OTP_MAX_SENDS_PER_HOUR) {
+      const oldest = recentRecords[recentRecords.length - 1];
+      const retryAfter = Math.max(1, Math.ceil((new Date(oldest.created_at).getTime() + 3600000 - Date.now()) / 1000));
+      return res.status(429).json({
+        success: false,
+        code: 'OTP_HOURLY_LIMIT',
+        retry_after_seconds: retryAfter,
+        message: `Terlalu banyak permintaan kode. Coba lagi dalam ${formatWaitDurationIndo(retryAfter)}.`
+      });
+    }
+
+    if (recentCount > 0) {
+      const latest = recentRecords[0];
+      const requiredCooldown = getRequiredCooldownSeconds(recentCount);
+      const elapsedSec = Math.floor((Date.now() - new Date(latest.created_at).getTime()) / 1000);
+      if (elapsedSec < requiredCooldown) {
+        const retryAfter = requiredCooldown - elapsedSec;
+        return res.status(429).json({
+          success: false,
+          code: 'OTP_COOLDOWN',
+          retry_after_seconds: retryAfter,
+          masked_email: maskEmailAddress(cleanEmail),
+          message: `Tunggu ${formatWaitDurationIndo(retryAfter)} untuk kirim ulang kode.`
+        });
+      }
+    }
+
+    const otpCode = String(crypto.randomInt(100000, 1000000));
+    const codeHash = hashOtpCode(cleanEmail, otpCode);
+    const expiresAt = new Date(Date.now() + OTP_EXPIRES_MINUTES * 60 * 1000);
+
+    await EmailVerification.update(
+      { consumed_at: new Date() },
+      { where: { email: cleanEmail, purpose: 'reset_password', consumed_at: null } }
     );
 
-    // Mask email for display security (e.g. m****a@polinela.ac.id)
-    const emailParts = user.email.split('@');
-    const maskedEmail = emailParts[0].length > 2
-      ? emailParts[0][0] + '****' + emailParts[0].slice(-1) + '@' + emailParts[1]
-      : user.email;
+    const record = await EmailVerification.create({
+      email: cleanEmail,
+      purpose: 'reset_password',
+      code_hash: codeHash,
+      attempts: 0,
+      expires_at: expiresAt,
+      ip_address: req.ip || null
+    });
+
+    try {
+      await sendPasswordResetOtpEmail({
+        to: cleanEmail,
+        code: otpCode,
+        expiresMinutes: OTP_EXPIRES_MINUTES
+      });
+    } catch (mailErr) {
+      await record.destroy().catch(() => {});
+      console.error('❌ [RESET OTP EMAIL ERROR]', mailErr);
+      return res.status(mailErr.status || 503).json({
+        success: false,
+        code: 'EMAIL_SEND_FAILED',
+        message: 'Gagal mengirim kode verifikasi. Silakan coba beberapa saat lagi.'
+      });
+    }
+
+    const newSendCount = recentCount + 1;
+    const nextCooldown = getRequiredCooldownSeconds(newSendCount);
 
     return res.status(200).json({
       success: true,
-      message: 'Identitas akun berhasil diverifikasi.',
+      message: 'Kode verifikasi telah dikirim ke email kampus Anda.',
+      data: {
+        masked_email: maskEmailAddress(cleanEmail),
+        expires_in_seconds: OTP_EXPIRES_MINUTES * 60,
+        expires_at: expiresAt.toISOString(),
+        cooldown_seconds: nextCooldown
+      }
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/**
+ * POST /api/auth/forgot-password/verify-otp
+ * Step 2: Verify 6-digit OTP and issue single-use reset_token
+ */
+async function verifyForgotPasswordOtp(req, res, next) {
+  try {
+    const cleanId = String(req.body.identifier || req.body.email || '').trim();
+    const rawOtp = String(req.body.otp || req.body.otp_code || '').replace(/\D/g, '').trim();
+
+    if (!cleanId) {
+      return res.status(400).json({
+        success: false,
+        code: 'VALIDATION_ERROR',
+        message: 'Identitas akun wajib diisi.'
+      });
+    }
+    if (!/^[0-9]{6}$/.test(rawOtp)) {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_OTP_FORMAT',
+        message: 'Kode verifikasi harus berupa 6 digit angka.'
+      });
+    }
+
+    const user = await findUserByCampusIdentifier(cleanId);
+    if (!user || user.role !== 'user') {
+      return res.status(404).json({
+        success: false,
+        code: 'USER_NOT_FOUND',
+        message: 'Akun tidak ditemukan.'
+      });
+    }
+
+    const cleanEmail = String(user.email).trim().toLowerCase();
+    const record = await EmailVerification.findOne({
+      where: {
+        email: cleanEmail,
+        purpose: 'reset_password',
+        consumed_at: null
+      },
+      order: [['created_at', 'DESC']]
+    });
+
+    if (!record) {
+      return res.status(400).json({
+        success: false,
+        code: 'OTP_NOT_FOUND',
+        message: 'Belum ada kode verifikasi aktif. Silakan minta kode baru.'
+      });
+    }
+
+    if (new Date() > new Date(record.expires_at)) {
+      return res.status(400).json({
+        success: false,
+        code: 'OTP_EXPIRED',
+        message: 'Kode sudah kedaluwarsa. Klik Kirim Ulang Kode.'
+      });
+    }
+
+    if (record.attempts >= OTP_MAX_ATTEMPTS) {
+      return res.status(429).json({
+        success: false,
+        code: 'OTP_MAX_ATTEMPTS',
+        message: 'Terlalu banyak percobaan salah. Silakan kirim ulang kode baru.'
+      });
+    }
+
+    const candidateHash = hashOtpCode(cleanEmail, rawOtp);
+    if (!timingSafeCompareHex(record.code_hash, candidateHash)) {
+      record.attempts = (record.attempts || 0) + 1;
+      await record.save();
+      const remaining = Math.max(0, OTP_MAX_ATTEMPTS - record.attempts);
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_OTP',
+        remaining_attempts: remaining,
+        message:
+          remaining > 0
+            ? `Kode salah. Sisa percobaan: ${remaining} kali.`
+            : 'Kode salah dan batas percobaan habis. Kirim ulang kode baru.'
+      });
+    }
+
+    record.verified_at = new Date();
+    await record.save();
+
+    const resetToken = jwt.sign(
+      {
+        id: user.id,
+        email: cleanEmail,
+        vid: record.id,
+        action: 'reset_password'
+      },
+      getJwtSecret(),
+      { expiresIn: '15m' }
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: 'Kode benar. Silakan buat kata sandi baru.',
       reset_token: resetToken,
       user: {
         id: user.id,
         full_name: user.full_name,
         category: user.category,
-        identity_number: user.identity_number,
-        masked_email: maskedEmail
+        masked_email: maskEmailAddress(cleanEmail)
       }
     });
   } catch (err) {
@@ -1039,7 +1212,7 @@ async function forgotPassword(req, res, next) {
 
 /**
  * POST /api/auth/reset-password
- * Step 2: Set new password using verified reset token
+ * Step 3: Set new password using verified single-use reset_token
  */
 async function resetPassword(req, res, next) {
   try {
@@ -1056,20 +1229,29 @@ async function resetPassword(req, res, next) {
     // Verify token
     let decoded;
     try {
-      decoded = jwt.verify(reset_token, process.env.JWT_SECRET || 'polisoccer_secret_fallback');
+      decoded = jwt.verify(reset_token, getJwtSecret());
     } catch (err) {
       return res.status(401).json({
         success: false,
         code: 'INVALID_TOKEN',
-        message: 'Sesi reset password telah kedaluwarsa atau tidak valid. Silakan ulangi proses verifikasi.'
+        message: 'Sesi reset sandi telah kedaluwarsa. Silakan ulangi proses verifikasi.'
       });
     }
 
-    if (decoded.action !== 'reset_password') {
+    if (decoded.action !== 'reset_password' || !decoded.vid) {
       return res.status(401).json({
         success: false,
         code: 'INVALID_TOKEN',
-        message: 'Token tidak valid untuk pengaturan ulang sandi.'
+        message: 'Token reset sandi tidak valid.'
+      });
+    }
+
+    const verificationRecord = await EmailVerification.findByPk(decoded.vid);
+    if (!verificationRecord || !verificationRecord.verified_at || verificationRecord.consumed_at) {
+      return res.status(401).json({
+        success: false,
+        code: 'INVALID_TOKEN',
+        message: 'Sesi reset sandi sudah digunakan atau tidak valid. Silakan minta kode baru.'
       });
     }
 
@@ -1095,6 +1277,10 @@ async function resetPassword(req, res, next) {
     user.password = await bcrypt.hash(new_password, salt);
     user.must_change_password = false;
     await user.save();
+
+    // Mark OTP record single-use consumed
+    verificationRecord.consumed_at = new Date();
+    await verificationRecord.save();
 
     await logActivity({
       actorId: user.id,
@@ -1123,6 +1309,7 @@ module.exports = {
   updateProfile,
   changePassword,
   forgotPassword,
+  verifyForgotPasswordOtp,
   resetPassword,
   adminLogin: login // Alias for legacy /api/admin/login
 };

@@ -183,8 +183,123 @@ async function sendRegistrationOtpEmail({ to, code, expiresMinutes = 10 }) {
   };
 }
 
+/**
+ * Send 6-digit OTP email for password reset
+ */
+async function sendPasswordResetOtpEmail({ to, code, expiresMinutes = 10 }) {
+  const cfg = getSmtpConfig();
+  const cleanTo = String(to || '').trim().toLowerCase();
+  const cleanCode = String(code || '').trim();
+
+  if (!cfg.pass) {
+    if (process.env.NODE_ENV === 'production') {
+      const err = new Error('SMTP_PASS is not configured on production server.');
+      err.status = 503;
+      err.code = 'SMTP_NOT_CONFIGURED';
+      throw err;
+    }
+
+    console.warn(
+      `\n========================================================\n` +
+      `[DEV RESET PASSWORD OTP] SMTP_PASS belum diisi di backend/.env\n` +
+      `Dari   : ${cfg.fromName} <${cfg.user}>\n` +
+      `Kepada : ${cleanTo}\n` +
+      `KODE   : ${cleanCode} (berlaku ${expiresMinutes} menit)\n` +
+      `========================================================\n`
+    );
+    return { sent: false, devMode: true, from: cfg.user };
+  }
+
+  const { transporter } = getTransporter();
+  const safeCode = escapeHtml(cleanCode);
+  const safeTo = escapeHtml(cleanTo);
+
+  const subject = `[PoliSoccer Polinela] Kode Reset Kata Sandi: ${cleanCode}`;
+  const text = [
+    'Halo Civitas Politeknik Negeri Lampung,',
+    '',
+    `Kode verifikasi untuk mengatur ulang kata sandi akun PoliSoccer (${cleanTo}) adalah: ${cleanCode}`,
+    '',
+    `Kode berlaku selama ${expiresMinutes} menit. Jangan bagikan kode ini kepada siapa pun.`,
+    '',
+    'Jika Anda tidak meminta reset kata sandi, silakan abaikan email ini.',
+    '',
+    'Tim Mini Soccer Politeknik Negeri Lampung'
+  ].join('\n');
+
+  const html = `
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reset Kata Sandi PoliSoccer Polinela</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f4f7f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#11231b;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:28px 14px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background:#ffffff;border-radius:18px;overflow:hidden;border:1px solid #d9e7df;box-shadow:0 6px 24px rgba(10,30,22,0.06);">
+          <tr>
+            <td style="background:linear-gradient(135deg,#0f7d55 0%,#0a5c3e 100%);padding:24px 28px;text-align:center;">
+              <div style="font-size:11px;letter-spacing:2px;text-transform:uppercase;color:#a7f3d0;font-weight:700;margin-bottom:6px;">
+                MINI SOCCER POLITEKNIK NEGERI LAMPUNG
+              </div>
+              <div style="font-size:22px;font-weight:800;color:#ffffff;letter-spacing:-0.3px;">
+                Reset Kata Sandi
+              </div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:28px 28px 22px 28px;">
+              <p style="margin:0 0 12px 0;font-size:14px;line-height:1.6;color:#2c4237;">
+                Halo Civitas Polinela,
+              </p>
+              <p style="margin:0 0 20px 0;font-size:14px;line-height:1.6;color:#2c4237;">
+                Gunakan kode verifikasi 6 digit berikut untuk mengatur ulang kata sandi akun <strong>${safeTo}</strong>:
+              </p>
+              <div style="background:#eef8f2;border:1.5px dashed #12a150;border-radius:14px;padding:18px 16px;text-align:center;margin:0 0 20px 0;">
+                <div style="font-size:11px;text-transform:uppercase;letter-spacing:1.5px;color:#0f7d55;font-weight:700;margin-bottom:6px;">
+                  KODE RESET SANDI
+                </div>
+                <div style="font-family:'Courier New',Courier,monospace;font-size:34px;font-weight:800;letter-spacing:10px;color:#083d29;padding-left:10px;">
+                  ${safeCode}
+                </div>
+              </div>
+              <p style="margin:0 0 10px 0;font-size:13px;line-height:1.55;color:#476054;">
+                • Kode berlaku selama <strong>${expiresMinutes} menit</strong>.<br/>
+                • <strong>Jangan bagikan</strong> kode ini kepada siapa pun.<br/>
+                • Jika Anda tidak meminta reset sandi, abaikan email ini.
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <td style="background:#f8fbf9;border-top:1px solid #e4efe8;padding:16px 28px;text-align:center;font-size:11px;color:#6c8276;line-height:1.5;">
+              Email otomatis dari <strong>PoliSoccer Polinela</strong><br/>
+              Politeknik Negeri Lampung — Jl. Soekarno Hatta No.10, Bandar Lampung
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  const info = await transporter.sendMail({
+    from: `"${cfg.fromName}" <${cfg.user}>`,
+    to: cleanTo,
+    subject,
+    text,
+    html
+  });
+
+  return { sent: true, devMode: false, messageId: info.messageId, from: cfg.user };
+}
+
 module.exports = {
   DEFAULT_SENDER_EMAIL,
   getSmtpConfig,
-  sendRegistrationOtpEmail
+  sendRegistrationOtpEmail,
+  sendPasswordResetOtpEmail
 };

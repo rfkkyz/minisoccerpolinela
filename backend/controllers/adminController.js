@@ -14,10 +14,41 @@ const { logActivity } = require('../services/activity.service');
 const { generateBookingCode } = require('../utils/bookingCodeGenerator');
 
 /**
- * Helper: format current date in WIB (Asia/Jakarta) as YYYY-MM-DD
+ * Helper: format current date (or given Date) in WIB (Asia/Jakarta) as YYYY-MM-DD
  */
-function getTodayWIB() {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+function getTodayWIB(dateObj = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(dateObj);
+}
+
+/**
+ * Helper: accurately split a booking's paid_amount between Cash and QRIS
+ * Handles online DP 50% (QRIS) + onsite 50% settlement (Cash) without over-counting cash drawer.
+ */
+function splitPaidByMethod(booking) {
+  const paid = parseFloat(booking.paid_amount || 0);
+  const total = parseFloat(booking.total_price || 0);
+  const method = String(booking.settlement_method || '').toLowerCase();
+
+  if (paid <= 0) {
+    return { cash: 0, qris: 0, label: method === 'cash' ? 'Tunai' : 'QRIS' };
+  }
+
+  // Online booking that paid DP 50% via QRIS, then settled remaining 50% in Cash on-site
+  if (
+    !booking.is_manual &&
+    booking.payment_type === 'dp_50' &&
+    booking.payment_status === 'fully_paid' &&
+    method === 'cash'
+  ) {
+    const dpQrisPart = Math.min(paid, Math.round(total * 0.5));
+    const cashPart = Math.max(0, paid - dpQrisPart);
+    return { cash: cashPart, qris: dpQrisPart, label: 'QRIS + Tunai' };
+  }
+
+  if (method === 'cash') {
+    return { cash: paid, qris: 0, label: 'Tunai' };
+  }
+  return { cash: 0, qris: paid, label: 'QRIS' };
 }
 
 /**
@@ -81,13 +112,9 @@ async function getAdminSummary(req, res, next) {
     let onlineCount = 0;
 
     for (const b of todayPaidBookings) {
-      const amount = parseFloat(b.paid_amount || 0);
-      const isCash = String(b.settlement_method || '').toLowerCase() === 'cash';
-      if (isCash) {
-        cashRevenue += amount;
-      } else {
-        qrisRevenue += amount;
-      }
+      const split = splitPaidByMethod(b);
+      cashRevenue += split.cash;
+      qrisRevenue += split.qris;
       if (b.is_manual) {
         walkinCount += 1;
       } else {
@@ -303,6 +330,13 @@ async function confirmDp(req, res, next) {
     if (!booking) {
       return res.status(404).json({ success: false, code: 'NOT_FOUND', message: 'Booking tidak ditemukan.' });
     }
+    if (booking.payment_status === 'expired_cancelled') {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_STATUS',
+        message: 'Booking yang sudah dibatalkan/kedaluwarsa tidak dapat dikonfirmasi lagi.'
+      });
+    }
 
     booking.payment_status = 'dp_paid_50';
     booking.paid_amount = Math.round(booking.total_price * 0.5);
@@ -313,7 +347,7 @@ async function confirmDp(req, res, next) {
 
     await BookingSlot.update(
       { status: 'dp_paid_50' },
-      { where: { booking_id: booking.id } }
+      { where: { booking_id: booking.id, is_active: true } }
     );
 
     await logActivity({
@@ -345,9 +379,21 @@ async function confirmFullPayment(req, res, next) {
     if (!booking) {
       return res.status(404).json({ success: false, code: 'NOT_FOUND', message: 'Booking tidak ditemukan.' });
     }
+    if (booking.payment_status === 'expired_cancelled') {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_STATUS',
+        message: 'Booking yang sudah dibatalkan/kedaluwarsa tidak dapat dikonfirmasi lagi.'
+      });
+    }
 
     booking.payment_status = 'fully_paid';
     booking.paid_amount = booking.total_price;
+    if (req.body?.settlement_method && ['cash', 'qris'].includes(req.body.settlement_method)) {
+      booking.settlement_method = req.body.settlement_method;
+    } else if (!booking.settlement_method) {
+      booking.settlement_method = 'qris';
+    }
     booking.confirmed_by = req.user.id;
     booking.confirmed_at = new Date();
     booking.hold_expires_at = null;
@@ -355,7 +401,7 @@ async function confirmFullPayment(req, res, next) {
 
     await BookingSlot.update(
       { status: 'fully_paid' },
-      { where: { booking_id: booking.id } }
+      { where: { booking_id: booking.id, is_active: true } }
     );
 
     await logActivity({
@@ -364,7 +410,7 @@ async function confirmFullPayment(req, res, next) {
       action: 'KONFIRMASI_LUNAS',
       entityType: 'booking',
       entityId: booking.id,
-      detail: { code: booking.booking_code, total: booking.total_price },
+      detail: { code: booking.booking_code, total: booking.total_price, method: booking.settlement_method },
       req
     });
 
@@ -387,6 +433,13 @@ async function rejectProof(req, res, next) {
     const booking = await Booking.findByPk(req.params.id);
     if (!booking) {
       return res.status(404).json({ success: false, code: 'NOT_FOUND', message: 'Booking tidak ditemukan.' });
+    }
+    if (booking.payment_status === 'expired_cancelled') {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_STATUS',
+        message: 'Booking ini sudah dibatalkan/kedaluwarsa.'
+      });
     }
 
     if (action === 'cancel') {
@@ -986,7 +1039,7 @@ async function getSchedule(req, res, next) {
       for (let i = 0; i < 7; i++) {
         const d = new Date(monday);
         d.setDate(monday.getDate() + i);
-        weekDays.push(d.toISOString().slice(0, 10));
+        weekDays.push(getTodayWIB(d));
       }
       dateFilter = { [Op.in]: weekDays };
     }
@@ -1535,7 +1588,7 @@ async function scanTicket(req, res, next) {
       });
     }
 
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayStr = getTodayWIB();
     const bookingDateStr = String(booking.booking_date);
     const isToday = bookingDateStr === todayStr;
     const isFuture = bookingDateStr > todayStr;

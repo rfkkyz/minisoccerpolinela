@@ -12,6 +12,7 @@ router.post('/admins', superadminController.createAdmin);
 router.post('/admins/:id/reset-password', superadminController.resetAdminPassword);
 router.patch('/admins/:id/status', superadminController.toggleAdminStatus);
 router.delete('/admins/:id', superadminController.deleteAdmin);
+router.delete('/users/:id', superadminController.deleteUser);
 
 router.get('/activity', superadminController.getActivityLogs);
 router.patch('/fields/:id', superadminController.updateFieldTariff);

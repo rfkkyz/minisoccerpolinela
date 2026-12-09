@@ -61,6 +61,7 @@ export const apiClient = {
     updateProfile: (data) => api.patch('/auth/profile', data),
     changePassword: (data) => api.patch('/auth/password', data),
     forgotPassword: (data) => api.post('/auth/forgot-password', data),
+    verifyForgotPasswordOtp: (data) => api.post('/auth/forgot-password/verify-otp', data),
     resetPassword: (data) => api.post('/auth/reset-password', data)
   },
 
@@ -170,6 +171,7 @@ export const apiClient = {
     getUsers: (params) => api.get('/admin/users', { params }),
     updateUserCategory: (id, data) => api.patch(`/admin/users/${id}/identity`, data),
     toggleUserStatus: (id) => api.patch(`/admin/users/${id}/identity`, { toggle_active: true }),
+    deleteUser: (id) => api.delete(`/superadmin/users/${id}`),
     getSettings: () => api.get('/superadmin/settings'),
     updateSettings: (data) => api.put('/superadmin/settings', data),
     getReports: (params) => api.get('/superadmin/reports', { params })

@@ -13,7 +13,7 @@ import { Settings, Save, CheckCircle2, AlertCircle, ShieldAlert } from 'lucide-r
 export function SuperSettings() {
   const { user } = useAuth();
   const [settings, setSettings] = useState({
-    admin_whatsapp: '6282188997766',
+    admin_whatsapp: '6285832303702',
     bank_name: 'BANK SYARIAH INDONESIA (BSI)',
     bank_account_number: '7144-8899-0011',
     bank_account_holder: 'BPU POLITEKNIK NEGERI LAMPUNG',

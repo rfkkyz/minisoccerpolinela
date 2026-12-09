@@ -12,7 +12,7 @@ import { Chip } from '../../components/ui/Chip';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Select } from '../../components/ui/Select';
-import { Users, Search, Power, ShieldCheck, Edit2 } from 'lucide-react';
+import { Users, Search, Power, ShieldCheck, Edit2, Trash2 } from 'lucide-react';
 
 export function SuperUsers() {
   const { user } = useAuth();
@@ -25,6 +25,11 @@ export function SuperUsers() {
   const [editUser, setEditUser] = useState(null);
   const [newCategory, setNewCategory] = useState('umum');
   const [editLoading, setEditLoading] = useState(false);
+
+  // Delete User Modal State
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+  const [notice, setNotice] = useState(null);
 
   const fetchUsers = () => {
     setLoading(true);
@@ -48,11 +53,16 @@ export function SuperUsers() {
   }, []);
 
   const handleToggleStatus = async (targetUser) => {
+    setNotice(null);
     try {
       await apiClient.superadmin.toggleUserStatus(targetUser.id);
+      setNotice({
+        type: 'success',
+        text: `Status akun ${targetUser.full_name || targetUser.email} berhasil diperbarui.`
+      });
       fetchUsers();
     } catch (err) {
-      alert(getErrorMessage(err));
+      setNotice({ type: 'error', text: getErrorMessage(err) });
     }
   };
 
@@ -60,15 +70,39 @@ export function SuperUsers() {
     e.preventDefault();
     if (!editUser) return;
     setEditLoading(true);
+    setNotice(null);
 
     try {
       await apiClient.superadmin.updateUserCategory(editUser.id, { category: newCategory });
+      setNotice({
+        type: 'success',
+        text: `Kategori akun ${editUser.full_name || editUser.email} diubah menjadi ${newCategory.toUpperCase()}.`
+      });
       setEditUser(null);
       fetchUsers();
     } catch (err) {
-      alert(getErrorMessage(err));
+      setNotice({ type: 'error', text: getErrorMessage(err) });
     } finally {
       setEditLoading(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleteLoading(true);
+    setNotice(null);
+    try {
+      const res = await apiClient.superadmin.deleteUser(deleteTarget.id);
+      setNotice({
+        type: 'success',
+        text: res?.message || `Akun ${deleteTarget.full_name || deleteTarget.email} berhasil dihapus.`
+      });
+      setDeleteTarget(null);
+      fetchUsers();
+    } catch (err) {
+      setNotice({ type: 'error', text: getErrorMessage(err) });
+    } finally {
+      setDeleteLoading(false);
     }
   };
 
@@ -149,10 +183,18 @@ export function SuperUsers() {
             onClick={() => handleToggleStatus(row)}
             title={row.is_active ? 'Suspend Pengguna' : 'Aktifkan Pengguna'}
             className={`p-1.5 rounded-lg border cursor-pointer ${
-              row.is_active ? 'border-rose-200 text-rose-600 hover:bg-rose-50' : 'border-emerald-200 text-emerald-600 hover:bg-emerald-50'
+              row.is_active ? 'border-amber-200 text-amber-600 hover:bg-amber-50' : 'border-emerald-200 text-emerald-600 hover:bg-emerald-50'
             }`}
           >
             <Power className="w-3.5 h-3.5" />
+          </button>
+
+          <button
+            onClick={() => setDeleteTarget(row)}
+            title="Hapus Akun Pengguna"
+            className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
           </button>
         </div>
       ),
@@ -169,7 +211,7 @@ export function SuperUsers() {
       <PageHeader
         title="Manajemen Seluruh Pengguna"
         highlightWord="Pengguna"
-        subtitle="Ubah kategori tarif akun pengguna (Umum, Mahasiswa, Karyawan) dan kelola status suspensi akun"
+        subtitle="Ubah kategori tarif akun pengguna, kelola status aktif, atau hapus akun pengguna"
         breadcrumbs={[
           { label: 'BERANDA', path: '/' },
           { label: 'SUPER ADMIN', path: '/superadmin' },
@@ -178,6 +220,17 @@ export function SuperUsers() {
       />
 
       <div className="-mt-6 space-y-6">
+        {notice && (
+          <div className={`p-3.5 rounded-[14px] border text-xs font-semibold flex items-center justify-between gap-2 ${
+            notice.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              : 'bg-rose-50 border-rose-200 text-rose-700'
+          }`}>
+            <span>{notice.text}</span>
+            <button type="button" onClick={() => setNotice(null)} className="text-[11px] underline cursor-pointer">Tutup</button>
+          </div>
+        )}
+
         {/* Filters */}
         <div className="bg-[var(--surface)] p-4 sm:p-5 rounded-[20px] border border-[var(--line)] shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="w-full sm:w-80">
@@ -250,6 +303,40 @@ export function SuperUsers() {
               </button>
             </div>
           </form>
+        </Modal>
+      )}
+
+      {/* Delete User Confirmation Modal */}
+      {deleteTarget && (
+        <Modal
+          isOpen={!!deleteTarget}
+          onClose={() => !deleteLoading && setDeleteTarget(null)}
+          title="Hapus Akun Pengguna"
+        >
+          <div className="space-y-4 text-xs">
+            <p className="text-[var(--ink-2)] leading-relaxed">
+              Yakin ingin menghapus akun <strong>{deleteTarget.full_name || deleteTarget.email}</strong> ({deleteTarget.email}) secara permanen?
+              Riwayat transaksi booking sebelumnya tetap tersimpan di laporan pembukuan.
+            </p>
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={deleteLoading}
+                onClick={() => setDeleteTarget(null)}
+                className="py-2 px-4 rounded-xl border border-slate-200 font-semibold cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={deleteLoading}
+                onClick={handleConfirmDelete}
+                className="py-2 px-5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold uppercase cursor-pointer disabled:opacity-50"
+              >
+                {deleteLoading ? 'Menghapus...' : 'Hapus Permanen'}
+              </button>
+            </div>
+          </div>
         </Modal>
       )}
 

@@ -8,9 +8,39 @@ const path = require('path');
 const bcrypt = require('bcryptjs');
 const { Op } = require('sequelize');
 const { v4: uuidv4 } = require('uuid');
-const { sequelize, User, Booking, BookingSlot, Field, ActivityLog, Setting } = require('../models');
+const { sequelize, User, Booking, BookingSlot, BookingMember, LockTimer, EmailVerification, Field, ActivityLog, Setting } = require('../models');
 const { logActivity } = require('../services/activity.service');
 const { updateSetting, getSettings } = require('../services/settings.service');
+
+function getTodayWIB() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+}
+
+function splitPaidByMethod(booking) {
+  const paid = parseFloat(booking.paid_amount || 0);
+  const total = parseFloat(booking.total_price || 0);
+  const method = String(booking.settlement_method || '').toLowerCase();
+
+  if (paid <= 0) {
+    return { cash: 0, qris: 0, label: method === 'cash' ? 'Tunai' : 'QRIS' };
+  }
+
+  if (
+    !booking.is_manual &&
+    booking.payment_type === 'dp_50' &&
+    booking.payment_status === 'fully_paid' &&
+    method === 'cash'
+  ) {
+    const dpQrisPart = Math.min(paid, Math.round(total * 0.5));
+    const cashPart = Math.max(0, paid - dpQrisPart);
+    return { cash: cashPart, qris: dpQrisPart, label: 'QRIS + Tunai' };
+  }
+
+  if (method === 'cash') {
+    return { cash: paid, qris: 0, label: 'Tunai' };
+  }
+  return { cash: 0, qris: paid, label: 'QRIS' };
+}
 
 // Calculate folder size in MB recursively
 function getFolderSizeMb(dirPath) {
@@ -37,7 +67,7 @@ function getFolderSizeMb(dirPath) {
  */
 async function getSummary(req, res, next) {
   try {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getTodayWIB();
     const startOfMonth = today.slice(0, 7) + '-01';
 
     const totalUsers = await User.count({ where: { role: 'user' } });
@@ -675,9 +705,15 @@ async function getReports(req, res, next) {
         channelMap[chKey].count += 1;
         channelMap[chKey].revenue += rev;
 
-        const mKey = String(b.settlement_method || '').toLowerCase() === 'cash' ? 'cash' : 'qris';
-        methodMap[mKey].count += 1;
-        methodMap[mKey].revenue += rev;
+        const split = splitPaidByMethod(b);
+        if (split.qris > 0) {
+          methodMap.qris.count += 1;
+          methodMap.qris.revenue += split.qris;
+        }
+        if (split.cash > 0) {
+          methodMap.cash.count += 1;
+          methodMap.cash.revenue += split.cash;
+        }
       }
     });
 
@@ -689,6 +725,7 @@ async function getReports(req, res, next) {
     const transactions = paidBookings.map((b) => {
       const total = parseFloat(b.total_price || 0);
       const paid = parseFloat(b.paid_amount || 0);
+      const split = splitPaidByMethod(b);
       return {
         id: b.id,
         booking_code: b.booking_code,
@@ -701,7 +738,7 @@ async function getReports(req, res, next) {
         whatsapp: b.whatsapp || '-',
         tariff_tier: (b.tariff_tier || 'umum').toLowerCase(),
         channel: b.is_manual ? 'Walk-in' : 'Online',
-        method: String(b.settlement_method || '').toLowerCase() === 'cash' ? 'Tunai' : 'QRIS',
+        method: split.label,
         payment_status: b.payment_status,
         total_price: total,
         paid_amount: paid,
@@ -781,6 +818,69 @@ async function uploadFieldQris(req, res, next) {
   }
 }
 
+/**
+ * DELETE /api/superadmin/users/:id
+ * Deletes a regular user account (role='user') cleanly while preserving historical bookings
+ */
+async function deleteUser(req, res, next) {
+  const transaction = await sequelize.transaction();
+  try {
+    const target = await User.findByPk(req.params.id, { transaction });
+    if (!target) {
+      await transaction.rollback();
+      return res.status(404).json({ success: false, code: 'NOT_FOUND', message: 'Pengguna tidak ditemukan.' });
+    }
+
+    if (target.role !== 'user') {
+      await transaction.rollback();
+      return res.status(403).json({
+        success: false,
+        code: 'FORBIDDEN',
+        message: 'Akun staf/superadmin tidak dapat dihapus dari menu pengguna.'
+      });
+    }
+
+    const userEmail = target.email;
+    const userName = target.full_name;
+
+    // Detach historical bookings so accounting records stay intact
+    await Booking.update(
+      { user_id: null },
+      { where: { user_id: target.id }, transaction }
+    );
+    await BookingMember.destroy({ where: { user_id: target.id }, transaction });
+    await LockTimer.destroy({ where: { user_id: target.id }, transaction });
+    await EmailVerification.destroy({ where: { email: String(userEmail).toLowerCase() }, transaction });
+    await ActivityLog.update(
+      { actor_id: null },
+      { where: { actor_id: target.id }, transaction }
+    );
+
+    await target.destroy({ transaction });
+    await transaction.commit();
+
+    await logActivity({
+      actorId: req.user.id,
+      actorRole: 'superadmin',
+      action: 'HAPUS_PENGGUNA',
+      entityType: 'user',
+      entityId: req.params.id,
+      detail: { email: userEmail, full_name: userName },
+      req
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `Akun ${userName || userEmail} berhasil dihapus.`
+    });
+  } catch (err) {
+    if (transaction && !transaction.finished) {
+      await transaction.rollback();
+    }
+    next(err);
+  }
+}
+
 module.exports = {
   getSummary,
   getAdmins,
@@ -788,6 +888,7 @@ module.exports = {
   resetAdminPassword,
   toggleAdminStatus,
   deleteAdmin,
+  deleteUser,
   getActivityLogs,
   updateFieldTariff,
   uploadFieldQris,

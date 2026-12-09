@@ -93,6 +93,7 @@ export default function CheckStatusPage() {
     try {
       const formData = new FormData();
       formData.append('booking_code', booking.booking_code);
+      formData.append('whatsapp', whatsappDigits);
       formData.append('proof_of_payment', newProofFile);
       await apiClient.bookings.uploadPayment(formData);
       setUploadSuccess(true);

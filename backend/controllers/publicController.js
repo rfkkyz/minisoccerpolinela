@@ -303,11 +303,16 @@ async function getMonthAvailability(req, res, next) {
  */
 async function getPublicSummary(req, res, next) {
   try {
-    const todayStr = new Date().toISOString().slice(0, 10);
-    const openHour = parseInt(await getSetting('OPEN_HOUR', 8), 10);
-    const closeHour = parseInt(await getSetting('CLOSE_HOUR', 22), 10);
+    const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
     const fields = await Field.findAll({ where: { status: 'active' } });
-    const totalDailyHours = (closeHour - openHour) * (fields.length || 1);
+    const primaryField = fields[0];
+    const openHour = primaryField?.day_start_hour
+      ? parseInt(primaryField.day_start_hour, 10)
+      : parseInt(await getSetting('OPEN_HOUR', 6), 10);
+    const closeHour = primaryField?.close_hour
+      ? parseInt(primaryField.close_hour, 10)
+      : parseInt(await getSetting('CLOSE_HOUR', 24), 10);
+    const totalDailyHours = Math.max(1, closeHour - openHour) * (fields.length || 1);
 
     const activeBookingsCount = await BookingSlot.count({
       where: {

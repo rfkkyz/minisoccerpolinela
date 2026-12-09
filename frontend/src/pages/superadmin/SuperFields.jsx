@@ -33,7 +33,7 @@ export function SuperFields() {
 
   const [form, setForm] = useState({
     name: 'Lapangan Mini Soccer Polinela',
-    admin_whatsapp: '6282188997766',
+    admin_whatsapp: '6285832303702',
     qris_image_path: null,
     price_umum: 150000,
     price_mahasiswa: 100000,
@@ -60,7 +60,7 @@ export function SuperFields() {
     const closeHr = Math.max(nightStart + 2, Number(f.close_hour || 24));
     setForm({
       name: f.name || f.nama || 'Lapangan Mini Soccer Polinela',
-      admin_whatsapp: f.admin_whatsapp || '6282188997766',
+      admin_whatsapp: f.admin_whatsapp || '6285832303702',
       qris_image_path: f.qris_image_path || null,
       price_umum: Number(f.price_umum || f.prices?.umum || 150000),
       price_mahasiswa: Number(f.price_mahasiswa || f.prices?.mahasiswa || 100000),
@@ -331,7 +331,7 @@ export function SuperFields() {
                 <input
                   type="tel"
                   required
-                  placeholder="6282188997766"
+                  placeholder="6285832303702"
                   value={form.admin_whatsapp}
                   onChange={(e) => setForm({ ...form, admin_whatsapp: e.target.value.replace(/\D/g, '') })}
                   className="w-full h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white font-mono font-bold text-sm text-[var(--ink)] focus:outline-none focus:border-[#12A150]"

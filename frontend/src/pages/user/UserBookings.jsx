@@ -30,7 +30,8 @@ export function UserBookings() {
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('active'); // 'active' | 'pending' | 'completed'
-  const [adminWa, setAdminWa] = useState('6282188997766');
+  const [adminWa, setAdminWa] = useState('6285832303702');
+  const [feedback, setFeedback] = useState(null);
 
   // Re-upload proof modal state
   const [uploadModalBooking, setUploadModalBooking] = useState(null);
@@ -75,6 +76,7 @@ export function UserBookings() {
     e.preventDefault();
     if (!proofFile || !uploadModalBooking) return;
     setIsUploading(true);
+    setFeedback(null);
 
     try {
       const targetBooking = uploadModalBooking;
@@ -85,20 +87,12 @@ export function UserBookings() {
       setUploadModalBooking(null);
       setProofFile(null);
       fetchBookings();
-
-      // Langsung arahkan ke WhatsApp Admin setelah bukti pembayaran diunggah
-      const waText = encodeURIComponent(
-        `Halo Admin PoliSoccer Polinela, saya telah mengunggah bukti pembayaran QRIS untuk verifikasi booking:\n\n` +
-        `• Kode Booking: #${targetBooking.booking_code}\n` +
-        `• Lapangan: ${targetBooking.field_name || targetBooking.field?.name || 'Mini Soccer Polinela'}\n` +
-        `• Tanggal Main: ${formatDateIndo(targetBooking.booking_date || targetBooking.play_date)}\n` +
-        `• Jam Main: ${targetBooking.start_hour}:00 - ${targetBooking.end_hour}:00 WIB\n` +
-        `• Total Tagihan: ${formatRupiah(targetBooking.total_price)}\n\n` +
-        `Mohon segera diverifikasi dan dikonfirmasi jadwal booking kami. Terima kasih!`
-      );
-      window.open(`https://wa.me/${adminWa}?text=${waText}`, '_blank', 'noopener,noreferrer');
+      setFeedback({
+        type: 'success',
+        text: `Bukti pembayaran #${targetBooking.booking_code} berhasil dikirim dan sedang menunggu verifikasi admin.`
+      });
     } catch (err) {
-      alert(getErrorMessage(err));
+      setFeedback({ type: 'error', text: getErrorMessage(err) });
     } finally {
       setIsUploading(false);
     }
@@ -107,14 +101,19 @@ export function UserBookings() {
   const handleCancelBooking = async () => {
     if (!cancelModalBooking) return;
     setIsCancelling(true);
+    setFeedback(null);
 
     try {
       await apiClient.user.cancelBooking(cancelModalBooking.id, cancelReason);
+      setFeedback({
+        type: 'success',
+        text: `Booking #${cancelModalBooking.booking_code} berhasil dibatalkan.`
+      });
       setCancelModalBooking(null);
       setCancelReason('');
       fetchBookings();
     } catch (err) {
-      alert(getErrorMessage(err));
+      setFeedback({ type: 'error', text: getErrorMessage(err) });
     } finally {
       setIsCancelling(false);
     }
@@ -169,6 +168,17 @@ export function UserBookings() {
       />
 
       <div className="-mt-6 space-y-6">
+        {feedback && (
+          <div className={`p-3.5 rounded-[14px] border text-xs font-semibold flex items-center justify-between gap-2 ${
+            feedback.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              : 'bg-rose-50 border-rose-200 text-rose-700'
+          }`}>
+            <span>{feedback.text}</span>
+            <button type="button" onClick={() => setFeedback(null)} className="text-[11px] underline cursor-pointer">Tutup</button>
+          </div>
+        )}
+
         {/* Tabs Segmented Pills */}
         <div className="flex justify-between items-center flex-wrap gap-4">
           <Tabs

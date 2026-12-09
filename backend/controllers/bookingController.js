@@ -148,7 +148,9 @@ async function lockSlot(req, res, next) {
     }
 
     const maxDaysAhead = parseInt(await getSetting('MAX_DAYS_AHEAD', 60), 10);
-    const maxDate = new Date(Date.now() + maxDaysAhead * 86400000).toISOString().slice(0, 10);
+    const maxDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(
+      new Date(Date.now() + maxDaysAhead * 86400000)
+    );
     if (targetDate > maxDate) {
       await transaction.rollback();
       return res.status(400).json({
@@ -201,9 +203,27 @@ async function lockSlot(req, res, next) {
       });
     }
 
-    // 3. Check conflicts in lock_timers held by another user/session
+    // 3. Check conflicts in lock_timers held by another user/session (handle NULL user_id for guests properly!)
     const lockMinutes = parseInt(await getSetting('LOCK_MINUTES', 5), 10);
     const nowTimestamp = new Date();
+
+    const otherLockConditions = [];
+    if (userId) {
+      otherLockConditions.push({
+        [Op.or]: [
+          { user_id: null },
+          { user_id: { [Op.ne]: userId } }
+        ]
+      });
+    }
+    if (sessionId) {
+      otherLockConditions.push({
+        [Op.or]: [
+          { locked_by_session: null },
+          { locked_by_session: { [Op.ne]: sessionId } }
+        ]
+      });
+    }
 
     const activeLocks = await LockTimer.findAll({
       where: {
@@ -211,10 +231,7 @@ async function lockSlot(req, res, next) {
         booking_date: targetDate,
         hour: { [Op.in]: hourList },
         expires_at: { [Op.gt]: nowTimestamp },
-        [Op.and]: [
-          userId ? { user_id: { [Op.ne]: userId } } : {},
-          sessionId ? { locked_by_session: { [Op.ne]: sessionId } } : {}
-        ]
+        ...(otherLockConditions.length > 0 ? { [Op.and]: otherLockConditions } : {})
       },
       transaction,
       lock: transaction.LOCK.UPDATE
@@ -472,6 +489,10 @@ async function reserve(req, res, next) {
       });
     }
 
+    // Extract authenticated user BEFORE reading fallback phone/identity
+    const user = req.user;
+    const sessionId = req.headers['x-session-id'] || req.cookies?.sessionId || (user ? `user_${user.id}` : null);
+
     // Validate WhatsApp number
     const rawWa = String(whatsapp || req.body.phone || user?.phone || user?.whatsapp || '').trim();
     if (!rawWa || !isValidIndonesianPhone(rawWa)) {
@@ -533,8 +554,59 @@ async function reserve(req, res, next) {
       });
     }
 
+    // Check conflict on blocked_slots (maintenance / disabled slots)
+    const blockedConflicts = await BlockedSlot.findAll({
+      where: {
+        field_id: targetFieldId,
+        booking_date: targetDate,
+        hour: { [Op.in]: hourList }
+      },
+      transaction
+    });
+
+    if (blockedConflicts.length > 0) {
+      await transaction.rollback();
+      return res.status(409).json({
+        success: false,
+        code: 'SLOT_BLOCKED',
+        message: 'Salah satu jam yang dipilih sedang dinonaktifkan untuk pemeliharaan lapangan.'
+      });
+    }
+
+    // Check conflict on active lock_timers held by OTHER users/sessions
+    const otherReserveLockConds = [];
+    if (user?.id) {
+      otherReserveLockConds.push({
+        [Op.or]: [{ user_id: null }, { user_id: { [Op.ne]: user.id } }]
+      });
+    }
+    if (sessionId) {
+      otherReserveLockConds.push({
+        [Op.or]: [{ locked_by_session: null }, { locked_by_session: { [Op.ne]: sessionId } }]
+      });
+    }
+    const otherLocks = await LockTimer.findAll({
+      where: {
+        field_id: targetFieldId,
+        booking_date: targetDate,
+        hour: { [Op.in]: hourList },
+        expires_at: { [Op.gt]: new Date() },
+        ...(otherReserveLockConds.length > 0 ? { [Op.and]: otherReserveLockConds } : {})
+      },
+      transaction,
+      lock: transaction.LOCK.UPDATE
+    });
+
+    if (otherLocks.length > 0) {
+      await transaction.rollback();
+      return res.status(409).json({
+        success: false,
+        code: 'SLOT_TAKEN',
+        message: 'Slot jam ini sedang dikunci sementara oleh pemesan lain. Silakan coba beberapa menit lagi.'
+      });
+    }
+
     // Identity and Proof of Payment file extraction
-    const user = req.user;
     let identityCardPath = user?.identity_card_path || null;
     let proofOfPaymentPath = null;
     let finalIdentityNumber = identity_number || user?.identity_number || null;
@@ -815,11 +887,11 @@ async function reserve(req, res, next) {
 
 /**
  * POST /api/bookings/upload-payment
- * Uploads bank transfer receipt and moves to dp_paid_50 or fully_paid
+ * Uploads QRIS payment receipt securely — keeps status in pending_hold until Admin verifies!
  */
 async function uploadPayment(req, res, next) {
   try {
-    const { booking_id, booking_code } = req.body;
+    const { booking_id, booking_code, whatsapp } = req.body;
     if (!req.file) {
       return res.status(400).json({
         success: false,
@@ -830,7 +902,7 @@ async function uploadPayment(req, res, next) {
 
     const where = {};
     if (booking_id) where.id = booking_id;
-    else if (booking_code) where.booking_code = booking_code;
+    else if (booking_code) where.booking_code = String(booking_code).trim().toUpperCase();
     else {
       return res.status(400).json({
         success: false,
@@ -848,29 +920,55 @@ async function uploadPayment(req, res, next) {
       });
     }
 
-    // Enforce ownership if user is logged in
-    if (req.user && req.user.role === 'user' && booking.user_id && booking.user_id !== req.user.id) {
-      return res.status(403).json({
+    // Reject uploads for cancelled/expired or already fully paid bookings
+    if (booking.payment_status === 'expired_cancelled') {
+      return res.status(400).json({
         success: false,
-        code: 'FORBIDDEN',
-        message: 'Anda tidak memiliki hak untuk memperbarui booking ini.'
+        code: 'BOOKING_CANCELLED',
+        message: 'Reservasi ini sudah dibatalkan atau kedaluwarsa. Silakan buat reservasi baru.'
+      });
+    }
+    if (booking.payment_status === 'fully_paid') {
+      return res.status(400).json({
+        success: false,
+        code: 'ALREADY_PAID',
+        message: 'Pembayaran reservasi ini sudah terkonfirmasi lunas.'
       });
     }
 
+    // Enforce ownership: logged-in user must own booking; guest must match last 4 digits of WhatsApp
+    const isStaff = req.user && ['admin', 'superadmin'].includes(req.user.role);
+    if (!isStaff) {
+      if (req.user) {
+        if (booking.user_id && booking.user_id !== req.user.id) {
+          return res.status(403).json({
+            success: false,
+            code: 'FORBIDDEN',
+            message: 'Anda tidak memiliki hak untuk memperbarui booking ini.'
+          });
+        }
+      } else {
+        const providedWa = String(whatsapp || '').replace(/\D/g, '');
+        const bookingWa = String(booking.whatsapp || '').replace(/\D/g, '');
+        if (!providedWa || providedWa.length < 4 || providedWa.slice(-4) !== bookingWa.slice(-4)) {
+          return res.status(403).json({
+            success: false,
+            code: 'FORBIDDEN',
+            message: 'Verifikasi nomor WhatsApp tidak cocok dengan pemesan.'
+          });
+        }
+      }
+    }
+
     const receiptPath = `/uploads/receipts/${req.file.filename}`;
-    const isFull = booking.payment_type === 'full_100';
 
+    // IMPORTANT: Do NOT auto-mark fully_paid or dp_paid_50 before Admin verifies!
+    // Keep existing status (pending_hold or dp_paid_50) and clear hold timer so cron protects it while Admin checks.
     booking.proof_of_payment = receiptPath;
-    booking.payment_status = isFull ? 'fully_paid' : 'dp_paid_50';
-    booking.paid_amount = isFull ? booking.total_price : Math.round(booking.total_price * 0.5);
-    booking.hold_expires_at = null; // Hold timer cancelled once receipt is uploaded
+    if (booking.payment_status === 'pending_hold') {
+      booking.hold_expires_at = null;
+    }
     await booking.save();
-
-    // Update slots in booking_slots
-    await BookingSlot.update(
-      { status: booking.payment_status },
-      { where: { booking_id: booking.id } }
-    );
 
     await logActivity({
       actorId: req.user ? req.user.id : null,
@@ -878,13 +976,13 @@ async function uploadPayment(req, res, next) {
       action: 'UPLOAD_BUKTI',
       entityType: 'booking',
       entityId: booking.id,
-      detail: { code: booking.booking_code, status: booking.payment_status, paid: booking.paid_amount },
+      detail: { code: booking.booking_code, status: booking.payment_status, proof: receiptPath },
       req
     });
 
     return res.status(200).json({
       success: true,
-      message: 'Bukti transfer berhasil diunggah. Menunggu verifikasi admin.',
+      message: 'Bukti pembayaran berhasil dikirim. Menunggu verifikasi admin.',
       data: {
         booking_code: booking.booking_code,
         payment_status: booking.payment_status,

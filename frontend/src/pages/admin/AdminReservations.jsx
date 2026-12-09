@@ -52,6 +52,8 @@ export function AdminReservations() {
   const [actionFeedback, setActionFeedback] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
   const [showRejectInput, setShowRejectInput] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
+  const [showCancelInput, setShowCancelInput] = useState(false);
   const [receiptPreviewUrl, setReceiptPreviewUrl] = useState('');
 
   useEffect(() => {
@@ -126,6 +128,9 @@ export function AdminReservations() {
   const openDrawer = (booking) => {
     setSelectedBooking(booking);
     setShowRejectInput(false);
+    setShowCancelInput(false);
+    setRejectReason('');
+    setCancelReason('');
     setActionFeedback(null);
     setDrawerOpen(true);
   };
@@ -158,6 +163,7 @@ export function AdminReservations() {
   const handleConfirmDp = async () => {
     if (!selectedBooking) return;
     setActionLoading(true);
+    setActionFeedback(null);
     const targetBooking = selectedBooking;
     try {
       await apiClient.admin.confirmDp(targetBooking.id);
@@ -165,7 +171,7 @@ export function AdminReservations() {
       setDrawerOpen(false);
       openCustomerWhatsAppConfirmation(targetBooking, 'DP 50%');
     } catch (err) {
-      alert(getErrorMessage(err));
+      setActionFeedback({ type: 'error', message: getErrorMessage(err) });
     } finally {
       setActionLoading(false);
     }
@@ -175,13 +181,14 @@ export function AdminReservations() {
     const targetBooking = bookingParam || selectedBooking;
     if (!targetBooking) return;
     setActionLoading(true);
+    setActionFeedback(null);
     try {
       await apiClient.admin.confirmPayment(targetBooking.id);
       fetchBookings();
       setDrawerOpen(false);
       openCustomerWhatsAppConfirmation(targetBooking, 'Lunas 100%');
     } catch (err) {
-      alert(getErrorMessage(err));
+      setActionFeedback({ type: 'error', message: getErrorMessage(err) });
     } finally {
       setActionLoading(false);
     }
@@ -189,17 +196,36 @@ export function AdminReservations() {
 
   const handleRejectProof = async () => {
     if (!selectedBooking) return;
-    if (!rejectReason) {
-      alert('Harap isi alasan penolakan bukti bayar.');
+    if (!rejectReason.trim()) {
+      setActionFeedback({ type: 'error', message: 'Harap isi alasan penolakan bukti bayar.' });
       return;
     }
     setActionLoading(true);
+    setActionFeedback(null);
     try {
-      await apiClient.admin.rejectProof(selectedBooking.id, { reason: rejectReason });
+      await apiClient.admin.rejectProof(selectedBooking.id, { reason: rejectReason.trim() });
       fetchBookings();
       setDrawerOpen(false);
     } catch (err) {
-      alert(getErrorMessage(err));
+      setActionFeedback({ type: 'error', message: getErrorMessage(err) });
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const handleCancelBooking = async () => {
+    if (!selectedBooking) return;
+    setActionLoading(true);
+    setActionFeedback(null);
+    try {
+      await apiClient.admin.cancelBooking(
+        selectedBooking.id,
+        cancelReason.trim() || 'Dibatalkan oleh Pengelola Lapangan'
+      );
+      fetchBookings();
+      setDrawerOpen(false);
+    } catch (err) {
+      setActionFeedback({ type: 'error', message: getErrorMessage(err) });
     } finally {
       setActionLoading(false);
     }
@@ -208,6 +234,7 @@ export function AdminReservations() {
   const handleVerifyIdentity = async (verified, changeToUmum = false) => {
     if (!selectedBooking) return;
     setActionLoading(true);
+    setActionFeedback(null);
     try {
       if (changeToUmum) {
         await apiClient.admin.changeToUmum(selectedBooking.id, { reason: 'Dokumen identitas tidak valid / tidak sesuai' });
@@ -219,7 +246,7 @@ export function AdminReservations() {
       fetchBookings();
       setDrawerOpen(false);
     } catch (err) {
-      alert(getErrorMessage(err));
+      setActionFeedback({ type: 'error', message: getErrorMessage(err) });
     } finally {
       setActionLoading(false);
     }
@@ -645,62 +672,111 @@ export function AdminReservations() {
             )}
 
             {/* Action Buttons (Auto-opens Customer WhatsApp on Confirm!) */}
-            <div className="pt-4 border-t border-slate-200 space-y-2">
-              <span className="text-slate-400 uppercase font-semibold block mb-1">
-                AKSI VERIFIKASI (OTOMATIS BUKA WA PEMESAN):
-              </span>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <button
-                  onClick={handleConfirmDp}
-                  disabled={actionLoading || selectedBooking.payment_status === 'dp_paid_50'}
-                  className="btn-liquid-primary py-2.5 px-3 rounded-xl font-bold uppercase cursor-pointer disabled:opacity-50"
-                >
-                  Konfirmasi DP 50% &amp; WA
-                </button>
-
-                <button
-                  onClick={() => handleConfirmFull()}
-                  disabled={actionLoading || selectedBooking.payment_status === 'fully_paid'}
-                  className="py-2.5 px-3 rounded-xl bg-gradient-to-b from-[#132A20]/95 via-[#0A1A14]/95 to-[#05100C] text-white border border-white/20 shadow-[0_8px_25px_rgba(0,0,0,0.35),inset_0_1.5px_2px_rgba(255,255,255,0.3)] hover:border-emerald-400/40 hover:shadow-[0_12px_32px_rgba(18,161,80,0.25)] font-bold uppercase transition-all cursor-pointer disabled:opacity-50"
-                >
-                  Konfirmasi Lunas 100% &amp; WA
-                </button>
-              </div>
-
-              {/* Reject Proof Input */}
-              {showRejectInput ? (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 space-y-2 mt-2">
-                  <input
-                    type="text"
-                    placeholder="Alasan penolakan bukti pembayaran QRIS..."
-                    value={rejectReason}
-                    onChange={(e) => setRejectReason(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs font-mono"
-                  />
-                  <div className="flex justify-end gap-2">
-                    <button
-                      onClick={() => setShowRejectInput(false)}
-                      className="px-3 py-1 rounded text-xs text-slate-500"
-                    >
-                      Batal
-                    </button>
-                    <button
-                      onClick={handleRejectProof}
-                      disabled={actionLoading}
-                      className="px-3 py-1 rounded bg-rose-600 text-white font-bold"
-                    >
-                      Kirim Tolak
-                    </button>
-                  </div>
+            <div className="pt-4 border-t border-slate-200 space-y-2.5">
+              {selectedBooking.payment_status === 'expired_cancelled' ? (
+                <div className="p-3.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-600 text-xs font-sans text-center">
+                  Reservasi ini berstatus <strong>Dibatalkan / Kedaluwarsa</strong>. Slot jamnya telah dibuka kembali dan tidak dapat dikonfirmasi lagi.
                 </div>
               ) : (
-                <button
-                  onClick={() => setShowRejectInput(true)}
-                  className="w-full py-2 px-3 rounded-xl border border-rose-300 text-rose-600 hover:bg-rose-50 font-bold uppercase cursor-pointer"
-                >
-                  Tolak Bukti QRIS
-                </button>
+                <>
+                  <span className="text-slate-400 uppercase font-semibold block mb-1">
+                    AKSI VERIFIKASI (OTOMATIS BUKA WA PEMESAN):
+                  </span>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      onClick={handleConfirmDp}
+                      disabled={actionLoading || selectedBooking.payment_status === 'dp_paid_50' || selectedBooking.payment_status === 'fully_paid'}
+                      className="btn-liquid-primary py-2.5 px-3 rounded-xl font-bold uppercase cursor-pointer disabled:opacity-50"
+                    >
+                      Konfirmasi DP 50% &amp; WA
+                    </button>
+
+                    <button
+                      onClick={() => handleConfirmFull()}
+                      disabled={actionLoading || selectedBooking.payment_status === 'fully_paid'}
+                      className="py-2.5 px-3 rounded-xl bg-gradient-to-b from-[#132A20]/95 via-[#0A1A14]/95 to-[#05100C] text-white border border-white/20 shadow-[0_8px_25px_rgba(0,0,0,0.35),inset_0_1.5px_2px_rgba(255,255,255,0.3)] hover:border-emerald-400/40 hover:shadow-[0_12px_32px_rgba(18,161,80,0.25)] font-bold uppercase transition-all cursor-pointer disabled:opacity-50"
+                    >
+                      Konfirmasi Lunas 100% &amp; WA
+                    </button>
+                  </div>
+
+                  {/* Reject Proof Input */}
+                  {showRejectInput ? (
+                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-2 mt-2">
+                      <input
+                        type="text"
+                        placeholder="Alasan penolakan bukti pembayaran QRIS..."
+                        value={rejectReason}
+                        onChange={(e) => setRejectReason(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-mono"
+                      />
+                      <div className="flex justify-end gap-2">
+                        <button
+                          onClick={() => setShowRejectInput(false)}
+                          className="px-3 py-1 rounded text-xs text-slate-500 cursor-pointer"
+                        >
+                          Batal
+                        </button>
+                        <button
+                          onClick={handleRejectProof}
+                          disabled={actionLoading}
+                          className="px-3 py-1 rounded bg-amber-600 text-white font-bold cursor-pointer"
+                        >
+                          Kirim Tolak Bukti
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => {
+                        setShowRejectInput(true);
+                        setShowCancelInput(false);
+                      }}
+                      className="w-full py-2 px-3 rounded-xl border border-amber-300 text-amber-700 hover:bg-amber-50 font-bold uppercase cursor-pointer"
+                    >
+                      Tolak Bukti QRIS (Minta Upload Ulang)
+                    </button>
+                  )}
+
+                  {/* Cancel Booking Input */}
+                  {showCancelInput ? (
+                    <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 space-y-2">
+                      <input
+                        type="text"
+                        placeholder="Alasan pembatalan (slot langsung terbuka kembali)..."
+                        value={cancelReason}
+                        onChange={(e) => setCancelReason(e.target.value)}
+                        className="w-full px-3 py-2 rounded-lg border border-rose-300 bg-white text-xs font-mono"
+                      />
+                      <div className="flex justify-end gap-2">
+                        <button
+                          onClick={() => setShowCancelInput(false)}
+                          className="px-3 py-1 rounded text-xs text-slate-500 cursor-pointer"
+                        >
+                          Tutup
+                        </button>
+                        <button
+                          onClick={handleCancelBooking}
+                          disabled={actionLoading}
+                          className="px-3 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer"
+                        >
+                          Ya, Batalkan Booking
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => {
+                        setShowCancelInput(true);
+                        setShowRejectInput(false);
+                      }}
+                      className="w-full py-2 px-3 rounded-xl border border-rose-300 text-rose-600 hover:bg-rose-50 font-bold uppercase cursor-pointer"
+                    >
+                      Batalkan Booking &amp; Buka Slot
+                    </button>
+                  )}
+                </>
               )}
             </div>
 

@@ -11,7 +11,8 @@ router.post('/verify-register-otp', loginLimiter, authController.verifyRegisterO
 router.post('/register', registerLimiter, upload.single('identity_card'), magicBytesGuard, authController.register);
 router.post('/login', loginLimiter, authController.login);
 router.post('/logout', authController.logout);
-router.post('/forgot-password', loginLimiter, authController.forgotPassword);
+router.post('/forgot-password', otpLimiter, authController.forgotPassword);
+router.post('/forgot-password/verify-otp', loginLimiter, authController.verifyForgotPasswordOtp);
 router.post('/reset-password', loginLimiter, authController.resetPassword);
 router.get('/me', requireAuth, authController.me);
 router.patch('/profile', requireAuth, authController.updateProfile);

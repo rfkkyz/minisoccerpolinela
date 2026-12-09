@@ -26,7 +26,7 @@ export function UserDashboard() {
   const [loading, setLoading] = useState(true);
   const [upcomingBooking, setUpcomingBooking] = useState(null);
   const [pendingBooking, setPendingBooking] = useState(null);
-  const [adminWa, setAdminWa] = useState('6282188997766');
+  const [adminWa, setAdminWa] = useState('6285832303702');
 
   useEffect(() => {
     setLoading(true);

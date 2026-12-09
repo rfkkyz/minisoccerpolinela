@@ -1,21 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  Mail,
-  Lock,
-  Eye,
-  EyeOff,
-  ArrowRight,
-  Phone,
-  CheckCircle2,
-  AlertCircle,
-  HelpCircle,
-  ArrowLeft,
-  GraduationCap,
-  Briefcase,
-  User,
-  ShieldCheck,
-  MessageSquare
+  Mail, Lock, Eye, EyeOff, ArrowRight, ArrowLeft,
+  CheckCircle2, AlertCircle, RefreshCw, Clock, Loader2, MessageSquare
 } from 'lucide-react';
 import { AuthLayout } from '../components/layout/AuthLayout';
 import { Input } from '../components/ui/Input';
@@ -23,29 +10,61 @@ import { Button } from '../components/ui/Button';
 import { apiClient } from '../api';
 import { getErrorMessage } from '../utils/errorMessage';
 
+const RESET_STEPS = [
+  { id: 1, label: 'Akun' },
+  { id: 2, label: 'Kode' },
+  { id: 3, label: 'Sandi Baru' }
+];
+
+function formatClock(totalSeconds) {
+  const s = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+  const mins = Math.floor(s / 60);
+  const rem = s % 60;
+  return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+}
+
+function formatWaitLabel(totalSeconds) {
+  const s = Math.max(0, Math.ceil(Number(totalSeconds) || 0));
+  const mins = Math.floor(s / 60);
+  const rem = s % 60;
+  if (mins === 0) return `${rem} detik`;
+  if (rem === 0) return `${mins} menit`;
+  return `${mins}m ${rem}d`;
+}
+
 export default function ForgotPasswordPage() {
   const navigate = useNavigate();
 
-  // Steps: 1 = Verify Identity, 2 = Set New Password, 3 = Success
+  // Steps: 1 = Identifier, 2 = 6-Box OTP, 3 = New Password, 4 = Success
   const [step, setStep] = useState(1);
 
-  // Step 1 Form
   const [identifier, setIdentifier] = useState('');
-  const [phone, setPhone] = useState('');
+  const [maskedEmail, setMaskedEmail] = useState('');
 
-  // Verified user data & reset token
+  // Step 2: 6-Box OTP
+  const [otpDigits, setOtpDigits] = useState(['', '', '', '', '', '']);
+  const [otpSending, setOtpSending] = useState(false);
+  const [otpVerifying, setOtpVerifying] = useState(false);
+  const [otpSuccessFlash, setOtpSuccessFlash] = useState(false);
+  const [cooldownUntilMs, setCooldownUntilMs] = useState(0);
+  const [expiresAtMs, setExpiresAtMs] = useState(0);
+  const [nowTick, setNowTick] = useState(() => Date.now());
+  const otpInputRefs = useRef([]);
+  const verifyingLockRef = useRef(false);
+
+  // Step 3: New Password
   const [resetToken, setResetToken] = useState('');
-  const [verifiedUser, setVerifiedUser] = useState(null);
-
-  // Step 2 Form
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
-  // UI state
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [adminWa, setAdminWa] = useState('6285832303702');
+
+  const otpCooldown = cooldownUntilMs > nowTick ? Math.ceil((cooldownUntilMs - nowTick) / 1000) : 0;
+  const otpExpiresLeft = expiresAtMs > nowTick ? Math.ceil((expiresAtMs - nowTick) / 1000) : 0;
+  const isOtpExpired = step === 2 && expiresAtMs > 0 && otpExpiresLeft === 0;
 
   useEffect(() => {
     apiClient.public.fields()
@@ -58,60 +77,175 @@ export default function ForgotPasswordPage() {
       .catch(() => {});
   }, []);
 
-  // Step 1: Handle Verify Identity
-  const handleVerify = async (e) => {
-    e.preventDefault();
+  useEffect(() => {
+    if (otpCooldown <= 0 && otpExpiresLeft <= 0) return;
+    const timer = setInterval(() => setNowTick(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [otpCooldown > 0, otpExpiresLeft > 0]);
+
+  useEffect(() => {
+    if (step === 2) {
+      const t = setTimeout(() => otpInputRefs.current[0]?.focus(), 80);
+      return () => clearTimeout(t);
+    }
+  }, [step]);
+
+  const requestResetOtp = async (isResend = false) => {
     setError('');
-
     const cleanId = identifier.trim();
-    const cleanPhone = phone.trim();
-
     if (!cleanId) {
-      setError('NPM, NIP, atau Email Kampus Polinela wajib diisi.');
+      setError('Masukkan email kampus atau NPM/NIP Anda.');
       return;
     }
 
-    if (!cleanPhone) {
-      setError('Nomor WhatsApp yang terdaftar pada akun wajib diisi.');
-      return;
-    }
-
-    setLoading(true);
+    setOtpSending(true);
     try {
-      const res = await apiClient.auth.forgotPassword({
-        identifier: cleanId,
-        phone: cleanPhone
-      });
-
-      if (res?.success) {
-        setResetToken(res.reset_token);
-        setVerifiedUser(res.user);
-        setStep(2);
-      } else {
-        setError(res?.message || 'Identitas akun tidak ditemukan.');
+      const res = await apiClient.auth.forgotPassword({ identifier: cleanId });
+      const now = Date.now();
+      const cooldownSec = Number(res?.data?.cooldown_seconds) || 60;
+      const expiresSec = Number(res?.data?.expires_in_seconds) || 600;
+      setNowTick(now);
+      setMaskedEmail(res?.data?.masked_email || cleanId);
+      setCooldownUntilMs(now + cooldownSec * 1000);
+      setExpiresAtMs(
+        res?.data?.expires_at ? new Date(res.data.expires_at).getTime() : now + expiresSec * 1000
+      );
+      setOtpDigits(['', '', '', '', '', '']);
+      setOtpSuccessFlash(false);
+      setStep(2);
+      if (isResend) {
+        setTimeout(() => otpInputRefs.current[0]?.focus(), 60);
       }
     } catch (err) {
+      const errData = err?.response?.data;
+      const retrySec = Number(errData?.retry_after_seconds || 0);
+      if (retrySec > 0) {
+        const now = Date.now();
+        setNowTick(now);
+        setCooldownUntilMs(now + retrySec * 1000);
+        if (errData?.masked_email) setMaskedEmail(errData.masked_email);
+        if (errData?.code === 'OTP_COOLDOWN' && step === 1) setStep(2);
+      }
       setError(getErrorMessage(err));
     } finally {
-      setLoading(false);
+      setOtpSending(false);
     }
   };
 
-  // Step 2: Handle Reset Password
+  const handleStep1Submit = (e) => {
+    e.preventDefault();
+    requestResetOtp(false);
+  };
+
+  const verifyOtpString = async (codeStr) => {
+    if (verifyingLockRef.current || codeStr.length !== 6) return;
+    if (isOtpExpired) {
+      setError('Kode sudah kedaluwarsa. Klik Kirim Ulang Kode.');
+      return;
+    }
+
+    verifyingLockRef.current = true;
+    setOtpVerifying(true);
+    setError('');
+
+    try {
+      const res = await apiClient.auth.verifyForgotPasswordOtp({
+        identifier: identifier.trim(),
+        otp: codeStr
+      });
+      if (res?.reset_token) {
+        setResetToken(res.reset_token);
+        setOtpSuccessFlash(true);
+        setTimeout(() => {
+          setOtpSuccessFlash(false);
+          setStep(3);
+        }, 450);
+      }
+    } catch (err) {
+      setError(getErrorMessage(err));
+      setOtpDigits(['', '', '', '', '', '']);
+      setTimeout(() => otpInputRefs.current[0]?.focus(), 50);
+    } finally {
+      setOtpVerifying(false);
+      verifyingLockRef.current = false;
+    }
+  };
+
+  const handleOtpInputChange = (index, rawValue) => {
+    if (otpVerifying || otpSuccessFlash || isOtpExpired) return;
+    const onlyDigits = String(rawValue || '').replace(/\D/g, '');
+    setError('');
+
+    if (!onlyDigits) {
+      const next = [...otpDigits];
+      next[index] = '';
+      setOtpDigits(next);
+      return;
+    }
+
+    if (onlyDigits.length > 1) {
+      const next = [...otpDigits];
+      for (let i = 0; i < 6; i++) {
+        if (i >= index && onlyDigits[i - index]) next[i] = onlyDigits[i - index];
+        else if (index === 0 && onlyDigits[i]) next[i] = onlyDigits[i];
+      }
+      setOtpDigits(next);
+      otpInputRefs.current[Math.min(5, index + onlyDigits.length - 1)]?.focus();
+      const joined = next.join('');
+      if (joined.length === 6) verifyOtpString(joined);
+      return;
+    }
+
+    const next = [...otpDigits];
+    next[index] = onlyDigits;
+    setOtpDigits(next);
+    if (index < 5) otpInputRefs.current[index + 1]?.focus();
+
+    const joined = next.join('');
+    if (joined.length === 6) verifyOtpString(joined);
+  };
+
+  const handleOtpKeyDown = (index, e) => {
+    if (e.key === 'Backspace' && !otpDigits[index] && index > 0) {
+      e.preventDefault();
+      const next = [...otpDigits];
+      next[index - 1] = '';
+      setOtpDigits(next);
+      otpInputRefs.current[index - 1]?.focus();
+    } else if (e.key === 'ArrowLeft' && index > 0) {
+      e.preventDefault();
+      otpInputRefs.current[index - 1]?.focus();
+    } else if (e.key === 'ArrowRight' && index < 5) {
+      e.preventDefault();
+      otpInputRefs.current[index + 1]?.focus();
+    }
+  };
+
+  const handleOtpPaste = (e) => {
+    e.preventDefault();
+    if (otpVerifying || otpSuccessFlash || isOtpExpired) return;
+    const pasted = (e.clipboardData?.getData('text') || '').replace(/\D/g, '').slice(0, 6);
+    if (!pasted) return;
+    setError('');
+    const next = ['', '', '', '', '', ''];
+    for (let i = 0; i < pasted.length; i++) next[i] = pasted[i];
+    setOtpDigits(next);
+    otpInputRefs.current[Math.min(5, pasted.length - 1)]?.focus();
+    if (pasted.length === 6) verifyOtpString(pasted);
+  };
+
   const handleResetPassword = async (e) => {
     e.preventDefault();
     setError('');
 
-    if (!newPassword || newPassword.length < 8) {
+    if (newPassword.length < 8) {
       setError('Kata sandi baru minimal 8 karakter.');
       return;
     }
-
     if (!/[A-Za-z]/.test(newPassword) || !/[0-9]/.test(newPassword)) {
-      setError('Kata sandi baru harus mengandung kombinasi huruf dan angka.');
+      setError('Kata sandi harus mengandung huruf dan angka.');
       return;
     }
-
     if (newPassword !== confirmPassword) {
       setError('Konfirmasi kata sandi tidak cocok.');
       return;
@@ -119,16 +253,11 @@ export default function ForgotPasswordPage() {
 
     setLoading(true);
     try {
-      const res = await apiClient.auth.resetPassword({
+      await apiClient.auth.resetPassword({
         reset_token: resetToken,
         new_password: newPassword
       });
-
-      if (res?.success) {
-        setStep(3);
-      } else {
-        setError(res?.message || 'Gagal mengatur ulang kata sandi.');
-      }
+      setStep(4);
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -136,149 +265,231 @@ export default function ForgotPasswordPage() {
     }
   };
 
-  // WhatsApp Helpdesk link
   const waHelpMessage = encodeURIComponent(
-    `Halo Admin Polisoccer Polinela, saya memerlukan bantuan reset kata sandi akun saya.\n\n` +
-      `Identitas (NPM/NIP/Email): ${identifier || '-'}\n` +
-      `Nomor HP: ${phone || '-'}\n\n` +
-      `Mohon bantuannya untuk mengatur ulang kata sandi. Terima kasih!`
+    `Halo Pengelola PoliSoccer Polinela, saya butuh bantuan reset sandi akun (${identifier || '-'}).`
   );
+
+  const hasMinLength = newPassword.length >= 8;
+  const hasLetterAndDigit = /[A-Za-z]/.test(newPassword) && /[0-9]/.test(newPassword);
+
+  const headerMeta = {
+    1: { title: 'Lupa Kata Sandi', subtitle: 'Masukkan email kampus atau NPM/NIP Anda' },
+    2: { title: 'Verifikasi Kode', subtitle: 'Masukkan 6 digit kode dari email Anda' },
+    3: { title: 'Kata Sandi Baru', subtitle: 'Buat kata sandi baru untuk akun Anda' },
+    4: { title: 'Sandi Diperbarui', subtitle: 'Anda sudah dapat masuk dengan sandi baru' }
+  }[step];
 
   return (
     <AuthLayout
-      title={step === 3 ? 'Berhasil Diperbarui' : 'Pemulihan Akun'}
-      subtitle={
-        step === 1
-          ? 'Verifikasi data akun Civitas Polinela terdaftar Anda'
-          : step === 2
-          ? 'Buat kata sandi baru untuk akun Anda'
-          : 'Kata sandi akun Anda telah berhasil diperbarui'
-      }
-      badge="LUPA KATA SANDI"
+      title={headerMeta.title}
+      subtitle={headerMeta.subtitle}
+      badge={step <= 3 ? `LANGKAH ${step} DARI 3` : 'SELESAI'}
+      className="max-w-[460px]"
     >
-      {/* ================= STEP 1: VERIFIKASI IDENTITAS ================= */}
-      {step === 1 && (
-        <form onSubmit={handleVerify} className="space-y-4">
-          {error && (
-            <div className="p-3.5 rounded-[12px] bg-rose-50 border border-rose-200 text-[var(--danger)] text-xs font-medium flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{error}</span>
+      {step <= 3 && (
+        <div className="mb-5 grid grid-cols-3 gap-1.5">
+          {RESET_STEPS.map((s) => (
+            <div key={s.id} className="space-y-1">
+              <div
+                className={`h-1.5 rounded-full transition-all duration-300 ${
+                  step > s.id ? 'bg-[#12A150]' : step === s.id ? 'bg-[#0F7D55]' : 'bg-slate-200'
+                }`}
+              />
+              <div
+                className={`text-[10px] font-mono uppercase tracking-wider text-center font-bold ${
+                  step === s.id ? 'text-[#0F7D55]' : step > s.id ? 'text-emerald-700' : 'text-slate-400'
+                }`}
+              >
+                {s.label}
+              </div>
             </div>
-          )}
+          ))}
+        </div>
+      )}
 
-          {/* Input Identifier (NPM/NIP atau Email) */}
+      {error && (
+        <div className="mb-4 p-3 rounded-[12px] bg-rose-50 border border-rose-200 text-[var(--danger)] text-xs font-medium flex items-start gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* STEP 1: IDENTIFIER */}
+      {step === 1 && (
+        <form onSubmit={handleStep1Submit} className="space-y-4 animate-in fade-in duration-200">
           <Input
-            label="NPM, NIP, atau Email Kampus Polinela"
+            label="Email Kampus atau NPM/NIP"
             type="text"
             required
-            placeholder="Contoh: 21753045 atau nama@polinela.ac.id"
-            icon={GraduationCap}
+            autoFocus
+            placeholder="npm@student.polinela.ac.id atau NPM"
+            icon={Mail}
             value={identifier}
-            onChange={(e) => setIdentifier(e.target.value)}
+            onChange={(e) => {
+              setIdentifier(e.target.value);
+              setError('');
+            }}
           />
 
-          {/* Input Nomor WhatsApp Terdaftar */}
-          <div>
-            <Input
-              label="Nomor WhatsApp Terdaftar"
-              type="tel"
-              required
-              placeholder="Contoh: 081234567890"
-              icon={Phone}
-              value={phone}
-              onChange={(e) => setPhone(e.target.value.replace(/[^0-9]/g, ''))}
-            />
-            <p className="text-[11px] text-[var(--ink-3)] mt-1.5">
-              Masukkan nomor ponsel/WhatsApp yang Anda daftarkan pada akun ini.
-            </p>
-          </div>
+          <Button
+            type="submit"
+            variant="accent"
+            size="lg"
+            block
+            loading={otpSending}
+            disabled={!identifier.trim() || otpSending}
+            iconRight={<ArrowRight className="w-4 h-4" />}
+          >
+            Kirim Kode
+          </Button>
 
-          <div className="pt-2">
-            <Button
-              type="submit"
-              variant="accent"
-              size="lg"
-              block
-              loading={loading}
-              iconRight={<ArrowRight className="w-4 h-4" />}
-            >
-              Verifikasi & Lanjut
-            </Button>
-          </div>
-
-          {/* Bantuan Helpdesk / Kontak Admin */}
-          <div className="pt-4 mt-2 border-t border-[var(--line)]">
-            <div className="p-3.5 rounded-xl bg-amber-50/80 border border-amber-200/80 text-xs space-y-2">
-              <div className="flex items-center gap-1.5 font-bold text-amber-900">
-                <HelpCircle className="w-4 h-4 text-amber-700 shrink-0" />
-                <span>Lupa nomor HP atau email sudah tidak aktif?</span>
-              </div>
-              <p className="text-amber-800 text-[11px] leading-relaxed">
-                Pengelola Lapangan / Superadmin BPU Polinela dapat membantu mereset kata sandi akun Anda secara langsung.
-              </p>
-              <a
-                href={`https://wa.me/${adminWa}?text=${waHelpMessage}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition-colors"
-              >
-                <MessageSquare className="w-3.5 h-3.5" />
-                Hubungi Admin via WhatsApp
-              </a>
-            </div>
-          </div>
-
-          <div className="pt-2 text-center">
+          <div className="pt-3 border-t border-[var(--line)] flex items-center justify-between gap-2 text-xs">
             <Link
               to="/login"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-2)] hover:text-[var(--ink)]"
+              className="inline-flex items-center gap-1 font-semibold text-[var(--ink-2)] hover:text-[var(--ink)]"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              Kembali ke Halaman Masuk
+              <span>Kembali masuk</span>
             </Link>
+            <a
+              href={`https://wa.me/${adminWa}?text=${waHelpMessage}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-bold text-[#0F7D55] hover:underline"
+            >
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>Bantuan WA</span>
+            </a>
           </div>
         </form>
       )}
 
-      {/* ================= STEP 2: BUAT KATA SANDI BARU ================= */}
+      {/* STEP 2: 6-BOX OTP */}
       {step === 2 && (
-        <form onSubmit={handleResetPassword} className="space-y-4">
-          {error && (
-            <div className="p-3.5 rounded-[12px] bg-rose-50 border border-rose-200 text-[var(--danger)] text-xs font-medium flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {/* Banner Akun Terverifikasi */}
-          <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-full bg-emerald-100 flex items-center justify-center shrink-0 text-emerald-700 font-bold">
-              <ShieldCheck className="w-5 h-5" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="text-[11px] font-bold text-emerald-800 uppercase tracking-wider">
-                Akun Terverifikasi
-              </div>
-              <div className="text-xs font-bold text-[var(--ink)] truncate">
-                {verifiedUser?.full_name || 'Pengguna'}
-              </div>
-              <div className="text-[11px] text-[var(--ink-3)] truncate">
-                {verifiedUser?.identity_number
-                  ? `ID: ${verifiedUser.identity_number}`
-                  : verifiedUser?.masked_email}
-              </div>
+        <div className="space-y-5 animate-in fade-in duration-200">
+          <div className="text-center space-y-1">
+            <p className="text-xs text-[var(--ink-2)]">Kode 6 digit telah dikirim ke</p>
+            <div className="font-mono text-sm font-bold text-[var(--ink)] break-all">
+              {maskedEmail}
             </div>
           </div>
 
-          {/* Input Password Baru */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-center gap-2 sm:gap-2.5" onPaste={handleOtpPaste}>
+              {otpDigits.map((digit, idx) => (
+                <input
+                  key={idx}
+                  ref={(el) => {
+                    otpInputRefs.current[idx] = el;
+                  }}
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete={idx === 0 ? 'one-time-code' : 'off'}
+                  maxLength={1}
+                  disabled={otpVerifying || otpSuccessFlash || isOtpExpired}
+                  value={digit}
+                  onChange={(e) => handleOtpInputChange(idx, e.target.value)}
+                  onKeyDown={(e) => handleOtpKeyDown(idx, e)}
+                  aria-label={`Digit kode ${idx + 1}`}
+                  className={`w-11 h-12 sm:w-12 sm:h-14 rounded-2xl border-2 text-center font-mono text-xl sm:text-2xl font-extrabold outline-none transition-all duration-150 ${
+                    otpSuccessFlash
+                      ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                      : isOtpExpired
+                        ? 'border-rose-200 bg-slate-100 text-slate-400 cursor-not-allowed'
+                        : digit
+                          ? 'border-[#12A150] bg-emerald-50/40 text-[var(--ink)]'
+                          : 'border-[var(--line-strong)] bg-white text-[var(--ink)] focus:border-[#12A150] focus:ring-4 focus:ring-emerald-500/15'
+                  }`}
+                />
+              ))}
+            </div>
+
+            {otpVerifying && (
+              <div className="flex items-center justify-center gap-2 text-xs font-semibold text-[#0F7D55]">
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Memverifikasi kode...</span>
+              </div>
+            )}
+
+            {otpSuccessFlash && (
+              <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-emerald-700">
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Kode benar! Melanjutkan...</span>
+              </div>
+            )}
+
+            {!otpSuccessFlash && expiresAtMs > 0 && (
+              <div className="flex justify-center">
+                <span
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full font-mono text-[11px] font-bold border ${
+                    isOtpExpired
+                      ? 'bg-rose-50 text-rose-700 border-rose-200'
+                      : otpExpiresLeft <= 120
+                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                        : 'bg-slate-50 text-slate-600 border-slate-200'
+                  }`}
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>{isOtpExpired ? 'Kode kedaluwarsa' : `Berlaku ${formatClock(otpExpiresLeft)}`}</span>
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div className="p-3.5 rounded-2xl bg-[var(--paper-2)] border border-[var(--line)] text-center space-y-2">
+            <p className="text-[11px] text-[var(--ink-3)]">
+              Belum masuk? Cek folder <strong>Spam</strong> di email Anda.
+            </p>
+            {otpCooldown > 0 ? (
+              <div className="inline-flex items-center gap-1.5 font-mono text-xs font-bold text-slate-600">
+                <Clock className="w-3.5 h-3.5 text-amber-600" />
+                <span>Kirim ulang dalam {formatWaitLabel(otpCooldown)}</span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={otpSending}
+                onClick={() => requestResetOtp(true)}
+                className="inline-flex items-center gap-1.5 font-bold text-xs text-[#0F7D55] hover:underline disabled:opacity-50 cursor-pointer"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${otpSending ? 'animate-spin' : ''}`} />
+                <span>{otpSending ? 'Mengirim ulang...' : 'Kirim Ulang Kode'}</span>
+              </button>
+            )}
+          </div>
+
+          <div className="text-center">
+            <button
+              type="button"
+              onClick={() => {
+                setError('');
+                setOtpDigits(['', '', '', '', '', '']);
+                setStep(1);
+              }}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Ganti akun</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* STEP 3: NEW PASSWORD */}
+      {step === 3 && (
+        <form onSubmit={handleResetPassword} className="space-y-4 animate-in fade-in duration-200">
           <Input
             label="Kata Sandi Baru"
             type={showPassword ? 'text' : 'password'}
             required
-            placeholder="Minimal 8 karakter kombinasi"
+            autoFocus
+            placeholder="Minimal 8 karakter"
             icon={Lock}
             value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
+            onChange={(e) => {
+              setNewPassword(e.target.value);
+              setError('');
+            }}
             iconRight={
               <button
                 type="button"
@@ -290,93 +501,60 @@ export default function ForgotPasswordPage() {
             }
           />
 
-          {/* Input Konfirmasi Password Baru */}
           <Input
-            label="Ulangi Kata Sandi Baru"
+            label="Konfirmasi Kata Sandi Baru"
             type={showPassword ? 'text' : 'password'}
             required
-            placeholder="Ketik ulang kata sandi baru"
+            placeholder="Ulangi kata sandi baru"
             icon={Lock}
             value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
+            onChange={(e) => {
+              setConfirmPassword(e.target.value);
+              setError('');
+            }}
           />
 
-          <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-[var(--ink-2)] space-y-1">
-            <div className="font-semibold text-[var(--ink)]">Ketentuan Sandi:</div>
-            <div className="flex items-center gap-1.5">
-              <span className={newPassword.length >= 8 ? 'text-emerald-600 font-bold' : 'text-slate-400'}>
-                {newPassword.length >= 8 ? '✓' : '•'} Minimal 8 karakter
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span
-                className={
-                  /[A-Za-z]/.test(newPassword) && /[0-9]/.test(newPassword)
-                    ? 'text-emerald-600 font-bold'
-                    : 'text-slate-400'
-                }
-              >
-                {/[A-Za-z]/.test(newPassword) && /[0-9]/.test(newPassword) ? '✓' : '•'} Kombinasi huruf dan angka
-              </span>
-            </div>
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+            <span className={`px-2.5 py-1 rounded-full border ${hasMinLength ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-50 text-slate-500 border-slate-200'}`}>
+              {hasMinLength ? '✓' : '•'} Min. 8 karakter
+            </span>
+            <span className={`px-2.5 py-1 rounded-full border ${hasLetterAndDigit ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-50 text-slate-500 border-slate-200'}`}>
+              {hasLetterAndDigit ? '✓' : '•'} Kombinasi huruf &amp; angka
+            </span>
           </div>
 
-          <div className="pt-2">
-            <Button
-              type="submit"
-              variant="accent"
-              size="lg"
-              block
-              loading={loading}
-              iconRight={<CheckCircle2 className="w-4 h-4" />}
-            >
-              Simpan Kata Sandi Baru
-            </Button>
-          </div>
-
-          <div className="pt-2 text-center">
-            <button
-              type="button"
-              onClick={() => {
-                setStep(1);
-                setError('');
-              }}
-              className="text-xs font-semibold text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
-            >
-              Ganti Akun Lain
-            </button>
-          </div>
+          <Button
+            type="submit"
+            variant="accent"
+            size="lg"
+            block
+            loading={loading}
+            iconRight={<ArrowRight className="w-4 h-4" />}
+          >
+            Simpan Sandi Baru
+          </Button>
         </form>
       )}
 
-      {/* ================= STEP 3: SUKSES ================= */}
-      {step === 3 && (
-        <div className="space-y-5 text-center py-2">
-          <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-sm">
-            <CheckCircle2 className="w-9 h-9" />
+      {/* STEP 4: SUCCESS */}
+      {step === 4 && (
+        <div className="text-center space-y-5 py-2 animate-in fade-in duration-200">
+          <div className="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 mx-auto flex items-center justify-center">
+            <CheckCircle2 className="w-8 h-8" />
           </div>
-
-          <div className="space-y-1.5">
-            <h3 className="font-sans font-bold text-lg text-[var(--ink)]">
-              Kata Sandi Berhasil Diperbarui!
-            </h3>
-            <p className="text-xs text-[var(--ink-2)] max-w-xs mx-auto leading-relaxed">
-              Akun Anda sekarang sudah dapat digunakan dengan kata sandi baru. Silakan masuk untuk melanjutkan reservasi lapangan.
-            </p>
-          </div>
-
-          <div className="pt-2">
-            <Button
-              type="button"
-              variant="accent"
-              size="lg"
-              block
-              onClick={() => navigate('/login')}
-              iconRight={<ArrowRight className="w-4 h-4" />}
-            >
-              Masuk Sekarang
-            </Button>
-          </div>
+          <p className="text-xs text-[var(--ink-2)] leading-relaxed">
+            Kata sandi akun Anda berhasil diperbarui. Silakan masuk kembali menggunakan kata sandi baru.
+          </p>
+          <Button
+            type="button"
+            variant="accent"
+            size="lg"
+            block
+            onClick={() => navigate('/login')}
+            iconRight={<ArrowRight className="w-4 h-4" />}
+          >
+            Masuk Sekarang
+          </Button>
         </div>
       )}
     </AuthLayout>

@@ -17,7 +17,9 @@ export function AdminSchedule() {
   const { user } = useAuth();
   const [fields, setFields] = useState([]);
   const [selectedFieldId, setSelectedFieldId] = useState(1);
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [selectedDate, setSelectedDate] = useState(() =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date())
+  );
   const [slots, setSlots] = useState([]);
   const [blockedSlots, setBlockedSlots] = useState([]);
   const [loading, setLoading] = useState(true);
