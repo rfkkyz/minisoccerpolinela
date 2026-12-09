@@ -49,6 +49,16 @@ function getJakartaDateAndHour() {
 async function lockSlot(req, res, next) {
   const transaction = await sequelize.transaction();
   try {
+    const maintenanceMode = await getSetting('MAINTENANCE_MODE', '0');
+    if (String(maintenanceMode) === '1') {
+      await transaction.rollback();
+      return res.status(503).json({
+        success: false,
+        code: 'MAINTENANCE_MODE',
+        message: 'Pemesanan online sedang ditutup sementara untuk pemeliharaan sistem. Silakan hubungi pengelola lapangan.'
+      });
+    }
+
     const { field_id, booking_date, date, hours, hour, start_hour } = req.body;
     const targetFieldId = parseInt(field_id, 10);
     const targetDate = String(booking_date || date || '').trim();
@@ -394,6 +404,16 @@ async function reserve(req, res, next) {
 
   const transaction = await sequelize.transaction();
   try {
+    const maintenanceMode = await getSetting('MAINTENANCE_MODE', '0');
+    if (String(maintenanceMode) === '1') {
+      await transaction.rollback();
+      return res.status(503).json({
+        success: false,
+        code: 'MAINTENANCE_MODE',
+        message: 'Pemesanan online sedang ditutup sementara untuk pemeliharaan sistem. Silakan hubungi pengelola lapangan.'
+      });
+    }
+
     const {
       field_id,
       booking_date,

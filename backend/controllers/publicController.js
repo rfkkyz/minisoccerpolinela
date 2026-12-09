@@ -15,7 +15,13 @@ async function getFields(req, res, next) {
     const fields = await Field.findAll({
       order: [['id', 'ASC']]
     });
-    const settingWa = await getSetting('ADMIN_WHATSAPP', '6285832303702');
+    const [settingWa, merchantName, merchantNmid, bankName, maintenanceMode] = await Promise.all([
+      getSetting('ADMIN_WHATSAPP', '6285832303702'),
+      getSetting('BANK_ACCOUNT_NAME', 'BPU POLITEKNIK NEGERI LAMPUNG'),
+      getSetting('BANK_ACCOUNT_NO', 'ID1020240987123'),
+      getSetting('BANK_NAME', 'QRIS RESMI POLINELA'),
+      getSetting('MAINTENANCE_MODE', '0')
+    ]);
     const formatted = fields.map(f => {
       const pUmum = Math.round(parseFloat(f.price_umum) || 150000);
       const pMhs = Math.round(parseFloat(f.price_mahasiswa) || 100000);
@@ -34,6 +40,10 @@ async function getFields(req, res, next) {
         close_hour: parseInt(f.close_hour, 10) || 24,
         qris_image_path: f.qris_image_path || null,
         admin_whatsapp: f.admin_whatsapp || settingWa || '6285832303702',
+        merchant_name: merchantName || 'POLISOCCER POLINELA',
+        merchant_nmid: merchantNmid || 'ID1020240987123',
+        bank_name: bankName || 'QRIS RESMI POLINELA',
+        maintenance_mode: String(maintenanceMode) === '1',
         discount_active: Boolean(f.discount_active),
         discount_percent: parseInt(f.discount_percent, 10) || 0,
         discount_amount: Math.round(parseFloat(f.discount_amount) || 0),
@@ -138,12 +148,16 @@ async function getAvailability(req, res, next) {
     // Determine current local date & hour in Asia/Jakarta (WIB) for accurate past slot detection
     const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
     const currentHour = parseInt(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', hour: 'numeric', hour12: false }).format(now), 10);
+    // Admin walk-in route sets req.allowCurrentHour = true so teams arriving mid-hour (e.g. 19:05) can play the 19:00-20:00 slot
+    const allowOngoing = Boolean(req.allowCurrentHour);
 
     const slots = [];
     for (let h = openHour; h < closeHour; h++) {
       let status = 'available';
+      const isOngoing = dateStr === todayStr && h === currentHour;
+      const isPastSlot = dateStr < todayStr || (dateStr === todayStr && (allowOngoing ? h < currentHour : h <= currentHour));
 
-      if (dateStr < todayStr || (dateStr === todayStr && h <= currentHour)) {
+      if (isPastSlot) {
         status = 'past';
       } else if (blockedHours.has(h)) {
         status = 'blocked';
@@ -156,7 +170,8 @@ async function getAvailability(req, res, next) {
       slots.push({
         hour: h,
         time_label: `${String(h).padStart(2, '0')}:00 - ${String(h + 1).padStart(2, '0')}:00 WIB`,
-        status
+        status,
+        is_ongoing: isOngoing
       });
     }
 
@@ -205,16 +220,31 @@ async function getMonthAvailability(req, res, next) {
     const daysInMonth = new Date(year, m, 0).getDate();
     const endDate = `${targetMonth}-${String(daysInMonth).padStart(2, '0')}`;
 
-    // Get all active bookings in this month
-    const booked = await BookingSlot.findAll({
-      where: {
-        field_id: fieldId,
-        booking_date: { [Op.between]: [startDate, endDate] },
-        is_active: true
-      },
-      attributes: ['booking_date', 'hour'],
-      order: [['booking_date', 'ASC'], ['hour', 'ASC']]
-    });
+    // Get all active bookings & blocked slots in this month
+    const [booked, blocked] = await Promise.all([
+      BookingSlot.findAll({
+        where: {
+          field_id: fieldId,
+          booking_date: { [Op.between]: [startDate, endDate] },
+          is_active: true
+        },
+        attributes: ['booking_date', 'hour'],
+        order: [['booking_date', 'ASC'], ['hour', 'ASC']]
+      }),
+      BlockedSlot.findAll({
+        where: {
+          field_id: fieldId,
+          booking_date: { [Op.between]: [startDate, endDate] }
+        },
+        attributes: ['booking_date', 'hour'],
+        order: [['booking_date', 'ASC'], ['hour', 'ASC']]
+      })
+    ]);
+
+    const currentHour = parseInt(
+      new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', hour: 'numeric', hour12: false }).format(now),
+      10
+    );
 
     // Helper: merge consecutive hours [16, 17, 19] -> ['16:00–18:00', '19:00–20:00']
     const mergeRanges = (hoursArr) => {
@@ -236,12 +266,19 @@ async function getMonthAvailability(req, res, next) {
       return ranges;
     };
 
-    // Group booked hours by date
+    // Group booked & blocked hours by date
     const bookedHoursByDate = {};
     for (const b of booked) {
       const d = b.booking_date;
       if (!bookedHoursByDate[d]) bookedHoursByDate[d] = [];
       bookedHoursByDate[d].push(Number(b.hour));
+    }
+
+    const blockedHoursByDate = {};
+    for (const bl of blocked) {
+      const d = bl.booking_date;
+      if (!blockedHoursByDate[d]) blockedHoursByDate[d] = [];
+      blockedHoursByDate[d].push(Number(bl.hour));
     }
 
     const days = [];
@@ -250,17 +287,33 @@ async function getMonthAvailability(req, res, next) {
     for (let day = 1; day <= daysInMonth; day++) {
       const dStr = `${targetMonth}-${String(day).padStart(2, '0')}`;
       const hoursList = bookedHoursByDate[dStr] || [];
+      const blockedList = blockedHoursByDate[dStr] || [];
       const bookedCount = hoursList.length;
-      const availableCount = Math.max(0, totalDailyHours - bookedCount);
+      const blockedCount = blockedList.length;
       const bookedRanges = mergeRanges(hoursList);
+
+      // Compute truly available operational hours (excluding booked, blocked, and today's passed hours)
+      const unavailableSet = new Set();
+      for (const h of hoursList) {
+        if (h >= openHour && h < closeHour) unavailableSet.add(h);
+      }
+      for (const h of blockedList) {
+        if (h >= openHour && h < closeHour) unavailableSet.add(h);
+      }
+      if (dStr === todayStr) {
+        for (let h = openHour; h < closeHour; h++) {
+          if (h <= currentHour) unavailableSet.add(h);
+        }
+      }
+      const availableCount = dStr < todayStr ? 0 : Math.max(0, totalDailyHours - unavailableSet.size);
 
       let level = 'green';
       if (dStr < todayStr) {
         level = 'gray'; // Past date
       } else if (availableCount === 0) {
-        level = 'red'; // Fully booked
-      } else if (bookedCount > 0) {
-        level = 'yellow'; // Partially booked
+        level = 'red'; // Fully booked, fully blocked, or operational hours passed today
+      } else if (bookedCount > 0 || blockedCount > 0) {
+        level = 'yellow'; // Partially booked or partially blocked
       }
 
       days.push({
@@ -268,6 +321,7 @@ async function getMonthAvailability(req, res, next) {
         day,
         total_slots: totalDailyHours,
         booked_slots: bookedCount,
+        blocked_slots: blockedCount,
         available_slots: availableCount,
         booked_hours: hoursList,
         booked_ranges: bookedRanges,

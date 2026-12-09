@@ -89,11 +89,11 @@ export function AdminWalkinBooking() {
       .catch(() => {});
   }, []);
 
-  // 2. Fetch live slots for selectedDate
+  // 2. Fetch live slots for selectedDate (admin endpoint allows selecting current ongoing hour)
   const loadDaySlots = (fieldId, dateStr) => {
     if (!fieldId || !dateStr) return;
     setLoadingSlots(true);
-    apiClient.public.availability(fieldId, dateStr)
+    apiClient.admin.getAvailability(fieldId, dateStr)
       .then((res) => {
         const slots = Array.isArray(res.data?.slots) ? res.data.slots : Array.isArray(res.data) ? res.data : [];
         setDaySlots(slots);
@@ -527,6 +527,10 @@ export function AdminWalkinBooking() {
                           </span>
                           {isSelected ? (
                             <Check className="w-3 h-3 text-white stroke-[3]" />
+                          ) : slot.is_ongoing && isAvail ? (
+                            <span className="text-[8px] px-1 py-0.5 rounded bg-emerald-100 text-emerald-800 font-extrabold uppercase leading-none">
+                              Kini
+                            </span>
                           ) : isNight ? (
                             <Moon className="w-2.5 h-2.5 text-indigo-500" />
                           ) : (
@@ -534,7 +538,7 @@ export function AdminWalkinBooking() {
                           )}
                         </div>
                         <div className={`text-[9px] font-mono font-bold truncate ${isSelected ? 'text-emerald-100' : 'text-slate-500'}`}>
-                          {isAvail ? formatRupiah(rate.final) : status === 'booked' ? 'Terisi' : status === 'past' ? 'Lewat' : 'Tutup'}
+                          {isAvail ? formatRupiah(rate.final) : status === 'booked' ? 'Terisi' : status === 'locked' ? 'Dikunci' : status === 'past' ? 'Lewat' : 'Tutup'}
                         </div>
                       </button>
                     );

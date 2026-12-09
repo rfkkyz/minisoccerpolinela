@@ -892,7 +892,8 @@ async function updateProfile(req, res, next) {
  */
 async function changePassword(req, res, next) {
   try {
-    const { current_password, new_password } = req.body;
+    const current_password = req.body.current_password || req.body.currentPassword;
+    const new_password = req.body.new_password || req.body.newPassword;
     const user = req.user;
 
     if (!current_password || !new_password) {

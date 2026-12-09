@@ -108,9 +108,6 @@ export const apiClient = {
     getBookings: (params) => api.get('/me/bookings', { params }),
     getBookingDetail: (id) => api.get(`/me/bookings/${id}`),
     cancelBooking: (id, reason) => api.patch(`/me/bookings/${id}/cancel`, { reason }),
-    uploadIdentity: (formData) => api.post('/me/identity', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' }
-    }),
     getNotifications: () => api.get('/me/notifications')
   },
 
@@ -131,6 +128,7 @@ export const apiClient = {
     cancelBooking: (id, reason) => api.patch(`/admin/bookings/${id}/cancel`, { reason }),
     manualBooking: (data) => api.post('/admin/bookings/manual', data),
     getSchedule: (fieldId, date) => api.get(`/admin/schedule?field_id=${fieldId}${date ? `&date=${encodeURIComponent(date)}` : ''}`),
+    getAvailability: (fieldId, date) => api.get(`/admin/availability?field_id=${fieldId}&date=${encodeURIComponent(date)}`),
     getBlockedSlots: (fieldId, date) => api.get(`/admin/schedule?field_id=${fieldId}${date ? `&date=${encodeURIComponent(date)}` : ''}`).then(res => ({ data: res.data?.blocked_slots || [] })),
     blockSlot: (data) => api.post('/admin/blocked-slots', data),
     unblockSlot: (id) => api.delete(`/admin/blocked-slots/${id}`),

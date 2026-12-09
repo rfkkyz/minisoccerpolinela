@@ -194,14 +194,19 @@ async function getBookings(req, res, next) {
 async function getBookingDetail(req, res, next) {
   try {
     const booking = await Booking.findOne({
-      where: { id: req.params.id, user_id: req.user.id },
+      where: { id: req.params.id },
       include: [
         { model: Field, as: 'field' },
-        { model: BookingSlot, as: 'slots' }
+        { model: BookingSlot, as: 'slots' },
+        { model: BookingMember, as: 'members' }
       ]
     });
 
-    if (!booking) {
+    const isMember = booking && Array.isArray(booking.members)
+      ? booking.members.some((m) => String(m.user_id) === String(req.user.id))
+      : false;
+
+    if (!booking || (String(booking.user_id) !== String(req.user.id) && !isMember)) {
       return res.status(404).json({
         success: false,
         code: 'NOT_FOUND',
@@ -245,13 +250,30 @@ async function cancelBooking(req, res, next) {
       });
     }
 
+    if (booking.is_checked_in) {
+      return res.status(400).json({
+        success: false,
+        code: 'ALREADY_CHECKED_IN',
+        message: 'Tiket yang sudah check-in tidak dapat dibatalkan.'
+      });
+    }
+
+    const matchDateTime = new Date(`${booking.booking_date}T${String(booking.start_hour).padStart(2, '0')}:00:00+07:00`);
+    const diffHours = (matchDateTime.getTime() - Date.now()) / (1000 * 3600);
+
+    if (diffHours <= 0) {
+      return res.status(400).json({
+        success: false,
+        code: 'MATCH_STARTED',
+        message: 'Jadwal pertandingan sudah dimulai atau telah berlalu sehingga tidak dapat dibatalkan.'
+      });
+    }
+
     // Cancellation Policy:
-    // If pending_hold, can cancel immediately.
-    // If dp_paid_50 or fully_paid, must be > CANCEL_BEFORE_HOURS (24 hours) before match time.
+    // If pending_hold, can cancel immediately before match starts.
+    // If dp_paid_50 or fully_paid, must be >= CANCEL_BEFORE_HOURS (24 hours) before match time.
     if (booking.payment_status !== 'pending_hold') {
       const cancelBeforeHours = parseInt(await getSetting('CANCEL_BEFORE_HOURS', 24), 10);
-      const matchDateTime = new Date(`${booking.booking_date}T${String(booking.start_hour).padStart(2, '0')}:00:00+07:00`);
-      const diffHours = (matchDateTime.getTime() - Date.now()) / (1000 * 3600);
 
       if (diffHours < cancelBeforeHours) {
         return res.status(400).json({
@@ -294,56 +316,6 @@ async function cancelBooking(req, res, next) {
 }
 
 /**
- * POST /api/me/identity
- * Uploads user KTM or KTA
- */
-async function uploadIdentity(req, res, next) {
-  try {
-    if (!req.file) {
-      return res.status(400).json({
-        success: false,
-        code: 'INVALID_FILE',
-        message: 'File foto identitas (KTM/KTA) wajib dipilih.'
-      });
-    }
-
-    const { identity_number, category } = req.body;
-    const user = req.user;
-
-    user.identity_card_path = `/uploads/identity/${req.file.filename}`;
-    user.identity_status = 'pending';
-    if (identity_number) user.identity_number = identity_number.trim();
-    if (category && ['mahasiswa', 'karyawan'].includes(category)) {
-      user.category = category;
-    }
-    await user.save();
-
-    await logActivity({
-      actorId: user.id,
-      actorRole: user.role,
-      action: 'UPLOAD_IDENTITAS',
-      entityType: 'user',
-      entityId: user.id,
-      detail: { category: user.category, number: user.identity_number },
-      req
-    });
-
-    return res.status(200).json({
-      success: true,
-      message: 'Identitas berhasil diunggah. Menunggu verifikasi petugas admin.',
-      data: {
-        category: user.category,
-        identity_number: user.identity_number,
-        identity_card_path: user.identity_card_path,
-        identity_status: user.identity_status
-      }
-    });
-  } catch (err) {
-    next(err);
-  }
-}
-
-/**
  * GET /api/me/notifications
  */
 async function getNotifications(req, res, next) {
@@ -351,26 +323,21 @@ async function getNotifications(req, res, next) {
     const user = req.user;
     const notifications = [];
 
-    if (user.identity_status === 'pending') {
+    if (user.must_change_password) {
       notifications.push({
-        id: 'notif_id_pending',
-        type: 'info',
-        title: 'Verifikasi Identitas Sedang Diproses',
-        message: 'Dokumen KTM/KTA Anda sedang ditinjau oleh staf admin.'
+        id: 'notif_force_password',
+        type: 'warning',
+        title: 'Perbarui Kata Sandi Anda',
+        message: 'Kata sandi Anda baru saja direset. Silakan segera ganti kata sandi di halaman Profil.'
       });
-    } else if (user.identity_status === 'rejected') {
-      notifications.push({
-        id: 'notif_id_rejected',
-        type: 'danger',
-        title: 'Verifikasi Identitas Ditolak',
-        message: 'Foto KTM/KTA tidak terbaca atau tidak valid. Silakan unggah ulang dokumen asli.'
-      });
-    } else if (user.identity_status === 'verified') {
+    }
+
+    if (user.identity_status === 'verified') {
       notifications.push({
         id: 'notif_id_verified',
         type: 'success',
         title: 'Akun Terverifikasi',
-        message: `Selamat! Kategori ${user.category} Anda telah terverifikasi.`
+        message: `Akun kategori ${user.category} Anda aktif dan siap digunakan untuk reservasi.`
       });
     }
 
@@ -388,7 +355,6 @@ module.exports = {
   getBookings,
   getBookingDetail,
   cancelBooking,
-  uploadIdentity,
   getNotifications
 };
 

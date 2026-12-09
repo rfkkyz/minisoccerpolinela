@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { userMenuItems } from './userMenu';
@@ -17,7 +18,11 @@ import {
 
 export function UserProfile() {
   const { user, updateUser } = useAuth();
-  const [activeTab, setActiveTab] = useState('profile'); // 'profile' | 'identity' | 'security'
+  const location = useLocation();
+  const tabParam = new URLSearchParams(location.search).get('tab');
+  const [activeTab, setActiveTab] = useState(
+    user?.must_change_password || tabParam === 'security' ? 'security' : 'profile'
+  ); // 'profile' | 'identity' | 'security'
 
   // Profile Form State
   const [name, setName] = useState(user?.name || user?.full_name || '');
@@ -38,6 +43,7 @@ export function UserProfile() {
     if (user) {
       if (!name) setName(user.name || user.full_name || '');
       if (!whatsapp) setWhatsapp(user.whatsapp || user.phone || '');
+      if (user.must_change_password) setActiveTab('security');
     }
   }, [user]);
 
@@ -94,9 +100,10 @@ export function UserProfile() {
 
     try {
       await apiClient.auth.changePassword({
-        currentPassword,
-        newPassword,
+        current_password: currentPassword,
+        new_password: newPassword,
       });
+      updateUser({ must_change_password: false });
       setPwdSuccess('Kata sandi akun Anda berhasil diperbarui.');
       setCurrentPassword('');
       setNewPassword('');
@@ -119,7 +126,7 @@ export function UserProfile() {
       <PageHeader
         title="Pengaturan Akun & Identitas"
         highlightWord="Identitas"
-        subtitle="Kelola informasi profil, kartu tanda mahasiswa/karyawan, dan keamanan sandi"
+        subtitle="Kelola informasi profil, kategori akun, dan keamanan sandi"
         breadcrumbs={[
           { label: 'BERANDA', path: '/' },
           { label: 'DASHBOARD', path: '/dashboard' },
@@ -128,6 +135,14 @@ export function UserProfile() {
       />
 
       <div className="-mt-6 space-y-6 max-w-3xl">
+        {user?.must_change_password && (
+          <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold flex items-start gap-2.5">
+            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <span>
+              Kata sandi Anda baru saja direset. Demi keamanan akun, silakan buat kata sandi baru Anda terlebih dahulu sebelum melanjutkan.
+            </span>
+          </div>
+        )}
         {/* Tabs */}
         <div className="flex items-center">
           <Tabs

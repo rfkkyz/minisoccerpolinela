@@ -254,9 +254,10 @@ export function AdminVerifyScan() {
         remaining_balance: updated.remaining_balance ?? 0,
       }));
       setSuccessMsg(
-        settleRemaining
-          ? 'Pelunasan 100% berhasil diverifikasi! Foto Struk LUNAS sudah otomatis diperbarui dan siap dikirim ke WA pemesan.'
-          : 'Check-in lapangan berhasil diverifikasi!'
+        res?.message ||
+          (settleRemaining
+            ? 'Pelunasan 100% berhasil diverifikasi! Foto Struk LUNAS sudah otomatis diperbarui dan siap dikirim ke WA pemesan.'
+            : 'Check-in lapangan berhasil diverifikasi!')
       );
     } catch (err) {
       setError(getErrorMessage(err));
@@ -269,6 +270,7 @@ export function AdminVerifyScan() {
   const isPending = booking?.payment_status === 'pending_hold';
   const isDp = booking?.payment_status === 'dp_paid_50';
   const isLunas = booking?.payment_status === 'fully_paid';
+  const isCancelled = booking?.payment_status === 'expired_cancelled';
   const members = Array.isArray(booking?.members) ? booking.members : [];
 
   const apiBase = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
@@ -441,12 +443,39 @@ export function AdminVerifyScan() {
                         ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
                         : isDp
                         ? 'bg-sky-100 text-sky-800 border border-sky-300'
+                        : isCancelled
+                        ? 'bg-rose-100 text-rose-800 border border-rose-300'
                         : 'bg-amber-100 text-amber-800 border border-amber-300'
                     }`}
                   >
-                    {isLunas ? 'LUNAS 100%' : isDp ? 'DP 50% (BELUM LUNAS)' : booking.payment_status}
+                    {isLunas
+                      ? 'LUNAS 100%'
+                      : isDp
+                      ? 'DP 50% (BELUM LUNAS)'
+                      : isCancelled
+                      ? 'DIBATALKAN / KEDALUWARSA'
+                      : 'MENUNGGU VERIFIKASI'}
                   </span>
                 </div>
+
+                {/* Date / Cancellation Warning Banner */}
+                {isCancelled && (
+                  <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    <span>{booking.message || 'Tiket ini telah dibatalkan atau kedaluwarsa dan tidak dapat digunakan.'}</span>
+                  </div>
+                )}
+
+                {!isCancelled && (booking.is_future || booking.is_past) && (
+                  <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <span>
+                      {booking.is_future
+                        ? `Perhatian: Jadwal bermain tiket ini belum tiba (${formatDateIndo(booking.booking_date)}). Check-in hanya aktif pada hari bermain.`
+                        : `Perhatian: Jadwal bermain tiket ini sudah berlalu (${formatDateIndo(booking.booking_date)}).`}
+                    </span>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-2 gap-3 text-xs sm:text-sm">
                   <div className="p-3 rounded-xl bg-slate-50">
@@ -571,22 +600,37 @@ export function AdminVerifyScan() {
                     >
                       <CheckCircle2 className="w-5 h-5" />
                       <span>
-                        {settling ? 'Memproses Pelunasan...' : 'Verifikasi Lunas 100% & Perbarui Struk'}
+                        {settling
+                          ? 'Memproses Pelunasan...'
+                          : booking.is_future
+                          ? 'Verifikasi Pelunasan Awal 100% (Belum Check-In)'
+                          : 'Verifikasi Lunas 100% & Perbarui Struk'}
                       </span>
                     </button>
                   </div>
                 )}
 
                 {isLunas && !booking.is_checked_in && (
-                  <button
-                    type="button"
-                    disabled={settling}
-                    onClick={() => handleSettleAndCheckIn(false)}
-                    className="w-full py-3 px-4 rounded-xl bg-[#0E3A32] hover:bg-[#092923] text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
-                  >
-                    <ShieldCheck className="w-4 h-4 text-[#34D399]" />
-                    <span>Konfirmasi Check-In Masuk Lapangan</span>
-                  </button>
+                  booking.is_today === false ? (
+                    <div className="p-3.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-600 text-xs font-semibold flex items-center gap-2">
+                      <Clock className="w-4 h-4 text-slate-500 shrink-0" />
+                      <span>
+                        {booking.is_future
+                          ? `Tombol Check-In akan aktif pada hari bermain (${formatDateIndo(booking.booking_date)}).`
+                          : `Jadwal bermain (${formatDateIndo(booking.booking_date)}) telah lewat.`}
+                      </span>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={settling}
+                      onClick={() => handleSettleAndCheckIn(false)}
+                      className="w-full py-3 px-4 rounded-xl bg-[#0E3A32] hover:bg-[#092923] text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <ShieldCheck className="w-4 h-4 text-[#34D399]" />
+                      <span>Konfirmasi Check-In Masuk Lapangan</span>
+                    </button>
+                  )
                 )}
 
                 {booking.is_checked_in && (
@@ -607,7 +651,7 @@ export function AdminVerifyScan() {
                   <div className="flex items-center justify-between">
                     <h4 className="font-sans font-bold text-sm text-[#0E2A20] flex items-center gap-2">
                       <Users className="w-4 h-4 text-[#0F7D55]" />
-                      <span>Daftar Anggota Tim Polinela ({members.length} KTM/KTA)</span>
+                      <span>Daftar Anggota Tim Polinela ({members.length} Orang)</span>
                     </h4>
                     <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-[#0F7D55]">
                       {members.length >= 5 ? 'Memenuhi Syarat ≥5' : `${members.length}/5`}

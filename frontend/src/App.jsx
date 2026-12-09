@@ -299,8 +299,8 @@ export default function App() {
               <Route path="/superadmin/keuangan" element={<Navigate to="/superadmin/laporan" replace />} />
               <Route path="/superadmin/settings" element={<Navigate to="/superadmin/pengaturan" replace />} />
               <Route path="/superadmin/setting" element={<Navigate to="/superadmin/pengaturan" replace />} />
-              <Route path="/superadmin/profil" element={<Navigate to="/superadmin" replace />} />
-              <Route path="/superadmin/profile" element={<Navigate to="/superadmin" replace />} />
+              <Route path="/superadmin/profil" element={<Navigate to="/admin/profil" replace />} />
+              <Route path="/superadmin/profile" element={<Navigate to="/admin/profil" replace />} />
               <Route
                 path="/superadmin"
                 element={

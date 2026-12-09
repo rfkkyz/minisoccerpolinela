@@ -8,7 +8,7 @@ const path = require('path');
 const bcrypt = require('bcryptjs');
 const { Op } = require('sequelize');
 const { v4: uuidv4 } = require('uuid');
-const { sequelize, Booking, BookingSlot, BookingMember, BlockedSlot, Field, User, News, GalleryImage } = require('../models');
+const { sequelize, Booking, BookingSlot, BookingMember, BlockedSlot, LockTimer, Field, User, News, GalleryImage } = require('../models');
 const { getTariffPrice, calculateTariffQuote } = require('../services/pricing.service');
 const { logActivity } = require('../services/activity.service');
 const { generateBookingCode } = require('../utils/bookingCodeGenerator');
@@ -18,6 +18,16 @@ const { generateBookingCode } = require('../utils/bookingCodeGenerator');
  */
 function getTodayWIB(dateObj = new Date()) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(dateObj);
+}
+
+/**
+ * Helper: get current hour (0-23) in WIB (Asia/Jakarta)
+ */
+function getCurrentHourWIB(dateObj = new Date()) {
+  return parseInt(
+    new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', hour: 'numeric', hour12: false }).format(dateObj),
+    10
+  );
 }
 
 /**
@@ -705,6 +715,26 @@ async function manualBooking(req, res, next) {
       });
     }
 
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
+      await transaction.rollback();
+      return res.status(400).json({
+        success: false,
+        code: 'VALIDATION_ERROR',
+        message: 'Format tanggal main tidak valid (YYYY-MM-DD).'
+      });
+    }
+
+    const todayStr = getTodayWIB();
+    const currentHour = getCurrentHourWIB();
+    if (targetDate < todayStr) {
+      await transaction.rollback();
+      return res.status(400).json({
+        success: false,
+        code: 'VALIDATION_ERROR',
+        message: 'Tidak dapat membuat booking langsung pada tanggal yang sudah lewat.'
+      });
+    }
+
     let hours = [];
     if (Array.isArray(rawHours) && rawHours.length > 0) {
       hours = [...new Set(rawHours.map((h) => parseInt(h, 10)).filter((h) => !Number.isNaN(h)))].sort((a, b) => a - b);
@@ -749,7 +779,7 @@ async function manualBooking(req, res, next) {
       });
     }
 
-    // Validate operational hours against field config
+    // Validate operational hours against field config (walk-in allows current ongoing hour h === currentHour)
     const openHour = parseInt(field.day_start_hour, 10) || 6;
     const closeHour = parseInt(field.close_hour, 10) || 24;
     for (const h of hours) {
@@ -759,6 +789,14 @@ async function manualBooking(req, res, next) {
           success: false,
           code: 'VALIDATION_ERROR',
           message: `Jam ${String(h).padStart(2, '0')}:00 di luar jam operasional (${String(openHour).padStart(2, '0')}:00–${String(closeHour).padStart(2, '0')}:00 WIB).`
+        });
+      }
+      if (targetDate === todayStr && h < currentHour) {
+        await transaction.rollback();
+        return res.status(400).json({
+          success: false,
+          code: 'VALIDATION_ERROR',
+          message: `Jam ${String(h).padStart(2, '0')}:00 sudah lewat waktu operasional hari ini.`
         });
       }
     }
@@ -948,6 +986,16 @@ async function manualBooking(req, res, next) {
 
     await BookingSlot.bulkCreate(slotEntries, { transaction });
 
+    // Clear any temporary lock timers on these hours
+    await LockTimer.destroy({
+      where: {
+        field_id: targetFieldId,
+        booking_date: targetDate,
+        hour: { [Op.in]: hours }
+      },
+      transaction
+    });
+
     let savedMembers = [];
     if (isCampusTier && manualMembers.length > 0) {
       const memberRows = [
@@ -1098,11 +1146,20 @@ async function blockSlot(req, res, next) {
 
     const targetFieldId = parseInt(field_id, 10);
     const targetDate = String(booking_date || date || '').trim();
-    if (!targetDate) {
+    if (!targetDate || !/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
       return res.status(400).json({
         success: false,
         code: 'VALIDATION_ERROR',
-        message: 'Tanggal wajib diisi.'
+        message: 'Tanggal wajib diisi dengan format yang valid.'
+      });
+    }
+
+    const todayStr = getTodayWIB();
+    if (targetDate < todayStr) {
+      return res.status(400).json({
+        success: false,
+        code: 'VALIDATION_ERROR',
+        message: 'Tidak dapat memblokir slot pada tanggal yang sudah lewat.'
       });
     }
 
@@ -1126,6 +1183,27 @@ async function blockSlot(req, res, next) {
         code: 'VALIDATION_ERROR',
         message: 'Jam yang akan diblokir wajib diisi.'
       });
+    }
+
+    // Validate operational hours against field config
+    const field = await Field.findByPk(targetFieldId);
+    if (!field) {
+      return res.status(404).json({
+        success: false,
+        code: 'NOT_FOUND',
+        message: 'Lapangan tidak ditemukan.'
+      });
+    }
+    const openHour = parseInt(field.day_start_hour, 10) || 6;
+    const closeHour = parseInt(field.close_hour, 10) || 24;
+    for (const h of hoursToBlock) {
+      if (Number.isNaN(h) || h < openHour || h >= closeHour) {
+        return res.status(400).json({
+          success: false,
+          code: 'VALIDATION_ERROR',
+          message: `Jam ${String(h).padStart(2, '0')}:00 berada di luar jam operasional (${String(openHour).padStart(2, '0')}:00–${String(closeHour).padStart(2, '0')}:00 WIB).`
+        });
+      }
     }
 
     // Ensure none of the requested hours are already booked
@@ -1156,6 +1234,23 @@ async function blockSlot(req, res, next) {
     });
     const alreadyBlockedSet = new Set(existingBlocked.map(b => Number(b.hour)));
     const newHours = hoursToBlock.filter(h => !alreadyBlockedSet.has(h));
+
+    if (newHours.length === 0) {
+      return res.status(409).json({
+        success: false,
+        code: 'ALREADY_BLOCKED',
+        message: 'Semua jam yang dipilih sudah dalam status diblokir.'
+      });
+    }
+
+    // Clear any temporary checkout lock timers on these hours so no customer can race into a blocked slot
+    await LockTimer.destroy({
+      where: {
+        field_id: targetFieldId,
+        booking_date: targetDate,
+        hour: { [Op.in]: newHours }
+      }
+    });
 
     const created = [];
     for (const h of newHours) {
@@ -1527,11 +1622,7 @@ async function deleteNews(req, res, next) {
     const news = await News.findByPk(req.params.id);
     if (!news) return res.status(404).json({ success: false, code: 'NOT_FOUND', message: 'Berita tidak ditemukan.' });
 
-    // Only owner or superadmin can delete news
-    if (news.created_by && news.created_by !== req.user.id && req.user.role !== 'superadmin') {
-      return res.status(403).json({ success: false, code: 'FORBIDDEN', message: 'Hanya pembuat atau Superadmin yang dapat menghapus berita ini.' });
-    }
-
+    const deletedTitle = news.title;
     await news.destroy();
 
     await logActivity({
@@ -1540,6 +1631,7 @@ async function deleteNews(req, res, next) {
       action: 'HAPUS_BERITA',
       entityType: 'news',
       entityId: req.params.id,
+      detail: { title: deletedTitle },
       req
     });
 
@@ -1718,6 +1810,30 @@ async function checkInTicket(req, res, next) {
       });
     }
 
+    const todayStr = getTodayWIB();
+    const bookingDateStr = String(booking.booking_date);
+    const isToday = bookingDateStr === todayStr;
+    const isFuture = bookingDateStr > todayStr;
+    const isPast = bookingDateStr < todayStr;
+
+    if (!settle_remaining && booking.payment_status === 'dp_paid_50') {
+      return res.status(400).json({
+        success: false,
+        code: 'PAYMENT_INCOMPLETE',
+        message: 'Pesanan masih berstatus DP 50%. Lunasi sisa pembayaran terlebih dahulu sebelum check-in.'
+      });
+    }
+
+    if (!settle_remaining && !isToday) {
+      return res.status(400).json({
+        success: false,
+        code: isFuture ? 'WRONG_DATE' : 'PAST_BOOKING',
+        message: isFuture
+          ? `Jadwal bermain tiket ini bukan hari ini (${bookingDateStr}). Check-in masuk lapangan hanya dilakukan pada hari pertandingan.`
+          : `Jadwal bermain tiket ini sudah berlalu (${bookingDateStr}).`
+      });
+    }
+
     // Process onsite settlement if DP 50% -> Lunas 100%
     let didSettle = false;
     if (settle_remaining && booking.payment_status === 'dp_paid_50') {
@@ -1734,10 +1850,13 @@ async function checkInTicket(req, res, next) {
       );
     }
 
-    if (!booking.is_checked_in) {
+    // Only check in on the actual match day (early settlement H-1 keeps is_checked_in = false until match day)
+    let didCheckIn = false;
+    if (isToday && !booking.is_checked_in) {
       booking.is_checked_in = true;
       booking.checked_in_at = new Date();
       booking.checked_in_by = req.user.full_name || req.user.email || 'Admin';
+      didCheckIn = true;
     }
     await booking.save();
 
@@ -1751,6 +1870,7 @@ async function checkInTicket(req, res, next) {
         booking_code: booking.booking_code,
         customer_name: booking.customer_name,
         settled: didSettle,
+        checked_in: didCheckIn,
         settlement_method: booking.settlement_method || null
       },
       req
@@ -1759,11 +1879,15 @@ async function checkInTicket(req, res, next) {
     const totalPrice = Number(booking.total_price);
     const paidAmount = Number(booking.paid_amount);
 
+    const responseMsg = didSettle
+      ? (didCheckIn
+          ? `Pelunasan 100% & Check-in untuk ${booking.booking_code} berhasil diverifikasi! Struk Lunas siap dikirim ke WA.`
+          : `Pelunasan 100% untuk ${booking.booking_code} berhasil diverifikasi! Check-in masuk lapangan dilakukan pada hari bermain (${bookingDateStr}).`)
+      : `Check-in reservasi ${booking.booking_code} berhasil diverifikasi!`;
+
     return res.status(200).json({
       success: true,
-      message: didSettle
-        ? `Pelunasan 100% untuk ${booking.booking_code} berhasil diverifikasi! Struk Lunas siap dikirim ke WA.`
-        : `Check-in reservasi ${booking.booking_code} berhasil diverifikasi!`,
+      message: responseMsg,
       data: {
         id: booking.id,
         booking_code: booking.booking_code,
@@ -1784,6 +1908,11 @@ async function checkInTicket(req, res, next) {
         is_checked_in: Boolean(booking.is_checked_in),
         checked_in_at: booking.checked_in_at,
         checked_in_by: booking.checked_in_by,
+        is_today: isToday,
+        is_future: isFuture,
+        is_past: isPast,
+        can_check_in: !booking.is_checked_in && isToday && booking.payment_status === 'fully_paid',
+        can_settle: booking.payment_status === 'dp_paid_50',
         members: Array.isArray(booking.members)
           ? booking.members.map((m) => ({
               id: m.id,
@@ -1828,6 +1957,15 @@ async function rescheduleBooking(req, res, next) {
       });
     }
 
+    if (booking.is_checked_in) {
+      await transaction.rollback();
+      return res.status(400).json({
+        success: false,
+        code: 'ALREADY_CHECKED_IN',
+        message: 'Tiket yang sudah check-in tidak dapat digeser jadwalnya.'
+      });
+    }
+
     const targetDate = String(booking_date || '').trim();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
       await transaction.rollback();
@@ -1835,6 +1973,17 @@ async function rescheduleBooking(req, res, next) {
         success: false,
         code: 'VALIDATION_ERROR',
         message: 'Format tanggal baru tidak valid (YYYY-MM-DD).'
+      });
+    }
+
+    const todayStr = getTodayWIB();
+    const currentHour = getCurrentHourWIB();
+    if (targetDate < todayStr) {
+      await transaction.rollback();
+      return res.status(400).json({
+        success: false,
+        code: 'VALIDATION_ERROR',
+        message: 'Tidak dapat menggeser jadwal ke tanggal yang sudah lewat.'
       });
     }
 
@@ -1862,6 +2011,15 @@ async function rescheduleBooking(req, res, next) {
         success: false,
         code: 'VALIDATION_ERROR',
         message: 'Durasi jadwal harus antara 1 hingga 3 jam berurutan.'
+      });
+    }
+
+    if (targetDate === todayStr && hours.some((h) => h < currentHour)) {
+      await transaction.rollback();
+      return res.status(400).json({
+        success: false,
+        code: 'VALIDATION_ERROR',
+        message: 'Jam baru yang dipilih sudah lewat waktu operasional hari ini.'
       });
     }
 
@@ -1922,8 +2080,43 @@ async function rescheduleBooking(req, res, next) {
     const oldSchedule = {
       booking_date: booking.booking_date,
       start_hour: booking.start_hour,
-      end_hour: booking.end_hour
+      end_hour: booking.end_hour,
+      total_price: Number(booking.total_price || 0)
     };
+
+    // Recalculate tariff for new hour range & duration (handles Siang <-> Malam & duration changes)
+    const newQuote = calculateTariffQuote({
+      field,
+      hours,
+      hoursCount: hours.length,
+      paymentType: booking.payment_type || 'dp_50',
+      tariffTier: booking.tariff_tier || 'umum'
+    });
+    const newTotal = Number(newQuote.total);
+    const paidAmount = Number(booking.paid_amount || 0);
+    let nextStatus = booking.payment_status;
+
+    if (booking.payment_status === 'fully_paid' && paidAmount < newTotal) {
+      // Price increased (e.g. shifted Siang -> Malam or added hours): remaining balance must be settled
+      nextStatus = 'dp_paid_50';
+      booking.settled_by = null;
+      booking.settled_at = null;
+    } else if (booking.payment_status === 'dp_paid_50' && paidAmount >= newTotal && newTotal > 0) {
+      // Price decreased and existing paid amount now covers 100% of new total
+      nextStatus = 'fully_paid';
+      booking.settled_by = req.user.id;
+      booking.settled_at = new Date();
+    }
+
+    // Clear any temporary lock timers on the new target slots
+    await LockTimer.destroy({
+      where: {
+        field_id: booking.field_id,
+        booking_date: targetDate,
+        hour: { [Op.in]: hours }
+      },
+      transaction
+    });
 
     // Release old slots cleanly before creating new slots (prevents self-collision on same date)
     await BookingSlot.destroy({
@@ -1938,7 +2131,7 @@ async function rescheduleBooking(req, res, next) {
       hour: h,
       is_active: true,
       active_flag: 1,
-      status: booking.payment_status
+      status: nextStatus
     }));
 
     await BookingSlot.bulkCreate(newSlots, { transaction });
@@ -1947,9 +2140,15 @@ async function rescheduleBooking(req, res, next) {
     booking.start_hour = s;
     booking.end_hour = e;
     booking.hours_count = hours.length;
+    booking.price_per_hour = newQuote.price_per_hour;
+    booking.total_price = newTotal;
+    booking.payment_status = nextStatus;
     await booking.save({ transaction });
 
     await transaction.commit();
+
+    const remainingBalance = Math.max(0, newTotal - paidAmount);
+    const refundDue = Math.max(0, paidAmount - newTotal);
 
     await logActivity({
       actorId: req.user.id,
@@ -1960,16 +2159,39 @@ async function rescheduleBooking(req, res, next) {
       detail: {
         code: booking.booking_code,
         old_schedule: oldSchedule,
-        new_schedule: { booking_date: targetDate, start_hour: s, end_hour: e },
+        new_schedule: { booking_date: targetDate, start_hour: s, end_hour: e, total_price: newTotal },
+        payment_status: nextStatus,
+        remaining_balance: remainingBalance,
+        refund_due: refundDue,
         reason: String(reason || '').trim()
       },
       req
     });
 
+    let priceNote = '';
+    if (newTotal !== oldSchedule.total_price) {
+      if (remainingBalance > 0) {
+        priceNote = ` Total biaya disesuaikan menjadi Rp ${newTotal.toLocaleString('id-ID')} (sisa bayar Rp ${remainingBalance.toLocaleString('id-ID')}).`;
+      } else if (refundDue > 0) {
+        priceNote = ` Total biaya turun menjadi Rp ${newTotal.toLocaleString('id-ID')} (kelebihan bayar Rp ${refundDue.toLocaleString('id-ID')}).`;
+      } else {
+        priceNote = ` Total biaya disesuaikan menjadi Rp ${newTotal.toLocaleString('id-ID')} (Lunas).`;
+      }
+    }
+
     return res.status(200).json({
       success: true,
-      message: `Jadwal ${booking.booking_code} berhasil digeser ke ${targetDate} (${String(s).padStart(2, '0')}:00–${String(e).padStart(2, '0')}:00 WIB).`,
-      data: booking
+      message: `Jadwal ${booking.booking_code} berhasil digeser ke ${targetDate} (${String(s).padStart(2, '0')}:00–${String(e).padStart(2, '0')}:00 WIB).${priceNote}`,
+      data: {
+        ...booking.toJSON(),
+        price_summary: {
+          old_total: oldSchedule.total_price,
+          new_total: newTotal,
+          paid_amount: paidAmount,
+          remaining_balance: remainingBalance,
+          refund_due: refundDue
+        }
+      }
     });
   } catch (err) {
     await transaction.rollback();

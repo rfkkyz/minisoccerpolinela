@@ -527,7 +527,7 @@ export function AdminReservations() {
               {Array.isArray(selectedBooking.members) && selectedBooking.members.length > 0 && (
                 <div className="pt-2 border-t border-slate-200 space-y-1">
                   <div className="text-[11px] font-bold text-[#0F7D55] uppercase">
-                    Anggota Tim Polinela ({selectedBooking.members.length} KTM/KTA):
+                    Anggota Tim Polinela ({selectedBooking.members.length} Orang):
                   </div>
                   <div className="space-y-1">
                     {selectedBooking.members.map((m, idx) => (
@@ -551,7 +551,7 @@ export function AdminReservations() {
                 >
                   Scan QR &amp; Pelunasan →
                 </Link>
-                {selectedBooking.payment_status !== 'expired_cancelled' && (
+                {selectedBooking.payment_status !== 'expired_cancelled' && !selectedBooking.is_checked_in && (
                   <button
                     type="button"
                     onClick={() => openRescheduleModal(selectedBooking)}
@@ -798,7 +798,7 @@ export function AdminReservations() {
                 {selectedBooking.customer_name} • {formatDate(selectedBooking.booking_date)} ({formatHourRange(selectedBooking.start_hour, selectedBooking.end_hour)} WIB)
               </div>
               <div className="text-[11px] text-slate-500">
-                Nominal pembayaran &amp; status pembukuan tetap dipertahankan otomatis.
+                Jika bergeser antara sesi Pagi–Siang dan Sore–Malam atau durasi berubah, total biaya dan sisa pembayaran akan dihitung ulang otomatis.
               </div>
             </div>
 
@@ -815,6 +815,7 @@ export function AdminReservations() {
                 <input
                   type="date"
                   required
+                  min={new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date())}
                   value={rescheduleForm.booking_date}
                   onChange={(e) => setRescheduleForm({ ...rescheduleForm, booking_date: e.target.value })}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 font-mono font-semibold"

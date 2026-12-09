@@ -34,6 +34,16 @@ export default function LoginPage() {
 
       const user = res?.user || res?.data?.user;
       const userRole = user?.role;
+      const mustChangePwd = Boolean(res?.must_change_password || user?.must_change_password);
+
+      if (mustChangePwd) {
+        if (userRole === 'admin' || userRole === 'superadmin') {
+          navigate('/admin/profil', { replace: true });
+        } else {
+          navigate('/dashboard/profil?tab=security', { replace: true });
+        }
+        return;
+      }
 
       // Validate redirectUrl to avoid landing on 404
       const isValidRedirect = redirectUrl && 

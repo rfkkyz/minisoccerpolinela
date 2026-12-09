@@ -7,26 +7,39 @@ import { Smartphone, ShieldCheck, Download } from 'lucide-react';
 export function QRISCard({ 
   amount, 
   bookingCode = '', 
-  merchantName = 'POLISOCCER POLINELA', 
-  nmid = 'ID1020240987123',
+  merchantName = '', 
+  nmid = '',
   qrisImage = null
 }) {
   const [customQrisPath, setCustomQrisPath] = useState(qrisImage);
+  const [resolvedMerchantName, setResolvedMerchantName] = useState(merchantName || 'POLISOCCER POLINELA');
+  const [resolvedNmid, setResolvedNmid] = useState(nmid || 'ID1020240987123');
 
   useEffect(() => {
+    if (merchantName) setResolvedMerchantName(merchantName);
+    if (nmid) setResolvedNmid(nmid);
     if (qrisImage !== undefined && qrisImage !== null) {
       setCustomQrisPath(qrisImage);
-      return;
     }
+
     apiClient.public.fields()
       .then((res) => {
         const list = Array.isArray(res.data) ? res.data : Array.isArray(res.data?.fields) ? res.data.fields : [];
-        if (list.length > 0 && list[0].qris_image_path) {
-          setCustomQrisPath(list[0].qris_image_path);
+        if (list.length > 0) {
+          const first = list[0];
+          if ((qrisImage === undefined || qrisImage === null) && first.qris_image_path) {
+            setCustomQrisPath(first.qris_image_path);
+          }
+          if (!merchantName && first.merchant_name) {
+            setResolvedMerchantName(first.merchant_name);
+          }
+          if (!nmid && first.merchant_nmid) {
+            setResolvedNmid(first.merchant_nmid);
+          }
         }
       })
       .catch(() => {});
-  }, [qrisImage]);
+  }, [qrisImage, merchantName, nmid]);
 
   const backendOrigin = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '');
   const resolvedQrisUrl = customQrisPath
@@ -34,7 +47,7 @@ export function QRISCard({
     : null;
 
   // Construct dynamic QR string simulating national QRIS standard format
-  const qrData = `00020101021226600016ID.CO.QRIS.WWW01189360099900000000000215${nmid}0303UME51440014ID.LINKAJA.WWW0118936009990000000000520458125303360540${amount ? String(amount) : '0'}5802ID59${String(merchantName.length).padStart(2, '0')}${merchantName}6013BANDAR LAMPUNG61053514462${String((bookingCode || 'POLI').length + 4).padStart(2, '0')}0703${bookingCode || 'POLI'}6304A1B2`;
+  const qrData = `00020101021226600016ID.CO.QRIS.WWW01189360099900000000000215${resolvedNmid}0303UME51440014ID.LINKAJA.WWW0118936009990000000000520458125303360540${amount ? String(amount) : '0'}5802ID59${String(resolvedMerchantName.length).padStart(2, '0')}${resolvedMerchantName}6013BANDAR LAMPUNG61053514462${String((bookingCode || 'POLI').length + 4).padStart(2, '0')}0703${bookingCode || 'POLI'}6304A1B2`;
 
   const handleDownloadQR = () => {
     if (resolvedQrisUrl) {
@@ -83,10 +96,10 @@ export function QRISCard({
       {/* Merchant Title & NMID */}
       <div className="text-center space-y-0.5">
         <h4 className="font-sans font-extrabold text-base sm:text-lg text-[#0E2A20] tracking-tight">
-          {merchantName}
+          {resolvedMerchantName}
         </h4>
         <p className="text-[11px] font-medium text-slate-500 font-mono">
-          NMID: <span className="text-slate-700 font-semibold">{nmid}</span>
+          NMID: <span className="text-slate-700 font-semibold">{resolvedNmid}</span>
         </p>
       </div>
 

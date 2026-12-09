@@ -607,22 +607,85 @@ async function getSystemSettings(req, res, next) {
  */
 async function updateSystemSettings(req, res, next) {
   try {
-    const entries = req.body;
-    for (const [k, v] of Object.entries(entries)) {
+    const raw = req.body || {};
+
+    // Normalize into canonical UPPERCASE keys only (prevents duplicate lowercase/uppercase rows in settings)
+    const canonical = {};
+    const setIfPresent = (canonKey, ...aliases) => {
+      for (const a of aliases) {
+        if (raw[a] !== undefined && raw[a] !== null && String(raw[a]).trim() !== '') {
+          canonical[canonKey] = String(raw[a]).trim();
+          return;
+        }
+      }
+    };
+
+    setIfPresent('ADMIN_WHATSAPP', 'ADMIN_WHATSAPP', 'admin_whatsapp');
+    setIfPresent('BANK_NAME', 'BANK_NAME', 'bank_name');
+    setIfPresent('BANK_ACCOUNT_NO', 'BANK_ACCOUNT_NO', 'bank_account_number');
+    setIfPresent('BANK_ACCOUNT_NAME', 'BANK_ACCOUNT_NAME', 'bank_account_holder');
+    setIfPresent('LOCK_MINUTES', 'LOCK_MINUTES', 'lock_duration_minutes');
+    setIfPresent('HOLD_MINUTES', 'HOLD_MINUTES', 'hold_duration_minutes');
+    setIfPresent('CANCEL_BEFORE_HOURS', 'CANCEL_BEFORE_HOURS', 'cancel_min_hours_before');
+    setIfPresent('OPEN_HOUR', 'OPEN_HOUR', 'operating_hours_start');
+    setIfPresent('CLOSE_HOUR', 'CLOSE_HOUR', 'operating_hours_end');
+    setIfPresent('APP_NAME', 'APP_NAME', 'app_name');
+    setIfPresent('MAINTENANCE_MODE', 'MAINTENANCE_MODE', 'system_maintenance_mode');
+
+    // Validate operational hours consistency
+    const openHr = canonical.OPEN_HOUR !== undefined ? parseInt(canonical.OPEN_HOUR, 10) : null;
+    const closeHr = canonical.CLOSE_HOUR !== undefined ? parseInt(canonical.CLOSE_HOUR, 10) : null;
+    if (openHr !== null && (Number.isNaN(openHr) || openHr < 0 || openHr > 22)) {
+      return res.status(400).json({ success: false, code: 'VALIDATION_ERROR', message: 'Jam buka harus antara 00 hingga 22 WIB.' });
+    }
+    if (closeHr !== null && (Number.isNaN(closeHr) || closeHr < 1 || closeHr > 24)) {
+      return res.status(400).json({ success: false, code: 'VALIDATION_ERROR', message: 'Jam tutup harus antara 01 hingga 24 WIB.' });
+    }
+    if (openHr !== null && closeHr !== null && openHr >= closeHr) {
+      return res.status(400).json({ success: false, code: 'VALIDATION_ERROR', message: 'Jam tutup operasional harus lebih besar dari jam buka.' });
+    }
+
+    if (canonical.LOCK_MINUTES !== undefined) {
+      const lm = parseInt(canonical.LOCK_MINUTES, 10);
+      if (Number.isNaN(lm) || lm < 1 || lm > 60) {
+        return res.status(400).json({ success: false, code: 'VALIDATION_ERROR', message: 'Durasi kunci slot harus antara 1 hingga 60 menit.' });
+      }
+      canonical.LOCK_MINUTES = String(lm);
+    }
+
+    if (canonical.HOLD_MINUTES !== undefined) {
+      const hm = parseInt(canonical.HOLD_MINUTES, 10);
+      if (Number.isNaN(hm) || hm < 5 || hm > 1440) {
+        return res.status(400).json({ success: false, code: 'VALIDATION_ERROR', message: 'Batas bayar hold harus antara 5 hingga 1440 menit.' });
+      }
+      canonical.HOLD_MINUTES = String(hm);
+    }
+
+    if (canonical.CANCEL_BEFORE_HOURS !== undefined) {
+      const ch = parseInt(canonical.CANCEL_BEFORE_HOURS, 10);
+      if (Number.isNaN(ch) || ch < 0 || ch > 168) {
+        return res.status(400).json({ success: false, code: 'VALIDATION_ERROR', message: 'Batas pembatalan harus antara 0 hingga 168 jam.' });
+      }
+      canonical.CANCEL_BEFORE_HOURS = String(ch);
+    }
+
+    if (canonical.MAINTENANCE_MODE !== undefined) {
+      canonical.MAINTENANCE_MODE = ['1', 'true', 'yes'].includes(canonical.MAINTENANCE_MODE.toLowerCase()) ? '1' : '0';
+    }
+
+    if (canonical.ADMIN_WHATSAPP !== undefined) {
+      canonical.ADMIN_WHATSAPP = canonical.ADMIN_WHATSAPP.replace(/[^0-9]/g, '');
+    }
+
+    for (const [k, v] of Object.entries(canonical)) {
       await updateSetting(k, v, req.user.id);
     }
 
     // Sinkronkan jam operasional & WA Admin ke tabel fields agar konsisten
     const fieldSync = {};
-    if (entries.OPEN_HOUR || entries.operating_hours_start) {
-      fieldSync.day_start_hour = Math.max(0, Math.min(22, parseInt(entries.OPEN_HOUR || entries.operating_hours_start, 10) || 6));
-    }
-    if (entries.CLOSE_HOUR || entries.operating_hours_end) {
-      fieldSync.close_hour = Math.max(1, Math.min(24, parseInt(entries.CLOSE_HOUR || entries.operating_hours_end, 10) || 24));
-    }
-    if (entries.ADMIN_WHATSAPP || entries.admin_whatsapp) {
-      fieldSync.admin_whatsapp = String(entries.ADMIN_WHATSAPP || entries.admin_whatsapp).replace(/[^0-9]/g, '');
-    }
+    if (openHr !== null) fieldSync.day_start_hour = openHr;
+    if (closeHr !== null) fieldSync.close_hour = closeHr;
+    if (canonical.ADMIN_WHATSAPP) fieldSync.admin_whatsapp = canonical.ADMIN_WHATSAPP;
     if (Object.keys(fieldSync).length > 0) {
       await Field.update(fieldSync, { where: {} });
     }
@@ -631,7 +694,7 @@ async function updateSystemSettings(req, res, next) {
       actorId: req.user.id,
       actorRole: 'superadmin',
       action: 'UBAH_PENGATURAN_SISTEM',
-      detail: entries,
+      detail: canonical,
       req
     });
 

@@ -29,6 +29,10 @@ router.patch('/bookings/:id/cancel', adminController.cancelBooking);
 router.post('/bookings/manual', adminController.manualBooking);
 
 router.get('/schedule', adminController.getSchedule);
+router.get('/availability', (req, res, next) => {
+  req.allowCurrentHour = true;
+  return publicController.getAvailability(req, res, next);
+});
 router.post('/blocked-slots', adminController.blockSlot);
 router.delete('/blocked-slots/:id', adminController.unblockSlot);
 

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { DashboardLayout } from '../../components/layout/DashboardLayout';
 import { PageHeader } from '../../components/layout/PageHeader';
 import { adminMenuItems } from './adminMenu';
+import { superMenuItems } from '../superadmin/superMenu';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../api';
 import { getErrorMessage } from '../../utils/errorMessage';
@@ -84,7 +85,11 @@ export function AdminProfile() {
     setPwdLoading(true);
 
     try {
-      await apiClient.auth.changePassword({ currentPassword, newPassword });
+      await apiClient.auth.changePassword({
+        current_password: currentPassword,
+        new_password: newPassword,
+      });
+      updateUser({ must_change_password: false });
       setPwdSuccess('Kata sandi admin berhasil diperbarui.');
       setCurrentPassword('');
       setNewPassword('');
@@ -97,10 +102,12 @@ export function AdminProfile() {
     }
   };
 
+  const isSuper = user?.role === 'superadmin';
+
   return (
     <DashboardLayout
-      role={user?.role === 'superadmin' ? 'superadmin' : 'admin'}
-      menuItems={adminMenuItems}
+      role={isSuper ? 'superadmin' : 'admin'}
+      menuItems={isSuper ? superMenuItems : adminMenuItems}
     >
       <PageHeader
         title="Profil Administrator"
@@ -108,12 +115,20 @@ export function AdminProfile() {
         subtitle="Kelola data kontak pengelola dan keamanan akses sistem operasional"
         breadcrumbs={[
           { label: 'BERANDA', path: '/' },
-          { label: 'ADMINISTRATOR', path: '/admin' },
+          { label: isSuper ? 'SUPER ADMIN' : 'ADMINISTRATOR', path: isSuper ? '/superadmin' : '/admin' },
           { label: 'PROFIL' }
         ]}
       />
 
       <div className="-mt-6 space-y-6 max-w-3xl">
+        {user?.must_change_password && (
+          <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold flex items-start gap-2.5">
+            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+            <span>
+              Kata sandi Anda masih bersifat sementara / baru direset. Demi keamanan, silakan perbarui kata sandi Anda pada formulir Ganti Kata Sandi di bawah ini sebelum melanjutkan.
+            </span>
+          </div>
+        )}
         {/* Profile Card */}
         <form onSubmit={handleUpdateProfile} className="bg-[var(--surface)] p-6 sm:p-8 rounded-[24px] border border-[var(--line)] shadow-sm space-y-5">
           <div>

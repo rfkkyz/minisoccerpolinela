@@ -10,28 +10,39 @@ import { PageHeader } from '../../components/layout/PageHeader';
 import { Button } from '../../components/ui/Button';
 import { 
   Calendar, ShieldAlert, PlusCircle, Unlock, 
-  ChevronLeft, ChevronRight, Lock, CheckCircle2 
+  ChevronLeft, ChevronRight, Lock, CheckCircle2, AlertCircle 
 } from 'lucide-react';
 
 export function AdminSchedule() {
   const { user } = useAuth();
+  const todayStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
   const [fields, setFields] = useState([]);
   const [selectedFieldId, setSelectedFieldId] = useState(1);
-  const [selectedDate, setSelectedDate] = useState(() =>
-    new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date())
-  );
+  const [selectedDate, setSelectedDate] = useState(todayStr);
   const [slots, setSlots] = useState([]);
   const [blockedSlots, setBlockedSlots] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [feedbackMsg, setFeedbackMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
 
   // Block Modal State
   const [blockModalOpen, setBlockModalOpen] = useState(false);
   const [blockForm, setBlockForm] = useState({
     start_hour: 8,
     end_hour: 12,
-    reason: 'Turnamen Dies Natalis Polinela',
+    reason: 'Kegiatan Internal Kampus / Pemeliharaan',
   });
+  const [blockError, setBlockError] = useState('');
   const [blockLoading, setBlockLoading] = useState(false);
+
+  const activeField = fields.find((f) => Number(f.id) === Number(selectedFieldId)) || fields[0] || {
+    day_start_hour: 6,
+    close_hour: 24,
+  };
+  const openHour = Math.max(0, Math.min(22, Number(activeField.day_start_hour || 6)));
+  const closeHour = Math.max(openHour + 1, Math.min(24, Number(activeField.close_hour || 24)));
+  const operationalHours = Array.from({ length: closeHour - openHour }, (_, i) => i + openHour);
+  const endHourOptions = Array.from({ length: closeHour - openHour }, (_, i) => i + openHour + 1);
 
   const fetchSchedule = () => {
     setLoading(true);
@@ -59,22 +70,51 @@ export function AdminSchedule() {
     fetchSchedule();
   }, [selectedFieldId, selectedDate]);
 
+  const openBlockModal = () => {
+    setBlockError('');
+    setErrorMsg('');
+    const defaultStart = Math.max(openHour, Math.min(closeHour - 1, 8));
+    const defaultEnd = Math.min(closeHour, defaultStart + 2);
+    setBlockForm((prev) => ({
+      ...prev,
+      start_hour: defaultStart,
+      end_hour: defaultEnd,
+    }));
+    setBlockModalOpen(true);
+  };
+
   const handleBlockSubmit = async (e) => {
     e.preventDefault();
-    setBlockLoading(true);
+    setBlockError('');
+    setFeedbackMsg('');
+    setErrorMsg('');
 
+    if (selectedDate < todayStr) {
+      setBlockError('Tidak dapat memblokir jadwal pada tanggal yang sudah lewat.');
+      return;
+    }
+    const s = Number(blockForm.start_hour);
+    const en = Number(blockForm.end_hour);
+    if (en <= s) {
+      setBlockError('Jam selesai harus lebih besar dari jam mulai.');
+      return;
+    }
+
+    setBlockLoading(true);
     try {
-      await apiClient.admin.blockSlot({
+      const res = await apiClient.admin.blockSlot({
         field_id: selectedFieldId,
         date: selectedDate,
-        start_hour: Number(blockForm.start_hour),
-        end_hour: Number(blockForm.end_hour),
+        start_hour: s,
+        end_hour: en,
         reason: blockForm.reason
       });
       setBlockModalOpen(false);
+      setFeedbackMsg(res?.message || 'Slot jadwal berhasil diblokir.');
+      setTimeout(() => setFeedbackMsg(''), 4000);
       fetchSchedule();
     } catch (err) {
-      alert(getErrorMessage(err));
+      setBlockError(getErrorMessage(err));
     } finally {
       setBlockLoading(false);
     }
@@ -82,11 +122,15 @@ export function AdminSchedule() {
 
   const handleUnblock = async (blockedId) => {
     if (!window.confirm('Buka kunci slot yang diblokir ini?')) return;
+    setErrorMsg('');
+    setFeedbackMsg('');
     try {
       await apiClient.admin.unblockSlot(blockedId);
+      setFeedbackMsg('Blokir slot berhasil dibuka kembali.');
+      setTimeout(() => setFeedbackMsg(''), 3500);
       fetchSchedule();
     } catch (err) {
-      alert(getErrorMessage(err));
+      setErrorMsg(getErrorMessage(err));
     }
   };
 
@@ -111,7 +155,7 @@ export function AdminSchedule() {
             variant="accent"
             size="md"
             icon={<ShieldAlert className="w-4 h-4" />}
-            onClick={() => setBlockModalOpen(true)}
+            onClick={openBlockModal}
           >
             Blokir Slot Internal
           </Button>
@@ -119,6 +163,18 @@ export function AdminSchedule() {
       />
 
       <div className="-mt-6 space-y-6">
+        {feedbackMsg && (
+          <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{feedbackMsg}</span>
+          </div>
+        )}
+        {errorMsg && (
+          <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
 
         {/* Field & Date Control Bar */}
         <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -191,11 +247,11 @@ export function AdminSchedule() {
         {/* Hourly Matrix for Day */}
         <div className="bg-white p-6 sm:p-8 rounded-3xl border border-slate-200/80 shadow-sm space-y-4">
           <h3 className="text-sm font-mono uppercase font-bold text-slate-700">
-            KETERSEDIAAN SLOT (06:00 - 24:00 WIB)
+            KETERSEDIAAN SLOT ({String(openHour).padStart(2, '0')}:00 - {String(closeHour).padStart(2, '0')}:00 WIB)
           </h3>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 font-mono text-xs">
-            {Array.from({ length: 18 }, (_, i) => i + 6).map((hr) => {
+            {operationalHours.map((hr) => {
               const safeSlots = Array.isArray(slots) ? slots : [];
               const safeBlocked = Array.isArray(blockedSlots) ? blockedSlots : [];
               const slot = safeSlots.find((s) => Number(s.hour) === hr);
@@ -243,6 +299,13 @@ export function AdminSchedule() {
           title="Blokir Slot Jadwal Internal Kampus"
         >
           <form onSubmit={handleBlockSubmit} className="space-y-4 font-mono text-xs">
+            {blockError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-sans font-semibold flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{blockError}</span>
+              </div>
+            )}
+
             <div className="space-y-1">
               <label className="text-slate-500 uppercase font-semibold">Alasan Pemblokiran</label>
               <input
@@ -260,10 +323,17 @@ export function AdminSchedule() {
                 <label className="text-slate-500 uppercase font-semibold">Jam Mulai</label>
                 <select
                   value={blockForm.start_hour}
-                  onChange={(e) => setBlockForm({ ...blockForm, start_hour: e.target.value })}
+                  onChange={(e) => {
+                    const nextStart = Number(e.target.value);
+                    setBlockForm((prev) => ({
+                      ...prev,
+                      start_hour: nextStart,
+                      end_hour: prev.end_hour <= nextStart ? Math.min(closeHour, nextStart + 1) : prev.end_hour,
+                    }));
+                  }}
                   className="w-full px-3 py-2 rounded-xl border border-slate-200"
                 >
-                  {Array.from({ length: 18 }, (_, i) => i + 6).map((h) => (
+                  {operationalHours.map((h) => (
                     <option key={h} value={h}>{String(h).padStart(2, '0')}:00 WIB</option>
                   ))}
                 </select>
@@ -273,10 +343,10 @@ export function AdminSchedule() {
                 <label className="text-slate-500 uppercase font-semibold">Jam Selesai</label>
                 <select
                   value={blockForm.end_hour}
-                  onChange={(e) => setBlockForm({ ...blockForm, end_hour: e.target.value })}
+                  onChange={(e) => setBlockForm({ ...blockForm, end_hour: Number(e.target.value) })}
                   className="w-full px-3 py-2 rounded-xl border border-slate-200"
                 >
-                  {Array.from({ length: 18 }, (_, i) => i + 7).map((h) => (
+                  {endHourOptions.filter((h) => h > Number(blockForm.start_hour)).map((h) => (
                     <option key={h} value={h}>{String(h).padStart(2, '0')}:00 WIB</option>
                   ))}
                 </select>

@@ -14,8 +14,8 @@ export function SuperSettings() {
   const { user } = useAuth();
   const [settings, setSettings] = useState({
     admin_whatsapp: '6285832303702',
-    bank_name: 'BANK SYARIAH INDONESIA (BSI)',
-    bank_account_number: '7144-8899-0011',
+    bank_name: 'QRIS RESMI POLINELA',
+    bank_account_number: 'ID1020240987123',
     bank_account_holder: 'BPU POLITEKNIK NEGERI LAMPUNG',
     lock_duration_minutes: '5',
     hold_duration_minutes: '60',
@@ -38,8 +38,6 @@ export function SuperSettings() {
           const d = res.data;
           setSettings((prev) => ({
             ...prev,
-            ...d,
-            // Map uppercase backend keys to form fields
             admin_whatsapp: d.ADMIN_WHATSAPP || d.admin_whatsapp || prev.admin_whatsapp,
             bank_name: d.BANK_NAME || d.bank_name || prev.bank_name,
             bank_account_number: d.BANK_ACCOUNT_NO || d.bank_account_number || prev.bank_account_number,
@@ -49,6 +47,8 @@ export function SuperSettings() {
             cancel_min_hours_before: d.CANCEL_BEFORE_HOURS || d.cancel_min_hours_before || prev.cancel_min_hours_before,
             operating_hours_start: d.OPEN_HOUR || d.operating_hours_start || prev.operating_hours_start,
             operating_hours_end: d.CLOSE_HOUR || d.operating_hours_end || prev.operating_hours_end,
+            system_maintenance_mode: String(d.MAINTENANCE_MODE ?? d.system_maintenance_mode ?? '0'),
+            app_name: d.APP_NAME || d.app_name || prev.app_name,
           }));
         }
       })
@@ -64,12 +64,18 @@ export function SuperSettings() {
     e.preventDefault();
     setSuccessMsg('');
     setErrorMsg('');
+
+    const openHr = parseInt(settings.operating_hours_start, 10);
+    const closeHr = parseInt(settings.operating_hours_end, 10);
+    if (Number.isNaN(openHr) || Number.isNaN(closeHr) || openHr >= closeHr) {
+      setErrorMsg('Jam tutup operasional harus lebih besar dari jam buka.');
+      return;
+    }
+
     setSaveLoading(true);
 
     try {
-      // Map form fields to backend uppercase config keys + keep lowercase
       const payload = {
-        ...settings,
         ADMIN_WHATSAPP: settings.admin_whatsapp,
         BANK_NAME: settings.bank_name,
         BANK_ACCOUNT_NO: settings.bank_account_number,
@@ -79,6 +85,8 @@ export function SuperSettings() {
         CANCEL_BEFORE_HOURS: settings.cancel_min_hours_before,
         OPEN_HOUR: settings.operating_hours_start,
         CLOSE_HOUR: settings.operating_hours_end,
+        MAINTENANCE_MODE: settings.system_maintenance_mode === '1' ? '1' : '0',
+        APP_NAME: settings.app_name,
       };
       await apiClient.superadmin.updateSettings(payload);
       setSuccessMsg('Konfigurasi sistem berhasil disimpan dan sinkron dengan mesin booking.');
@@ -222,6 +230,30 @@ export function SuperSettings() {
                 required
               />
             </div>
+          </div>
+
+          {/* 3. Mode Pemeliharaan Booking Online */}
+          <div className="bg-[var(--surface)] p-6 sm:p-8 rounded-[24px] border border-[var(--line)] shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <h3 className="font-sans font-bold text-base text-[var(--ink)] flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4 text-amber-600" />
+                <span>Mode Pemeliharaan Pemesanan Online</span>
+              </h3>
+              <p className="text-xs text-[var(--ink-2)]">
+                Jika diaktifkan, pemesanan online dari publik ditutup sementara (Admin tetap dapat mencatat Booking Langsung di lapangan).
+              </p>
+            </div>
+            <label className="inline-flex items-center gap-2.5 shrink-0 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={settings.system_maintenance_mode === '1'}
+                onChange={(e) => handleChange('system_maintenance_mode', e.target.checked ? '1' : '0')}
+                className="w-5 h-5 accent-amber-600 rounded cursor-pointer"
+              />
+              <span className={`text-xs font-bold uppercase ${settings.system_maintenance_mode === '1' ? 'text-amber-700' : 'text-slate-500'}`}>
+                {settings.system_maintenance_mode === '1' ? 'Aktif (Ditutup)' : 'Nonaktif (Normal)'}
+              </span>
+            </label>
           </div>
 
           {/* Submit Button */}

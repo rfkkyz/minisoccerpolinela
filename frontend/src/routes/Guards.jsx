@@ -21,11 +21,21 @@ export function AuthGuard({ children }) {
     return <Navigate to={`/login?redirect=${encodeURIComponent(location.pathname)}`} replace />;
   }
 
+  if (user.must_change_password) {
+    const targetPath = user.role === 'admin' || user.role === 'superadmin'
+      ? '/admin/profil'
+      : '/dashboard/profil';
+    if (location.pathname !== targetPath) {
+      return <Navigate to={targetPath === '/dashboard/profil' ? '/dashboard/profil?tab=security' : targetPath} replace />;
+    }
+  }
+
   return children;
 }
 
 export function RoleGuard({ children, allowedRoles = [] }) {
   const { user, loading } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return (
@@ -51,6 +61,10 @@ export function RoleGuard({ children, allowedRoles = [] }) {
     if (role === 'superadmin') return <Navigate to="/superadmin" replace />;
     if (role === 'admin') return <Navigate to="/admin" replace />;
     return <Navigate to="/dashboard" replace />;
+  }
+
+  if (user.must_change_password && location.pathname !== '/admin/profil') {
+    return <Navigate to="/admin/profil" replace />;
   }
 
   return children;
