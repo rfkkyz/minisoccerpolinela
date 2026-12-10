@@ -11,7 +11,47 @@ const { v4: uuidv4 } = require('uuid');
 const { sequelize, Booking, BookingSlot, BookingMember, BlockedSlot, LockTimer, Field, User, News, GalleryImage } = require('../models');
 const { getTariffPrice, calculateTariffQuote } = require('../services/pricing.service');
 const { logActivity } = require('../services/activity.service');
+const { sendBookingStatusEmail } = require('../services/email.service');
 const { generateBookingCode } = require('../utils/bookingCodeGenerator');
+
+/**
+ * Helper: safely remove a private uploaded file (e.g. rejected payment receipt) from disk
+ */
+function safeDeletePrivateFile(relPath) {
+  if (!relPath) return;
+  try {
+    const cleanName = path.basename(String(relPath));
+    const subDir = String(relPath).includes('/identity/') ? 'identity' : 'receipts';
+    const fullPath = path.join(__dirname, '../uploads', subDir, cleanName);
+    if (fs.existsSync(fullPath)) fs.unlinkSync(fullPath);
+  } catch (_) {}
+}
+
+/**
+ * Helper: fire-and-forget email notification to registered booking owner
+ */
+function notifyBookingOwner(booking, statusType, reason = '') {
+  if (!booking?.user_id) return;
+  User.findByPk(booking.user_id, { attributes: ['email', 'full_name'] })
+    .then((u) => {
+      if (!u?.email) return;
+      return sendBookingStatusEmail({
+        to: u.email,
+        customerName: booking.customer_name || u.full_name || 'Pemesan',
+        bookingCode: booking.booking_code,
+        bookingDate: booking.booking_date,
+        startHour: booking.start_hour,
+        endHour: booking.end_hour,
+        statusType,
+        reason,
+        totalPrice: booking.total_price,
+        paidAmount: booking.paid_amount
+      });
+    })
+    .catch((err) => {
+      console.warn(`⚠️ [EMAIL NOTIF] Gagal kirim notifikasi ${statusType} untuk #${booking.booking_code}:`, err.message);
+    });
+}
 
 /**
  * Helper: format current date (or given Date) in WIB (Asia/Jakarta) as YYYY-MM-DD
@@ -370,6 +410,8 @@ async function confirmDp(req, res, next) {
       req
     });
 
+    notifyBookingOwner(booking, 'dp_confirmed');
+
     return res.status(200).json({
       success: true,
       message: 'Pembayaran DP 50% berhasil dikonfirmasi.',
@@ -424,6 +466,8 @@ async function confirmFullPayment(req, res, next) {
       req
     });
 
+    notifyBookingOwner(booking, 'full_confirmed');
+
     return res.status(200).json({
       success: true,
       message: 'Pembayaran LUNAS berhasil dikonfirmasi.',
@@ -452,6 +496,8 @@ async function rejectProof(req, res, next) {
       });
     }
 
+    const oldProofPath = booking.proof_of_payment;
+
     if (action === 'cancel') {
       booking.payment_status = 'expired_cancelled';
       booking.cancel_reason = reason;
@@ -463,8 +509,9 @@ async function rejectProof(req, res, next) {
         { is_active: false, active_flag: null, status: 'expired_cancelled' },
         { where: { booking_id: booking.id } }
       );
+      safeDeletePrivateFile(oldProofPath);
     } else {
-      // Extend hold by 30 mins
+      // Extend hold by 30 mins and remove invalid receipt from disk
       booking.payment_status = 'pending_hold';
       booking.proof_of_payment = null;
       booking.paid_amount = 0.00;
@@ -475,6 +522,7 @@ async function rejectProof(req, res, next) {
         { status: 'pending_hold' },
         { where: { booking_id: booking.id } }
       );
+      safeDeletePrivateFile(oldProofPath);
     }
 
     await logActivity({
@@ -486,6 +534,8 @@ async function rejectProof(req, res, next) {
       detail: { code: booking.booking_code, action, reason },
       req
     });
+
+    notifyBookingOwner(booking, action === 'cancel' ? 'cancelled' : 'proof_rejected', reason);
 
     return res.status(200).json({
       success: true,
@@ -514,10 +564,19 @@ async function changeToUmum(req, res, next) {
       await transaction.rollback();
       return res.status(404).json({ success: false, code: 'NOT_FOUND', message: 'Booking tidak ditemukan.' });
     }
+    if (booking.payment_status === 'expired_cancelled') {
+      await transaction.rollback();
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_STATUS',
+        message: 'Booking yang sudah dibatalkan tidak dapat diubah tarifnya.'
+      });
+    }
 
     const oldTariff = booking.tariff_tier;
     const oldPerHour = parseFloat(booking.price_per_hour);
     const oldTotal = parseFloat(booking.total_price);
+    const paidAmount = parseFloat(booking.paid_amount || 0);
     const hoursCount = booking.hours_count || Math.max(1, (booking.end_hour - booking.start_hour) || 1);
     const hoursList = [];
     for (let h = booking.start_hour; h < booking.end_hour; h++) hoursList.push(h);
@@ -537,7 +596,18 @@ async function changeToUmum(req, res, next) {
     booking.hours_count = hoursCount;
     booking.total_price = newTotal;
 
-    booking.cancel_reason = reason ? `Dialihkan ke tarif umum: ${reason}` : 'Dokumen tidak valid. Dialihkan ke tarif umum.';
+    // If booking was marked fully_paid at cheaper tier, downgrade status to dp_paid_50 so remaining balance is collected!
+    if (booking.payment_status === 'fully_paid' && paidAmount < newTotal) {
+      booking.payment_status = 'dp_paid_50';
+      booking.settled_by = null;
+      booking.settled_at = null;
+      await BookingSlot.update(
+        { status: 'dp_paid_50' },
+        { where: { booking_id: booking.id, is_active: true }, transaction }
+      );
+    }
+
+    booking.cancel_reason = reason ? `Dialihkan ke tarif umum: ${reason}` : 'Identitas civitas tidak sesuai. Dialihkan ke tarif umum.';
     await booking.save({ transaction });
 
     await transaction.commit();
@@ -641,6 +711,20 @@ async function cancelBooking(req, res, next) {
     if (!booking) {
       return res.status(404).json({ success: false, code: 'NOT_FOUND', message: 'Booking tidak ditemukan.' });
     }
+    if (booking.payment_status === 'expired_cancelled') {
+      return res.status(400).json({
+        success: false,
+        code: 'INVALID_STATUS',
+        message: 'Booking ini sudah dibatalkan sebelumnya.'
+      });
+    }
+    if (booking.is_checked_in) {
+      return res.status(400).json({
+        success: false,
+        code: 'ALREADY_CHECKED_IN',
+        message: 'Tiket yang sudah check-in / digunakan bermain tidak dapat dibatalkan agar data pembukuan tetap akurat.'
+      });
+    }
 
     booking.payment_status = 'expired_cancelled';
     booking.cancel_reason = reason;
@@ -663,6 +747,8 @@ async function cancelBooking(req, res, next) {
       detail: { code: booking.booking_code, reason },
       req
     });
+
+    notifyBookingOwner(booking, 'cancelled', reason);
 
     return res.status(200).json({
       success: true,

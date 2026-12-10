@@ -1,46 +1,61 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Clock } from 'lucide-react';
 
 export function Countdown({
   targetDate,
+  targetTime,
   onExpire,
+  onTick,
   className = '',
   label = 'Sisa Waktu:'
 }) {
-  const [timeLeft, setTimeLeft] = useState(0);
+  const effectiveTarget = targetDate || targetTime;
+  const [timeLeft, setTimeLeft] = useState(() => {
+    if (!effectiveTarget) return 0;
+    return Math.max(0, Math.floor((new Date(effectiveTarget).getTime() - Date.now()) / 1000));
+  });
+
+  const expiredFiredRef = useRef(false);
+  const onExpireRef = useRef(onExpire);
+  const onTickRef = useRef(onTick);
+  onExpireRef.current = onExpire;
+  onTickRef.current = onTick;
 
   useEffect(() => {
-    if (!targetDate) return;
+    if (!effectiveTarget) return;
+    expiredFiredRef.current = false;
 
     const calculate = () => {
-      const diff = Math.max(0, Math.floor((new Date(targetDate).getTime() - Date.now()) / 1000));
+      const diff = Math.max(0, Math.floor((new Date(effectiveTarget).getTime() - Date.now()) / 1000));
       setTimeLeft(diff);
-      if (diff === 0 && onExpire) {
-        onExpire();
+      if (onTickRef.current) onTickRef.current(diff);
+      if (diff === 0 && !expiredFiredRef.current) {
+        expiredFiredRef.current = true;
+        if (onExpireRef.current) onExpireRef.current();
       }
     };
 
     calculate();
     const interval = setInterval(calculate, 1000);
     return () => clearInterval(interval);
-  }, [targetDate, onExpire]);
+  }, [effectiveTarget]);
 
   const minutes = Math.floor(timeLeft / 60);
   const seconds = timeLeft % 60;
-  const isUrgent = timeLeft < 60 && timeLeft > 0;
+  const isUrgent = timeLeft <= 60 && timeLeft > 0;
 
   return (
     <div
       aria-live="polite"
-      className={`inline-flex items-center gap-2 font-mono px-3 py-1.5 rounded-lg border text-xs select-none ${
+      className={`inline-flex items-center gap-1.5 font-mono px-3 py-1 rounded-lg border text-xs select-none ${
         isUrgent
-          ? 'bg-rose-500/20 text-rose-300 border-rose-500/40 animate-pulse'
-          : 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+          ? 'bg-rose-100 text-rose-800 border-rose-300 animate-pulse'
+          : 'bg-emerald-100 text-emerald-900 border-emerald-300'
       } ${className}`}
     >
       <Clock className="w-3.5 h-3.5 shrink-0" />
-      <span>{label}</span>
-      <span className="font-bold text-sm">
+      {label && <span>{label}</span>}
+      <span className="font-extrabold text-sm tabular-nums">
         {String(minutes).padStart(2, '0')}:{String(seconds).padStart(2, '0')}
       </span>
     </div>

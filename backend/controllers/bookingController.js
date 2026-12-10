@@ -2,8 +2,30 @@
  * Booking Controller - POLISOCCER
  * Core reservation engine: multi-hour atomic locking, server quotes, hold enforcement, and receipt upload.
  */
+const fs = require('fs');
 const { Op } = require('sequelize');
 const { v4: uuidv4 } = require('uuid');
+
+function cleanupUploadedFiles(req) {
+  const files = [];
+  if (req?.file) files.push(req.file);
+  if (req?.files) {
+    if (Array.isArray(req.files)) {
+      files.push(...req.files);
+    } else {
+      Object.values(req.files).forEach((arr) => {
+        if (Array.isArray(arr)) files.push(...arr);
+      });
+    }
+  }
+  for (const f of files) {
+    if (f?.path) {
+      try {
+        if (fs.existsSync(f.path)) fs.unlinkSync(f.path);
+      } catch (_) {}
+    }
+  }
+}
 const { sequelize, Booking, BookingSlot, BookingMember, LockTimer, BlockedSlot, Field, User } = require('../models');
 const { getTariffPrice, calculateTariffQuote } = require('../services/pricing.service');
 const { getSetting } = require('../services/settings.service');
@@ -294,6 +316,7 @@ async function lockSlot(req, res, next) {
     if (transaction && !transaction.finished) {
       await transaction.rollback();
     }
+    cleanupUploadedFiles(req);
     if (err.name === 'SequelizeUniqueConstraintError' || err.original?.code === 'ER_DUP_ENTRY') {
       return res.status(409).json({
         success: false,
@@ -301,6 +324,123 @@ async function lockSlot(req, res, next) {
         message: 'Jadwal slot yang dipilih baru saja dikunci atau dipesan oleh pihak lain.'
       });
     }
+    next(err);
+  }
+}
+
+/**
+ * POST /api/bookings/lock/extend
+ * Extends an active checkout lock held by the same user/session by +3 minutes so users mid-QRIS transfer aren't kicked out.
+ */
+async function extendLock(req, res, next) {
+  const transaction = await sequelize.transaction();
+  try {
+    const maintenanceMode = await getSetting('MAINTENANCE_MODE', '0');
+    if (String(maintenanceMode) === '1') {
+      await transaction.rollback();
+      return res.status(503).json({
+        success: false,
+        code: 'MAINTENANCE_MODE',
+        message: 'Pemesanan online sedang ditutup sementara untuk pemeliharaan sistem.'
+      });
+    }
+
+    const { field_id, booking_date, date, hours } = req.body || {};
+    const targetFieldId = parseInt(field_id, 10);
+    const targetDate = String(booking_date || date || '').trim();
+    const hourList = Array.isArray(hours)
+      ? [...new Set(hours.map((h) => parseInt(h, 10)).filter((h) => !Number.isNaN(h)))].sort((a, b) => a - b)
+      : [];
+
+    if (!targetFieldId || !targetDate || hourList.length === 0) {
+      await transaction.rollback();
+      return res.status(400).json({
+        success: false,
+        code: 'VALIDATION_ERROR',
+        message: 'Data kunci slot tidak lengkap.'
+      });
+    }
+
+    const userId = req.user ? req.user.id : null;
+    const sessionId = req.headers['x-session-id'] || req.cookies?.sessionId || (userId ? `user_${userId}` : null);
+    if (!userId && !sessionId) {
+      await transaction.rollback();
+      return res.status(400).json({
+        success: false,
+        code: 'LOCK_EXPIRED',
+        message: 'Sesi kunci slot tidak ditemukan. Silakan pilih jadwal ulang.'
+      });
+    }
+
+    const [bookedConflicts, blockedConflicts] = await Promise.all([
+      BookingSlot.findAll({
+        where: { field_id: targetFieldId, booking_date: targetDate, hour: { [Op.in]: hourList }, is_active: true },
+        transaction
+      }),
+      BlockedSlot.findAll({
+        where: { field_id: targetFieldId, booking_date: targetDate, hour: { [Op.in]: hourList } },
+        transaction
+      })
+    ]);
+
+    if (bookedConflicts.length > 0 || blockedConflicts.length > 0) {
+      await transaction.rollback();
+      return res.status(409).json({
+        success: false,
+        code: 'SLOT_TAKEN',
+        message: 'Slot sudah tidak tersedia. Silakan pilih jadwal lain.'
+      });
+    }
+
+    const ownerConds = [];
+    if (userId) ownerConds.push({ user_id: userId });
+    if (sessionId) ownerConds.push({ locked_by_session: sessionId });
+
+    const ownLocks = await LockTimer.findAll({
+      where: {
+        field_id: targetFieldId,
+        booking_date: targetDate,
+        hour: { [Op.in]: hourList },
+        [Op.or]: ownerConds
+      },
+      transaction,
+      lock: transaction.LOCK.UPDATE
+    });
+
+    if (ownLocks.length < hourList.length) {
+      await transaction.rollback();
+      return res.status(409).json({
+        success: false,
+        code: 'LOCK_EXPIRED',
+        message: 'Kunci slot sudah habis atau dilepaskan. Silakan pilih jadwal ulang.'
+      });
+    }
+
+    const extendMinutes = 3;
+    const newExpiresAt = new Date(Date.now() + extendMinutes * 60 * 1000);
+    await LockTimer.update(
+      { expires_at: newExpiresAt },
+      {
+        where: { id: { [Op.in]: ownLocks.map((l) => l.id) } },
+        transaction
+      }
+    );
+
+    await transaction.commit();
+
+    return res.status(200).json({
+      success: true,
+      message: `Waktu pembayaran berhasil diperpanjang ${extendMinutes} menit.`,
+      data: {
+        field_id: targetFieldId,
+        booking_date: targetDate,
+        hours: hourList,
+        expires_at: newExpiresAt.toISOString(),
+        extended_minutes: extendMinutes
+      }
+    });
+  } catch (err) {
+    if (transaction && !transaction.finished) await transaction.rollback();
     next(err);
   }
 }
@@ -652,23 +792,26 @@ async function reserve(req, res, next) {
       finalIdentityNumber = user.identity_number || finalIdentityNumber;
     }
 
-    // Guest booking (tanpa login) selalu diarahkan ke tarif Umum + anti-spam maks 2 pending per No. WA
-    if (!user) {
-      const guestPendingCount = await Booking.count({
-        where: {
-          whatsapp: cleanWhatsapp,
-          payment_status: 'pending_hold'
-        },
-        transaction
+    // Anti-spam: batasi maksimal 2 booking berstatus pending_hold per akun atau nomor WhatsApp (berlaku untuk tamu maupun akun login)
+    const pendingOwnerWhere = user?.id
+      ? { [Op.or]: [{ user_id: user.id }, { whatsapp: cleanWhatsapp }] }
+      : { whatsapp: cleanWhatsapp };
+
+    const activePendingCount = await Booking.count({
+      where: {
+        ...pendingOwnerWhere,
+        payment_status: 'pending_hold'
+      },
+      transaction
+    });
+    if (activePendingCount >= 2) {
+      await transaction.rollback();
+      cleanupUploadedFiles(req);
+      return res.status(429).json({
+        success: false,
+        code: 'TOO_MANY_PENDING',
+        message: 'Anda masih memiliki 2 reservasi yang menunggu verifikasi admin. Selesaikan atau tunggu verifikasi terlebih dahulu.'
       });
-      if (guestPendingCount >= 2) {
-        await transaction.rollback();
-        return res.status(429).json({
-          success: false,
-          code: 'TOO_MANY_PENDING',
-          message: 'Nomor WhatsApp ini masih memiliki 2 reservasi yang menunggu verifikasi admin. Selesaikan atau tunggu verifikasi terlebih dahulu.'
-        });
-      }
     }
 
     const requestedTier = String(req.body.tariff_tier || category || user?.category || 'umum').toLowerCase().trim();
@@ -894,6 +1037,7 @@ async function reserve(req, res, next) {
     if (transaction && !transaction.finished) {
       await transaction.rollback();
     }
+    cleanupUploadedFiles(req);
     if (err.name === 'SequelizeUniqueConstraintError' || err.original?.code === 'ER_DUP_ENTRY') {
       return res.status(409).json({
         success: false,
@@ -1135,6 +1279,7 @@ async function searchCivitas(req, res, next) {
 module.exports = {
   searchCivitas,
   lockSlot,
+  extendLock,
   releaseLock,
   getQuote,
   reserve,

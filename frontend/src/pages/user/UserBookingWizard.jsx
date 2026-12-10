@@ -150,6 +150,9 @@ export function UserBookingWizard({ guestMode = false }) {
   const [lockExpiresAt, setLockExpiresAt] = useState(null);
   const [isLocked, setIsLocked] = useState(false);
   const [lockedHours, setLockedHours] = useState([]);
+  const [lockSecondsLeft, setLockSecondsLeft] = useState(300);
+  const [hasExtendedLock, setHasExtendedLock] = useState(false);
+  const [extendingLock, setExtendingLock] = useState(false);
   const [createdBookingData, setCreatedBookingData] = useState(null);
 
   // Payment Option State
@@ -471,6 +474,7 @@ export function UserBookingWizard({ guestMode = false }) {
         setLockExpiresAt(res.data.expires_at);
         setIsLocked(true);
         setLockedHours([...selectedHours]);
+        setHasExtendedLock(false);
         setCurrentStep(2);
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
@@ -478,6 +482,31 @@ export function UserBookingWizard({ guestMode = false }) {
       setError(getErrorMessage(err));
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Perpanjang kunci slot +3 menit (maks 1x per sesi pembayaran) agar tidak terputus saat proses scan QRIS
+  const handleExtendLock = async () => {
+    if (hasExtendedLock || extendingLock) return;
+    const hoursToExtend = lockedHours.length > 0 ? lockedHours : selectedHours;
+    if (!selectedDate || hoursToExtend.length === 0) return;
+
+    setExtendingLock(true);
+    setError('');
+    try {
+      const res = await apiClient.bookings.extendLock({
+        field_id: selectedFieldId,
+        date: selectedDate,
+        hours: hoursToExtend,
+      });
+      if (res.data?.expires_at) {
+        setLockExpiresAt(res.data.expires_at);
+        setHasExtendedLock(true);
+      }
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setExtendingLock(false);
     }
   };
 
@@ -494,6 +523,7 @@ export function UserBookingWizard({ guestMode = false }) {
     setIsLocked(false);
     setLockExpiresAt(null);
     setLockedHours([]);
+    setHasExtendedLock(false);
     if (cameFromSchedule) {
       navigate('/#jadwal');
       return;
@@ -716,25 +746,56 @@ export function UserBookingWizard({ guestMode = false }) {
 
         {/* Payment Timer Banner when in payment step */}
         {isLocked && lockExpiresAt && currentStep === 2 && (
-          <div className="px-3.5 py-2.5 sm:p-4 rounded-2xl bg-emerald-50/90 border border-emerald-300 text-emerald-900 flex items-center justify-between gap-2 shadow-xs">
-            <div className="flex items-center gap-2">
-              <Clock className="w-4 h-4 text-[#12A150] shrink-0" />
-              <span className="text-[11px] sm:text-xs font-bold">
-                Batas waktu bayar QRIS
-              </span>
+          <div
+            className={`px-3.5 py-2.5 sm:p-4 rounded-2xl border shadow-xs space-y-2 ${
+              lockSecondsLeft > 0 && lockSecondsLeft <= 60
+                ? 'bg-rose-50 border-rose-300 text-rose-900'
+                : 'bg-emerald-50/90 border-emerald-300 text-emerald-900'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Clock className={`w-4 h-4 shrink-0 ${lockSecondsLeft > 0 && lockSecondsLeft <= 60 ? 'text-rose-600' : 'text-[#12A150]'}`} />
+                <span className="text-[11px] sm:text-xs font-bold">
+                  Batas waktu bayar QRIS
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                {lockSecondsLeft > 0 && lockSecondsLeft <= 90 && !hasExtendedLock && (
+                  <button
+                    type="button"
+                    disabled={extendingLock}
+                    onClick={handleExtendLock}
+                    className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold cursor-pointer transition-colors disabled:opacity-50"
+                  >
+                    {extendingLock ? 'Memperpanjang...' : 'Perpanjang +3 Menit'}
+                  </button>
+                )}
+
+                <Countdown
+                  targetDate={lockExpiresAt}
+                  label=""
+                  onTick={setLockSecondsLeft}
+                  onExpire={() => {
+                    setError('Waktu pembayaran habis dan kunci jadwal telah dilepas. Silakan pilih jadwal ulang.');
+                    setIsLocked(false);
+                    setLockExpiresAt(null);
+                    setLockedHours([]);
+                    setHasExtendedLock(false);
+                    setCurrentStep(1);
+                  }}
+                />
+              </div>
             </div>
-            <div className="font-sans text-sm sm:text-lg font-extrabold text-emerald-900 shrink-0">
-              <Countdown
-                targetTime={lockExpiresAt}
-                onExpire={() => {
-                  setError('Waktu pembayaran habis. Silakan pilih jadwal ulang.');
-                  setIsLocked(false);
-                  setLockExpiresAt(null);
-                  setLockedHours([]);
-                  setCurrentStep(1);
-                }}
-              />
-            </div>
+
+            {lockSecondsLeft > 0 && lockSecondsLeft <= 60 && (
+              <p className="text-[11px] font-semibold text-rose-700 leading-snug">
+                {hasExtendedLock
+                  ? 'Perhatian: Sisa waktu kurang dari 1 menit. Jangan lakukan transfer QRIS jika belum sempat mengunggah bukti agar dana tidak terpotong saat kunci habis.'
+                  : 'Waktu hampir habis! Klik "Perpanjang +3 Menit" sebelum melakukan transfer QRIS.'}
+              </p>
+            )}
           </div>
         )}
 

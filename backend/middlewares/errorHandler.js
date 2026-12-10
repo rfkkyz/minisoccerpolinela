@@ -53,11 +53,17 @@ function errorHandler(err, req, res, next) {
   }
 
   // 5. Default Fallback Internal Server Error
-  const statusCode = err.statusCode || 500;
+  const statusCode = err.statusCode || err.status || 500;
+  const isProd = process.env.NODE_ENV === 'production';
+  const safeMessage =
+    statusCode >= 500 && isProd
+      ? 'Terjadi kesalahan pada server. Silakan coba beberapa saat lagi.'
+      : (err.message || 'Terjadi kesalahan sistem internal. Silakan coba kembali.');
+
   return res.status(statusCode).json({
     success: false,
     code: err.code || 'SERVER_ERROR',
-    message: err.message || 'Terjadi kesalahan sistem internal. Silakan coba kembali.'
+    message: safeMessage
   });
 }
 

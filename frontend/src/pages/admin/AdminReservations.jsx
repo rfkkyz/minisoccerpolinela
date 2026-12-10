@@ -739,8 +739,12 @@ export function AdminReservations() {
                     </button>
                   )}
 
-                  {/* Cancel Booking Input */}
-                  {showCancelInput ? (
+                  {/* Cancel Booking Input (blocked once ticket has checked in) */}
+                  {selectedBooking.is_checked_in ? (
+                    <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-semibold text-center">
+                      Tiket ini sudah check-in dan tercatat permanen di pembukuan.
+                    </div>
+                  ) : showCancelInput ? (
                     <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 space-y-2">
                       <input
                         type="text"

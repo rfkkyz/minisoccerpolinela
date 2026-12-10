@@ -297,9 +297,144 @@ async function sendPasswordResetOtpEmail({ to, code, expiresMinutes = 10 }) {
   return { sent: true, devMode: false, messageId: info.messageId, from: cfg.user };
 }
 
+/**
+ * Send non-blocking booking status notification email (DP confirmed, Full confirmed, Proof rejected, Cancelled)
+ */
+async function sendBookingStatusEmail({
+  to,
+  customerName = 'Pemesan',
+  bookingCode = '-',
+  bookingDate = '-',
+  startHour = 0,
+  endHour = 0,
+  statusType = 'dp_confirmed',
+  reason = '',
+  totalPrice = 0,
+  paidAmount = 0
+}) {
+  const cfg = getSmtpConfig();
+  const cleanTo = String(to || '').trim().toLowerCase();
+  if (!cleanTo || !cleanTo.includes('@') || cleanTo.endsWith('@minsoc.polinela')) {
+    return { sent: false, skipped: true };
+  }
+  if (!cfg.pass) {
+    console.warn(`[EMAIL STATUS SKIPPED - NO SMTP_PASS] ${statusType} -> ${cleanTo} (#${bookingCode})`);
+    return { sent: false, devMode: true };
+  }
+
+  const timeRange = `${String(startHour).padStart(2, '0')}:00–${String(endHour).padStart(2, '0')}:00 WIB`;
+  const remaining = Math.max(0, Number(totalPrice || 0) - Number(paidAmount || 0));
+  const portalUrl = 'https://polisoccer.web.id/dashboard/bookings';
+
+  const templates = {
+    dp_confirmed: {
+      subject: `[PoliSoccer Polinela] DP 50% Dikonfirmasi (#${bookingCode})`,
+      badge: 'DP 50% TERKONFIRMASI',
+      headerColor: '#0284c7',
+      headline: 'Pembayaran DP 50% Berhasil Diverifikasi',
+      body: `Pembayaran DP 50% untuk reservasi lapangan Anda telah diverifikasi oleh pengelola. Sisa pelunasan sebesar <strong>Rp ${remaining.toLocaleString('id-ID')}</strong> dapat dibayarkan saat tiba di lapangan.`
+    },
+    full_confirmed: {
+      subject: `[PoliSoccer Polinela] Pembayaran LUNAS (#${bookingCode})`,
+      badge: 'LUNAS 100%',
+      headerColor: '#0f7d55',
+      headline: 'Pembayaran Lunas 100% Berhasil Diverifikasi',
+      body: `Pembayaran lunas untuk reservasi Anda telah dikonfirmasi. Tunjukkan kode reservasi <strong>#${escapeHtml(bookingCode)}</strong> atau struk QR kepada petugas saat tiba di lapangan.`
+    },
+    proof_rejected: {
+      subject: `[PoliSoccer Polinela] Bukti Pembayaran Ditolak — Unggah Ulang (#${bookingCode})`,
+      badge: 'PERLU UNGGAH ULANG BUKTI',
+      headerColor: '#d97706',
+      headline: 'Bukti Pembayaran Tidak Dapat Diverifikasi',
+      body: `Bukti pembayaran Anda ditolak oleh pengelola dengan alasan: <strong>${escapeHtml(reason || 'Bukti tidak valid atau tidak terbaca')}</strong>.<br/><br/>Waktu pemesanan diperpanjang <strong>30 menit</strong>. Segera unggah ulang bukti transfer QRIS yang jelas melalui halaman Pesanan Anda agar slot tidak dibatalkan otomatis.`
+    },
+    cancelled: {
+      subject: `[PoliSoccer Polinela] Reservasi Dibatalkan (#${bookingCode})`,
+      badge: 'RESERVASI DIBATALKAN',
+      headerColor: '#dc2626',
+      headline: 'Reservasi Lapangan Dibatalkan',
+      body: `Reservasi lapangan Anda telah dibatalkan oleh pengelola dengan keterangan: <strong>${escapeHtml(reason || 'Dibatalkan oleh admin')}</strong>. Jika ada pertanyaan terkait pembayaran, silakan hubungi WhatsApp pengelola lapangan.`
+    }
+  };
+
+  const tpl = templates[statusType] || templates.dp_confirmed;
+  const safeName = escapeHtml(customerName);
+  const safeCode = escapeHtml(bookingCode);
+  const safeDate = escapeHtml(bookingDate);
+  const safeTime = escapeHtml(timeRange);
+
+  const text = [
+    `Halo ${customerName},`,
+    '',
+    tpl.headline,
+    `Kode Reservasi : #${bookingCode}`,
+    `Jadwal Main    : ${bookingDate} (${timeRange})`,
+    `Total Biaya    : Rp ${Number(totalPrice || 0).toLocaleString('id-ID')}`,
+    `Sudah Dibayar  : Rp ${Number(paidAmount || 0).toLocaleString('id-ID')}`,
+    reason ? `Keterangan     : ${reason}` : null,
+    '',
+    `Cek detail pesanan Anda di: ${portalUrl}`,
+    '',
+    'Salam olahraga,',
+    'PoliSoccer Politeknik Negeri Lampung'
+  ].filter(Boolean).join('\n');
+
+  const html = `
+<!DOCTYPE html>
+<html lang="id">
+<head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" /></head>
+<body style="margin:0;padding:0;background:#f4f7f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#11231b;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="padding:24px 12px;">
+    <tr><td align="center">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:520px;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #d9e7df;">
+        <tr>
+          <td style="background:${tpl.headerColor};padding:22px 26px;text-align:center;">
+            <div style="font-size:11px;letter-spacing:1.8px;text-transform:uppercase;color:rgba(255,255,255,0.88);font-weight:700;margin-bottom:4px;">${tpl.badge}</div>
+            <div style="font-size:19px;font-weight:800;color:#ffffff;">${tpl.headline}</div>
+          </td>
+        </tr>
+        <tr>
+          <td style="padding:24px 26px;">
+            <p style="margin:0 0 12px 0;font-size:14px;color:#2c4237;">Halo <strong>${safeName}</strong>,</p>
+            <p style="margin:0 0 18px 0;font-size:13.5px;line-height:1.6;color:#2c4237;">${tpl.body}</p>
+            <div style="background:#f8fbf9;border:1px solid #d9e7df;border-radius:12px;padding:14px 16px;font-size:13px;line-height:1.7;color:#1e352b;margin-bottom:18px;">
+              <div><strong>Kode Booking:</strong> #${safeCode}</div>
+              <div><strong>Jadwal:</strong> ${safeDate} • ${safeTime}</div>
+              <div><strong>Total Biaya:</strong> Rp ${Number(totalPrice || 0).toLocaleString('id-ID')}</div>
+              <div><strong>Sudah Dibayar:</strong> Rp ${Number(paidAmount || 0).toLocaleString('id-ID')}</div>
+            </div>
+            <div style="text-align:center;">
+              <a href="${portalUrl}" style="display:inline-block;padding:11px 22px;background:#0f7d55;color:#ffffff;text-decoration:none;border-radius:10px;font-size:13px;font-weight:700;">Buka Pesanan Saya</a>
+            </div>
+          </td>
+        </tr>
+        <tr>
+          <td style="background:#f8fbf9;border-top:1px solid #e4efe8;padding:14px 24px;text-align:center;font-size:11px;color:#6c8276;">
+            PoliSoccer Polinela • https://polisoccer.web.id
+          </td>
+        </tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
+
+  const { transporter } = getTransporter();
+  const info = await transporter.sendMail({
+    from: `"${cfg.fromName}" <${cfg.user}>`,
+    to: cleanTo,
+    subject: tpl.subject,
+    text,
+    html
+  });
+
+  return { sent: true, messageId: info.messageId };
+}
+
 module.exports = {
   DEFAULT_SENDER_EMAIL,
   getSmtpConfig,
   sendRegistrationOtpEmail,
-  sendPasswordResetOtpEmail
+  sendPasswordResetOtpEmail,
+  sendBookingStatusEmail
 };

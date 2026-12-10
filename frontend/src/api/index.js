@@ -91,6 +91,7 @@ export const apiClient = {
   bookings: {
     searchCivitas: (q = '', tier = 'mahasiswa') => api.get(`/bookings/search-civitas?q=${encodeURIComponent(q)}&tier=${encodeURIComponent(tier)}`),
     lock: (data) => api.post('/bookings/lock', data),
+    extendLock: (data) => api.post('/bookings/lock/extend', data),
     releaseLock: (data) => api.post('/bookings/lock/release', data),
     quote: (data) => api.post('/bookings/quote', data),
     reserve: (formData) => api.post('/bookings/reserve', formData, {

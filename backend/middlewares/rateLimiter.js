@@ -87,6 +87,32 @@ const otpLimiter = rateLimit({
   }
 });
 
+const reserveLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  max: 12,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: skipInTest,
+  message: {
+    success: false,
+    code: 'RATE_LIMITED',
+    message: 'Terlalu banyak percobaan pemesanan dalam 1 jam terakhir. Silakan tunggu sebentar sebelum memesan lagi.'
+  }
+});
+
+const uploadPaymentLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: skipInTest,
+  message: {
+    success: false,
+    code: 'RATE_LIMITED',
+    message: 'Terlalu banyak percobaan unggah bukti pembayaran. Silakan tunggu 15 menit.'
+  }
+});
+
 module.exports = {
   loginLimiter,
   authLimiter: loginLimiter, // Backward compatibility alias
@@ -94,5 +120,7 @@ module.exports = {
   otpLimiter,
   publicLimiter,
   lockLimiter,
+  reserveLimiter,
+  uploadPaymentLimiter,
   statusLimiter
 };

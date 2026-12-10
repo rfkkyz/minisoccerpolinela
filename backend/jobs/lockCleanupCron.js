@@ -1,14 +1,15 @@
 const cron = require('node-cron');
 const { Op } = require('sequelize');
-const { sequelize, LockTimer, Booking, BookingSlot, ActivityLog } = require('../models');
+const { sequelize, LockTimer, Booking, BookingSlot, ActivityLog, EmailVerification } = require('../models');
 
 /**
- * Clean up expired lock_timers and expired pending_hold bookings
+ * Clean up expired lock_timers, expired pending_hold bookings, and stale OTP rows
  */
 async function runCleanupJobs() {
   const now = new Date();
   let deletedLocks = 0;
   let expiredBookingsCount = 0;
+  let deletedOtps = 0;
 
   // 1. Delete expired lock_timers (> 5 minutes)
   try {
@@ -23,18 +24,28 @@ async function runCleanupJobs() {
     console.error('⚠️ [CRON] Error clearing expired lock_timers:', err.message);
   }
 
-  // 2. Expire ONLY pending_hold bookings that have NOT uploaded payment proof (> 30 minutes)
-  // Bookings that already uploaded QRIS proof stay protected waiting for Admin verification!
+  // 2. Expire pending_hold bookings:
+  //    a) Without uploaded proof after hold_expires_at (e.g. 30-60 mins)
+  //    b) Safety cap: WITH uploaded proof if still unverified after 24 hours AND match date already passed
   try {
+    const cutoff24h = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    const todayWib = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(now);
+
     const expiredBookings = await Booking.findAll({
       where: {
         payment_status: 'pending_hold',
-        hold_expires_at: {
-          [Op.lte]: now
-        },
         [Op.or]: [
-          { proof_of_payment: null },
-          { proof_of_payment: '' }
+          {
+            hold_expires_at: { [Op.lte]: now },
+            [Op.or]: [
+              { proof_of_payment: null },
+              { proof_of_payment: '' }
+            ]
+          },
+          {
+            created_at: { [Op.lte]: cutoff24h },
+            booking_date: { [Op.lt]: todayWib }
+          }
         ]
       }
     });
@@ -44,7 +55,9 @@ async function runCleanupJobs() {
         const transaction = await sequelize.transaction();
         try {
           b.payment_status = 'expired_cancelled';
-          b.cancel_reason = 'Kedaluwarsa otomatis';
+          b.cancel_reason = b.proof_of_payment
+            ? 'Kedaluwarsa otomatis (tidak diverifikasi melewati jadwal bermain)'
+            : 'Kedaluwarsa otomatis';
           b.hold_expires_at = null;
           await b.save({ transaction });
 
@@ -63,7 +76,7 @@ async function runCleanupJobs() {
             entity_id: b.id,
             detail: {
               booking_code: b.booking_code,
-              reason: 'Batas waktu hold pembayaran habis (Kedaluwarsa otomatis)',
+              reason: b.cancel_reason,
               field_id: b.field_id,
               date: b.booking_date
             }
@@ -81,11 +94,23 @@ async function runCleanupJobs() {
     console.error('⚠️ [CRON] Error expiring pending_hold bookings:', err.message);
   }
 
-  if (deletedLocks > 0 || expiredBookingsCount > 0) {
-    console.log(`🧹 [CRON CLEANUP] Berhasil membersihkan ${deletedLocks} lock kedaluwarsa & membatalkan ${expiredBookingsCount} booking kedaluwarsa.`);
+  // 3. Prune expired OTP records older than 24 hours so email_verifications never bloats
+  try {
+    const otpCutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    deletedOtps = await EmailVerification.destroy({
+      where: {
+        expires_at: { [Op.lte]: otpCutoff }
+      }
+    });
+  } catch (err) {
+    console.error('⚠️ [CRON] Error pruning old email_verifications:', err.message);
   }
 
-  return { deletedLocks, expiredBookingsCount };
+  if (deletedLocks > 0 || expiredBookingsCount > 0 || deletedOtps > 0) {
+    console.log(`🧹 [CRON CLEANUP] Berhasil membersihkan ${deletedLocks} lock, ${expiredBookingsCount} booking kedaluwarsa, & ${deletedOtps} OTP lama.`);
+  }
+
+  return { deletedLocks, expiredBookingsCount, deletedOtps };
 }
 
 /**
