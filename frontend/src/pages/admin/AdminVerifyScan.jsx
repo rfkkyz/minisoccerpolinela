@@ -124,7 +124,7 @@ export function AdminVerifyScan() {
   const startScanner = async () => {
     setScannerError('');
     if (!window.isSecureContext && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
-      setScannerError('Kamera membutuhkan koneksi HTTPS. Buka melalui https://polisoccer-polinela.duckdns.org atau gunakan tombol "Scan dari Foto".');
+      setScannerError('Kamera membutuhkan koneksi HTTPS. Buka melalui https://polisoccer.web.id atau gunakan tombol "Scan dari Foto".');
       return;
     }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {

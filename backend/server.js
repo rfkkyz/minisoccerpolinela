@@ -20,7 +20,8 @@ const ALLOWED_ORIGINS = new Set(
   [
     FRONTEND_ORIGIN,
     process.env.FRONTEND_URL,
-    'https://polisoccer-polinela.duckdns.org',
+    'https://polisoccer.web.id',
+    'https://www.polisoccer.web.id',
     'http://116.212.74.58',
     'http://localhost:3000',
     'http://127.0.0.1:3000',
