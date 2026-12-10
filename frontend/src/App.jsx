@@ -134,41 +134,41 @@ export default function App() {
               <Route
                 path="/dashboard"
                 element={
-                  <AuthGuard>
+                  <RoleGuard allowedRoles={['user']}>
                     <UserDashboard />
-                  </AuthGuard>
+                  </RoleGuard>
                 }
               />
               <Route
                 path="/dashboard/booking"
                 element={
-                  <AuthGuard>
+                  <RoleGuard allowedRoles={['user']}>
                     <UserBookingWizard />
-                  </AuthGuard>
+                  </RoleGuard>
                 }
               />
               <Route
                 path="/dashboard/bookings"
                 element={
-                  <AuthGuard>
+                  <RoleGuard allowedRoles={['user']}>
                     <UserBookings />
-                  </AuthGuard>
+                  </RoleGuard>
                 }
               />
               <Route
                 path="/dashboard/riwayat"
                 element={
-                  <AuthGuard>
+                  <RoleGuard allowedRoles={['user']}>
                     <UserHistory />
-                  </AuthGuard>
+                  </RoleGuard>
                 }
               />
               <Route
                 path="/dashboard/profil"
                 element={
-                  <AuthGuard>
+                  <RoleGuard allowedRoles={['user']}>
                     <UserProfile />
-                  </AuthGuard>
+                  </RoleGuard>
                 }
               />
               <Route

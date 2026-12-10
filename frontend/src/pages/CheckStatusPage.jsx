@@ -15,6 +15,7 @@ import { Chip } from '../components/ui/Chip';
 import { Modal } from '../components/ui/Modal';
 import { FileUpload } from '../components/ui/FileUpload';
 import { QRISCard } from '../components/ui/QRISCard';
+import { Countdown } from '../components/ui/Countdown';
 import { formatRupiah, formatDateIndo } from '../utils/format';
 
 export default function CheckStatusPage() {
@@ -123,6 +124,16 @@ export default function CheckStatusPage() {
     return '-';
   };
   const getBookingPaid = (b) => Number(b?.paid_amount ?? b?.dp_paid ?? 0);
+  const getAmountDueNow = (b) => {
+    if (!b) return 0;
+    const total = Number(b.total_price || 0);
+    const paid = getBookingPaid(b);
+    const st = getBookingStatus(b);
+    if (st === 'pending_hold' && paid === 0) {
+      return b.payment_type === 'dp_50' ? Math.round(total * 0.5) : total;
+    }
+    return Math.max(0, total - paid);
+  };
 
   const getTimelineItems = (b) => {
     if (!b) return [];
@@ -230,6 +241,39 @@ export default function CheckStatusPage() {
             <StatusBadge status={getBookingStatus(booking)} />
           </div>
 
+          {/* Proof Status / Rejection / Cancellation Notice */}
+          {getBookingStatus(booking) === 'pending_hold' && booking.proof_of_payment && (
+            <div className="p-3.5 rounded-[14px] bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-start gap-2">
+              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              <span>Bukti pembayaran QRIS sudah kami terima dan sedang menunggu verifikasi admin.</span>
+            </div>
+          )}
+
+          {getBookingStatus(booking) === 'pending_hold' && !booking.proof_of_payment && (
+            <div className={`p-3.5 rounded-[14px] border text-xs space-y-2 ${booking.cancel_reason ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-amber-50 border-amber-200 text-amber-900'}`}>
+              <div className="flex items-start justify-between gap-2 flex-wrap">
+                <div className="flex items-start gap-2 font-semibold">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>
+                    {booking.cancel_reason
+                      ? `Bukti sebelumnya ditolak admin: ${booking.cancel_reason}. Silakan unggah ulang bukti transfer QRIS yang jelas.`
+                      : 'Belum ada bukti pembayaran QRIS yang diunggah. Segera unggah bukti sebelum waktu habis.'}
+                  </span>
+                </div>
+                {booking.hold_expires_at && (
+                  <Countdown targetDate={booking.hold_expires_at} label="Sisa:" />
+                )}
+              </div>
+            </div>
+          )}
+
+          {['cancelled', 'expired_cancelled', 'rejected'].includes(getBookingStatus(booking)) && booking.cancel_reason && (
+            <div className="p-3.5 rounded-[14px] bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <span>Keterangan pembatalan: {booking.cancel_reason}</span>
+            </div>
+          )}
+
           {/* Details Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
             <div className="p-3.5 rounded-[14px] bg-[var(--paper-2)] space-y-1">
@@ -335,19 +379,22 @@ export default function CheckStatusPage() {
                 icon={<Upload className="w-4 h-4" />}
                 onClick={() => setShowUploadModal(true)}
               >
-                Unggah Bukti QRIS
+                {booking.proof_of_payment ? 'Ganti Bukti QRIS' : 'Unggah Bukti QRIS'}
               </Button>
             )}
 
-            <Button
-              variant="secondary"
-              size="md"
-              block
-              icon={<Printer className="w-4 h-4" />}
-              onClick={() => downloadReceiptPhoto(booking)}
-            >
-              Unduh Foto Struk (.PNG + QR)
-            </Button>
+            {!['cancelled', 'expired_cancelled', 'rejected'].includes(getBookingStatus(booking)) &&
+              (getBookingStatus(booking) !== 'pending_hold' || Boolean(booking.proof_of_payment)) && (
+              <Button
+                variant="secondary"
+                size="md"
+                block
+                icon={<Printer className="w-4 h-4" />}
+                onClick={() => downloadReceiptPhoto(booking)}
+              >
+                Unduh Foto Struk (.PNG + QR)
+              </Button>
+            )}
           </div>
         </div>
       )}
@@ -364,11 +411,13 @@ export default function CheckStatusPage() {
       >
         <form onSubmit={handleReuploadProof} className="space-y-4">
           <p className="text-xs text-[var(--ink-2)] leading-relaxed">
-            Silakan scan barcode QRIS resmi Polinela di bawah ini menggunakan m-banking atau e-wallet Anda, lalu unggah screenshot bukti pembayaran.
+            {booking?.payment_type === 'dp_50'
+              ? 'Scan barcode QRIS resmi Polinela untuk pembayaran DP 50%, lalu unggah screenshot bukti pembayaran.'
+              : 'Silakan scan barcode QRIS resmi Polinela di bawah ini menggunakan m-banking atau e-wallet Anda, lalu unggah screenshot bukti pembayaran.'}
           </p>
 
           <QRISCard
-            amount={Math.max(0, Number(booking?.total_price) - Number(booking?.dp_paid || 0))}
+            amount={getAmountDueNow(booking)}
             bookingCode={booking?.booking_code}
           />
 

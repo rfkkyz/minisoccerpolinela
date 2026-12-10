@@ -393,6 +393,7 @@ async function confirmDp(req, res, next) {
     booking.confirmed_by = req.user.id;
     booking.confirmed_at = new Date();
     booking.hold_expires_at = null;
+    booking.cancel_reason = null;
     await booking.save();
 
     await BookingSlot.update(
@@ -449,6 +450,7 @@ async function confirmFullPayment(req, res, next) {
     booking.confirmed_by = req.user.id;
     booking.confirmed_at = new Date();
     booking.hold_expires_at = null;
+    booking.cancel_reason = null;
     await booking.save();
 
     await BookingSlot.update(
@@ -511,10 +513,11 @@ async function rejectProof(req, res, next) {
       );
       safeDeletePrivateFile(oldProofPath);
     } else {
-      // Extend hold by 30 mins and remove invalid receipt from disk
+      // Extend hold by 30 mins, record rejection reason for customer visibility, and remove invalid receipt from disk
       booking.payment_status = 'pending_hold';
       booking.proof_of_payment = null;
       booking.paid_amount = 0.00;
+      booking.cancel_reason = reason;
       booking.hold_expires_at = new Date(Date.now() + 30 * 60 * 1000);
       await booking.save();
 
@@ -1619,6 +1622,28 @@ async function getPrivateFile(req, res, next) {
 }
 
 // News CRUD for Admin
+async function getAdminNews(req, res, next) {
+  try {
+    const list = await News.findAll({
+      include: [{ model: GalleryImage, as: 'images', attributes: ['id', 'image_path', 'is_cover', 'sort_order'] }],
+      order: [['created_at', 'DESC']]
+    });
+    const formatted = list.map((n) => {
+      const json = n.toJSON();
+      return {
+        ...json,
+        category: json.type || json.category || 'berita'
+      };
+    });
+    return res.status(200).json({
+      success: true,
+      data: formatted
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 async function createNews(req, res, next) {
   try {
     const { title, content, type = 'berita', category, event_date = null, is_published = 1 } = req.body;
@@ -2306,6 +2331,7 @@ module.exports = {
   verifyUserIdentity,
   resetUserPassword,
   getPrivateFile,
+  getAdminNews,
   createNews,
   updateNews,
   deleteNews

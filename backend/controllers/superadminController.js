@@ -903,6 +903,26 @@ async function deleteUser(req, res, next) {
       });
     }
 
+    // Prevent deleting a user who still has active bookings today or in the future
+    const todayWib = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+    const activeUpcomingCount = await Booking.count({
+      where: {
+        user_id: target.id,
+        booking_date: { [Op.gte]: todayWib },
+        payment_status: { [Op.in]: ['pending_hold', 'dp_paid_50', 'fully_paid'] },
+        is_checked_in: false
+      },
+      transaction
+    });
+    if (activeUpcomingCount > 0) {
+      await transaction.rollback();
+      return res.status(409).json({
+        success: false,
+        code: 'HAS_ACTIVE_BOOKINGS',
+        message: `Akun ini masih memiliki ${activeUpcomingCount} jadwal reservasi aktif yang belum dimainkan. Selesaikan atau batalkan reservasi tersebut terlebih dahulu.`
+      });
+    }
+
     const userEmail = target.email;
     const userName = target.full_name;
 

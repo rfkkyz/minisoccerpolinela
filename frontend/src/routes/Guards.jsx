@@ -63,8 +63,13 @@ export function RoleGuard({ children, allowedRoles = [] }) {
     return <Navigate to="/dashboard" replace />;
   }
 
-  if (user.must_change_password && location.pathname !== '/admin/profil') {
-    return <Navigate to="/admin/profil" replace />;
+  if (user.must_change_password) {
+    const targetPath = role === 'admin' || role === 'superadmin'
+      ? '/admin/profil'
+      : '/dashboard/profil';
+    if (location.pathname !== targetPath) {
+      return <Navigate to={targetPath === '/dashboard/profil' ? '/dashboard/profil?tab=security' : targetPath} replace />;
+    }
   }
 
   return children;

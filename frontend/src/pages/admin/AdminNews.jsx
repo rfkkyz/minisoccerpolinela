@@ -12,13 +12,15 @@ import { PageHeader } from '../../components/layout/PageHeader';
 import { Button } from '../../components/ui/Button';
 import { 
   PlusCircle, Edit2, Trash2, Newspaper, 
-  Image as ImageIcon, Calendar, Tag, CheckCircle2 
+  Image as ImageIcon, Calendar, Tag, CheckCircle2, AlertCircle 
 } from 'lucide-react';
 
 export function AdminNews() {
   const { user } = useAuth();
   const [newsList, setNewsList] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [feedbackMsg, setFeedbackMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
 
   // Form Modal State (Add / Edit)
   const [modalOpen, setModalOpen] = useState(false);
@@ -31,6 +33,7 @@ export function AdminNews() {
   });
   const [coverFile, setCoverFile] = useState(null);
   const [galleryFiles, setGalleryFiles] = useState([]);
+  const [formError, setFormError] = useState('');
   const [formLoading, setFormLoading] = useState(false);
 
   // Delete State
@@ -39,7 +42,7 @@ export function AdminNews() {
 
   const fetchNews = () => {
     setLoading(true);
-    apiClient.public.news()
+    apiClient.admin.getNews()
       .then((res) => {
         const items = Array.isArray(res.data)
           ? res.data
@@ -60,6 +63,7 @@ export function AdminNews() {
 
   const handleOpenAdd = () => {
     setEditingItem(null);
+    setFormError('');
     setForm({ title: '', category: 'berita', excerpt: '', content: '' });
     setCoverFile(null);
     setGalleryFiles([]);
@@ -68,9 +72,10 @@ export function AdminNews() {
 
   const handleOpenEdit = (item) => {
     setEditingItem(item);
+    setFormError('');
     setForm({
       title: item.title,
-      category: item.category || 'berita',
+      category: item.type || item.category || 'berita',
       excerpt: item.excerpt || '',
       content: item.content || '',
     });
@@ -81,6 +86,9 @@ export function AdminNews() {
 
   const handleFormSubmit = async (e) => {
     e.preventDefault();
+    setFormError('');
+    setErrorMsg('');
+    setFeedbackMsg('');
     setFormLoading(true);
 
     try {
@@ -96,6 +104,7 @@ export function AdminNews() {
           formData.append('photo', coverFile);
         }
         await apiClient.admin.updateNews(editingItem.id, formData);
+        setFeedbackMsg('Artikel berita berhasil diperbarui.');
       } else {
         if (coverFile) {
           formData.append('photos', coverFile);
@@ -106,12 +115,14 @@ export function AdminNews() {
           });
         }
         await apiClient.admin.createNews(formData);
+        setFeedbackMsg('Artikel berita baru berhasil dipublikasikan.');
       }
 
       setModalOpen(false);
+      setTimeout(() => setFeedbackMsg(''), 4000);
       fetchNews();
     } catch (err) {
-      alert(getErrorMessage(err));
+      setFormError(getErrorMessage(err));
     } finally {
       setFormLoading(false);
     }
@@ -119,14 +130,19 @@ export function AdminNews() {
 
   const handleDelete = async () => {
     if (!deleteItem) return;
+    setErrorMsg('');
+    setFeedbackMsg('');
     setDeleteLoading(true);
 
     try {
       await apiClient.admin.deleteNews(deleteItem.id);
       setDeleteItem(null);
+      setFeedbackMsg('Artikel berita berhasil dihapus.');
+      setTimeout(() => setFeedbackMsg(''), 4000);
       fetchNews();
     } catch (err) {
-      alert(getErrorMessage(err));
+      setErrorMsg(getErrorMessage(err));
+      setDeleteItem(null);
     } finally {
       setDeleteLoading(false);
     }
@@ -160,9 +176,16 @@ export function AdminNews() {
       header: 'KATEGORI',
       accessor: 'category',
       render: (row) => (
-        <span className="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold uppercase bg-emerald-50 text-emerald-800 border border-emerald-200">
-          {row.category || 'BERITA'}
-        </span>
+        <div className="flex flex-wrap items-center gap-1">
+          <span className="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold uppercase bg-emerald-50 text-emerald-800 border border-emerald-200">
+            {row.type || row.category || 'BERITA'}
+          </span>
+          {row.is_published === false && (
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase bg-amber-50 text-amber-800 border border-amber-200">
+              Draft
+            </span>
+          )}
+        </div>
       ),
     },
     {
@@ -225,6 +248,19 @@ export function AdminNews() {
       />
 
       <div className="-mt-6 space-y-6">
+        {feedbackMsg && (
+          <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{feedbackMsg}</span>
+          </div>
+        )}
+        {errorMsg && (
+          <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
+
         {/* Table View */}
         <Table
           columns={columns}
@@ -243,6 +279,12 @@ export function AdminNews() {
           maxWidth="max-w-2xl"
         >
           <form onSubmit={handleFormSubmit} className="space-y-4 font-mono text-xs">
+            {formError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-sans font-semibold flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{formError}</span>
+              </div>
+            )}
             <div className="space-y-1">
               <label className="text-slate-500 uppercase font-semibold">Judul Artikel</label>
               <input

@@ -19,7 +19,7 @@ import { FileUpload } from '../../components/ui/FileUpload';
 import { Countdown } from '../../components/ui/Countdown';
 import { 
   Calendar, Clock, Upload, XCircle, 
-  PlusCircle, MessageCircle, ImageDown 
+  PlusCircle, MessageCircle, ImageDown, AlertCircle, ShieldCheck
 } from 'lucide-react';
 import { QRISCard } from '../../components/ui/QRISCard';
 import { downloadReceiptPhoto } from '../../utils/receiptImage';
@@ -123,6 +123,39 @@ export function UserBookings() {
 
   const getBookingStatus = (b) => b.payment_status || b.status || 'pending_hold';
 
+  const getStatusLabelIndo = (st) => {
+    if (st === 'fully_paid' || st === 'confirmed') return 'Lunas 100%';
+    if (st === 'dp_paid_50' || st === 'dp_paid') return 'DP 50% (Terkonfirmasi)';
+    if (st === 'pending_hold' || st === 'pending') return 'Menunggu Verifikasi Pembayaran';
+    if (st === 'expired_cancelled' || st === 'cancelled' || st === 'rejected') return 'Dibatalkan / Kedaluwarsa';
+    return 'Selesai';
+  };
+
+  const getAmountDueNow = (b) => {
+    if (!b) return 0;
+    const total = Number(b.total_price || 0);
+    const paid = Number(b.paid_amount || 0);
+    const st = getBookingStatus(b);
+    if ((st === 'pending_hold' || st === 'pending') && paid === 0) {
+      return b.payment_type === 'dp_50' ? Math.round(total * 0.5) : total;
+    }
+    return Math.max(0, total - paid);
+  };
+
+  const canSelfCancelBooking = (b) => {
+    if (!b || b.is_invited_member || b.is_checked_in) return false;
+    const st = getBookingStatus(b);
+    if (st === 'expired_cancelled' || st === 'cancelled' || st === 'completed') return false;
+    const bookingDate = b.booking_date || b.play_date;
+    const startHour = b.start_hour !== undefined ? Number(b.start_hour) : 0;
+    if (!bookingDate) return st === 'pending_hold' || st === 'pending';
+    const matchTime = new Date(`${String(bookingDate).slice(0, 10)}T${String(startHour).padStart(2, '0')}:00:00+07:00`).getTime();
+    const diffHours = (matchTime - Date.now()) / (1000 * 3600);
+    if (diffHours <= 0) return false;
+    if (st === 'pending_hold' || st === 'pending') return true;
+    return diffHours >= 24;
+  };
+
   const filteredBookings = safeBookings.filter((b) => {
     const s = getBookingStatus(b);
     if (activeTab === 'pending') {
@@ -214,6 +247,10 @@ export function UserBookings() {
               const st = getBookingStatus(b);
               const isPending = st === 'pending_hold' || st === 'pending';
               const isDp = st === 'dp_paid_50' || st === 'dp_paid';
+              const isCancelled = st === 'expired_cancelled' || st === 'cancelled' || st === 'rejected';
+              const hasProof = Boolean(b.proof_of_payment);
+              const isOwner = !b.is_invited_member;
+              const canCancel = canSelfCancelBooking(b);
               const bookingDate = b.booking_date || b.play_date;
               const startHour = b.start_hour !== undefined ? b.start_hour : (b.start_time ? parseInt(b.start_time, 10) : 8);
               const endHour = b.end_hour !== undefined ? b.end_hour : (b.end_time ? parseInt(b.end_time, 10) : (startHour + (b.hours_count || 1)));
@@ -244,11 +281,35 @@ export function UserBookings() {
                       <StatusBadge status={st} />
                     </div>
 
-                    {/* Pending Countdown banner if pending */}
-                    {isPending && (b.hold_expires_at || b.expires_at) && (
-                      <div className="mb-4 p-3 rounded-[12px] bg-amber-50 border border-amber-200 text-amber-900 flex items-center justify-between text-xs">
-                        <span className="font-mono font-semibold">BATAS WAKTU BAYAR:</span>
-                        <Countdown targetTime={b.hold_expires_at || b.expires_at} onExpire={fetchBookings} />
+                    {/* Pending Proof Status / Countdown / Rejection Banner */}
+                    {isPending && hasProof && (
+                      <div className="mb-4 p-3 rounded-[12px] bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-start gap-2 text-xs font-semibold">
+                        <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        <span>Bukti pembayaran QRIS sudah dikirim — sedang menunggu verifikasi admin.</span>
+                      </div>
+                    )}
+
+                    {isPending && !hasProof && (
+                      <div className={`mb-4 p-3 rounded-[12px] border text-xs space-y-1.5 ${b.cancel_reason ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-amber-50 border-amber-200 text-amber-900'}`}>
+                        {b.cancel_reason && (
+                          <div className="flex items-start gap-1.5 font-semibold">
+                            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                            <span>Bukti ditolak admin: {b.cancel_reason}</span>
+                          </div>
+                        )}
+                        {(b.hold_expires_at || b.expires_at) && (
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono font-semibold">BATAS UNGGAH BUKTI:</span>
+                            <Countdown targetDate={b.hold_expires_at || b.expires_at} label="" onExpire={fetchBookings} />
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {isCancelled && b.cancel_reason && (
+                      <div className="mb-4 p-3 rounded-[12px] bg-rose-50 border border-rose-200 text-rose-800 flex items-start gap-2 text-xs font-semibold">
+                        <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                        <span>Alasan: {b.cancel_reason}</span>
                       </div>
                     )}
 
@@ -317,9 +378,9 @@ export function UserBookings() {
                       href={`https://wa.me/${adminWa}?text=${encodeURIComponent(
                         `Halo Admin PoliSoccer Polinela, saya ingin menanyakan status reservasi lapangan:\n` +
                         `• Kode Booking: #${b.booking_code}\n` +
-                        `• Lapangan: ${b.field_name || b.field?.name || 'Mini Soccer'}\n` +
-                        `• Jadwal: ${formatDate(b.booking_date)} (${b.start_hour}:00 - ${b.end_hour}:00 WIB)\n` +
-                        `• Status Saat Ini: ${b.status}\n\n` +
+                        `• Lapangan: ${b.field_name || b.field?.name || 'Mini Soccer Polinela'}\n` +
+                        `• Jadwal: ${formatDate(b.booking_date)} (${String(startHour).padStart(2, '0')}:00 - ${String(endHour).padStart(2, '0')}:00 WIB)\n` +
+                        `• Status Saat Ini: ${getStatusLabelIndo(st)}\n\n` +
                         `Mohon informasinya. Terima kasih!`
                       )}`}
                       target="_blank"
@@ -330,8 +391,8 @@ export function UserBookings() {
                       <span>Konfirmasi WA</span>
                     </a>
 
-                    {/* If pending, upload proof */}
-                    {isPending && (
+                    {/* If pending & owner, upload/replace proof */}
+                    {isPending && isOwner && (
                       <Button
                         variant="accent"
                         size="sm"
@@ -339,19 +400,19 @@ export function UserBookings() {
                         icon={<Upload className="w-4 h-4" />}
                         onClick={() => setUploadModalBooking(b)}
                       >
-                        Unggah Bukti QRIS
+                        {hasProof ? 'Ganti Bukti QRIS' : 'Unggah Bukti QRIS'}
                       </Button>
                     )}
 
-                    {/* Cancel button if pending */}
-                    {isPending && (
+                    {/* Self-cancel button for owner (pending anytime before start; confirmed >= 24h before start) */}
+                    {canCancel && (
                       <Button
                         variant="ghost"
                         size="sm"
                         className="text-[var(--danger)] hover:bg-rose-50"
                         onClick={() => setCancelModalBooking(b)}
                       >
-                        Batal
+                        Batalkan
                       </Button>
                     )}
                   </div>
@@ -372,11 +433,13 @@ export function UserBookings() {
         >
           <form onSubmit={handleUploadProof} className="space-y-4">
             <p className="text-xs text-slate-600 leading-relaxed">
-              Scan barcode QRIS di bawah ini melalui aplikasi m-banking atau e-wallet, kemudian unggah tangkapan layar bukti pembayarannya.
+              {uploadModalBooking?.payment_type === 'dp_50'
+                ? 'Scan barcode QRIS di bawah ini untuk pembayaran DP 50%, kemudian unggah tangkapan layar bukti pembayarannya.'
+                : 'Scan barcode QRIS di bawah ini melalui aplikasi m-banking atau e-wallet, kemudian unggah tangkapan layar bukti pembayarannya.'}
             </p>
 
             <QRISCard 
-              amount={uploadModalBooking?.total_price} 
+              amount={getAmountDueNow(uploadModalBooking)} 
               bookingCode={uploadModalBooking?.booking_code} 
             />
 

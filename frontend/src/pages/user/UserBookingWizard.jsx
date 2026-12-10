@@ -718,6 +718,43 @@ export function UserBookingWizard({ guestMode = false }) {
       />
 
       <div className="-mt-4 sm:-mt-6 space-y-3.5 sm:space-y-5 pb-10">
+        {/* Maintenance Mode / Field Closed Notice */}
+        {(activeField?.maintenance_mode || (activeField?.status && activeField.status !== 'active')) && (
+          <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+            <div className="flex items-start gap-2.5 text-xs font-semibold">
+              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <span>
+                Pemesanan online sedang ditutup sementara untuk pemeliharaan sistem/lapangan. Silakan hubungi pengelola melalui WhatsApp untuk informasi jadwal.
+              </span>
+            </div>
+            <a
+              href={`https://wa.me/${(activeField?.admin_whatsapp || '6285832303702').replace(/\D/g, '').replace(/^0/, '62')}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#12A150] hover:bg-[#0D8741] text-white font-bold text-xs shrink-0"
+            >
+              <MessageCircle className="w-3.5 h-3.5" />
+              <span>Hubungi Admin</span>
+            </a>
+          </div>
+        )}
+
+        {/* Staff Notice if Admin/Superadmin visits /booking */}
+        {user && ['admin', 'superadmin'].includes(user.role) && (
+          <div className="px-3.5 py-2.5 rounded-xl bg-slate-900 text-white flex items-center justify-between gap-2 shadow-xs">
+            <span className="text-[11px] sm:text-xs font-medium">
+              Anda masuk sebagai Pengelola. Untuk mencatat tamu langsung di lapangan, gunakan menu Booking Langsung.
+            </span>
+            <Link
+              to="/admin/booking-langsung"
+              className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-500 hover:bg-emerald-400 text-white font-bold text-[11px] shrink-0 transition-colors"
+            >
+              <span>Booking Langsung</span>
+              <ArrowRight className="w-3 h-3" />
+            </Link>
+          </div>
+        )}
+
         {/* Guest Mode Banner with Civitas Polinela Login Shortcut */}
         {isGuest && currentStep === 1 && !cameFromSchedule && (
           <div className="px-3.5 py-2.5 rounded-xl bg-[#0E3A32] text-white flex items-center justify-between gap-2 shadow-xs">
@@ -995,11 +1032,15 @@ export function UserBookingWizard({ guestMode = false }) {
                     {currentStep === 1 ? (
                       <button
                         type="button"
-                        disabled={!selectedDate || selectedHours.length === 0 || loading}
+                        disabled={!selectedDate || selectedHours.length === 0 || loading || Boolean(activeField?.maintenance_mode) || (activeField?.status && activeField.status !== 'active')}
                         onClick={handleProceedToPayment}
                         className="w-full h-10 sm:h-11 rounded-xl bg-gradient-to-b from-[#18B85C] to-[#0A803E] hover:from-[#1FCA67] hover:to-[#0B9247] text-white font-sans font-bold text-xs uppercase tracking-wide flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
                       >
-                        <span>{loading ? 'Memproses...' : 'Lanjut Bayar'}</span>
+                        <span>
+                          {(activeField?.maintenance_mode || (activeField?.status && activeField.status !== 'active'))
+                            ? 'Booking Ditutup Sementara'
+                            : loading ? 'Memproses...' : 'Lanjut Bayar'}
+                        </span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </button>
                     ) : (
@@ -1263,10 +1304,14 @@ export function UserBookingWizard({ guestMode = false }) {
                           <button
                             type="button"
                             onClick={handleProceedToPayment}
-                            disabled={selectedHours.length === 0 || loading}
+                            disabled={selectedHours.length === 0 || loading || Boolean(activeField?.maintenance_mode) || (activeField?.status && activeField.status !== 'active')}
                             className="h-10 px-4 sm:px-6 rounded-xl bg-[#12A150] hover:bg-[#0D8741] text-white font-sans font-bold text-xs uppercase tracking-wide flex items-center gap-1.5 shadow-sm transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
                           >
-                            <span>{loading ? 'Proses...' : 'Lanjut Bayar'}</span>
+                            <span>
+                              {(activeField?.maintenance_mode || (activeField?.status && activeField.status !== 'active'))
+                                ? 'Ditutup'
+                                : loading ? 'Proses...' : 'Lanjut Bayar'}
+                            </span>
                             <ArrowRight className="w-3.5 h-3.5" />
                           </button>
                         </div>

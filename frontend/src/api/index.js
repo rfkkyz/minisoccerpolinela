@@ -136,6 +136,7 @@ export const apiClient = {
     getUsers: (params) => api.get('/admin/users', { params }),
     verifyUserIdentity: (id, data) => api.patch(`/admin/users/${id}/identity`, data),
     resetUserPassword: (id, data) => api.post(`/admin/users/${id}/reset-password`, data),
+    getNews: () => api.get('/admin/news'),
     createNews: (formData) => api.post('/admin/news', formData, {
       headers: { 'Content-Type': 'multipart/form-data' }
     }),

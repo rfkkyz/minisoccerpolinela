@@ -49,6 +49,7 @@ router.patch('/fields/:id', superadminController.updateFieldTariff);
 router.post('/fields/:id/qris', upload.single('qris_image'), magicBytesGuard, superadminController.uploadFieldQris);
 
 // News CRUD
+router.get('/news', adminController.getAdminNews);
 router.post('/news', upload.array('photos', 10), magicBytesGuard, adminController.createNews);
 router.put('/news/:id', upload.single('photo'), magicBytesGuard, adminController.updateNews);
 router.delete('/news/:id', adminController.deleteNews);

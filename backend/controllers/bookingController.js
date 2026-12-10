@@ -1129,6 +1129,7 @@ async function uploadPayment(req, res, next) {
     // IMPORTANT: Do NOT auto-mark fully_paid or dp_paid_50 before Admin verifies!
     // Keep existing status (pending_hold or dp_paid_50) and clear hold timer so cron protects it while Admin checks.
     booking.proof_of_payment = receiptPath;
+    booking.cancel_reason = null;
     if (booking.payment_status === 'pending_hold') {
       booking.hold_expires_at = null;
     }

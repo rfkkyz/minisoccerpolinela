@@ -96,35 +96,60 @@ export function UserDashboard() {
       />
 
       <div className="space-y-8 -mt-6">
-        {/* 2. Pending Payment Alert Banner (if any booking waiting for payment) */}
-        {pendingBooking && (
-          <div className="p-4 sm:p-5 rounded-[20px] bg-amber-50 border border-amber-200 text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm animate-in fade-in duration-200">
-            <div className="flex items-start gap-3">
-              <Clock className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-              <div>
-                <div className="flex items-center gap-2">
-                  <h4 className="font-bold text-xs font-mono uppercase tracking-wider text-amber-900">
-                    Menunggu Pembayaran #{pendingBooking.booking_code}
-                  </h4>
-                  {pendingBooking.expires_at && (
-                    <Countdown targetDate={pendingBooking.expires_at} />
-                  )}
+        {/* 2. Pending Payment Alert Banner (if any booking waiting for payment or verification) */}
+        {pendingBooking && (() => {
+          const hasProof = Boolean(pendingBooking.proof_of_payment);
+          const dueNow = pendingBooking.payment_type === 'dp_50'
+            ? Math.round(Number(pendingBooking.total_price || 0) * 0.5)
+            : Number(pendingBooking.total_price || 0);
+          const holdTarget = pendingBooking.hold_expires_at || pendingBooking.expires_at;
+          return (
+            <div className={`p-4 sm:p-5 rounded-[20px] border flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm animate-in fade-in duration-200 ${
+              hasProof
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : pendingBooking.cancel_reason
+                  ? 'bg-rose-50 border-rose-200 text-rose-900'
+                  : 'bg-amber-50 border-amber-200 text-amber-900'
+            }`}>
+              <div className="flex items-start gap-3">
+                {hasProof ? (
+                  <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                ) : (
+                  <Clock className={`w-5 h-5 shrink-0 mt-0.5 ${pendingBooking.cancel_reason ? 'text-rose-600' : 'text-amber-600'}`} />
+                )}
+                <div>
+                  <div className="flex items-center flex-wrap gap-2">
+                    <h4 className="font-bold text-xs font-mono uppercase tracking-wider">
+                      {hasProof
+                        ? `Bukti Terkirim — Menunggu Verifikasi #${pendingBooking.booking_code}`
+                        : pendingBooking.cancel_reason
+                          ? `Bukti Ditolak — Unggah Ulang #${pendingBooking.booking_code}`
+                          : `Menunggu Pembayaran #${pendingBooking.booking_code}`}
+                    </h4>
+                    {!hasProof && holdTarget && (
+                      <Countdown targetDate={holdTarget} label="Sisa:" />
+                    )}
+                  </div>
+                  <p className="text-xs opacity-90 mt-1">
+                    {hasProof
+                      ? 'Bukti pembayaran QRIS Anda sedang diperiksa pengelola. Anda dapat memantau status di menu Pesanan Aktif.'
+                      : pendingBooking.cancel_reason
+                        ? `Alasan penolakan: ${pendingBooking.cancel_reason}. Segera unggah ulang bukti pembayaran (${formatRupiah(dueNow)}) sebelum batas waktu habis.`
+                        : `Selesaikan pembayaran ${pendingBooking.payment_type === 'dp_50' ? 'DP 50% ' : ''}${formatRupiah(dueNow)} sebelum batas waktu berakhir untuk mengunci slot.`}
+                  </p>
                 </div>
-                <p className="text-xs text-amber-700 mt-1">
-                  Selesaikan pembayaran Rp {formatRupiah(pendingBooking.dp_amount || pendingBooking.total_price)} sebelum batas waktu berakhir untuk mengunci slot.
-                </p>
               </div>
-            </div>
 
-            <Button
-              variant="accent"
-              size="sm"
-              onClick={() => navigate('/dashboard/bookings')}
-            >
-              Bayar Sekarang
-            </Button>
-          </div>
-        )}
+              <Button
+                variant="accent"
+                size="sm"
+                onClick={() => navigate('/dashboard/bookings')}
+              >
+                {hasProof ? 'Lihat Pesanan' : 'Unggah Bukti'}
+              </Button>
+            </div>
+          );
+        })()}
 
         {/* 3. Identity Verification Banner (if Mahasiswa/Karyawan pending) */}
         {category !== 'umum' && identityStatus !== 'verified' && (

@@ -188,7 +188,10 @@ export function PricingCalculator() {
   const closeHour = Number(activeField?.close_hour || 24);
   const openHourStr = `${String(dayStartHour).padStart(2, '0')}:00`;
   const closeHourStr = `${String(closeHour).padStart(2, '0')}:00`;
-  const isMaintenance = activeField?.status === 'maintenance' || activeField?.status === 'perawatan';
+  const isMaintenance =
+    Boolean(activeField?.maintenance_mode) ||
+    activeField?.status === 'maintenance' ||
+    activeField?.status === 'perawatan';
 
   const calcDiscounted = (raw) => {
     const base = Math.max(0, Math.round(Number(raw) || 0));
@@ -349,7 +352,12 @@ export function PricingCalculator() {
   const firstDayIndex = new Date(currentYear, currentMonth - 1, 1).getDay();
 
   const handleProceedToBooking = () => {
+    if (isMaintenance) return;
     if (!selectedDate || selectedHours.length === 0) return;
+    if (user && ['admin', 'superadmin'].includes(user.role)) {
+      navigate('/admin/booking-langsung');
+      return;
+    }
     const minHour = Math.min(...selectedHours);
     const duration = selectedHours.length;
     const params = `field_id=${selectedFieldId}&date=${selectedDate}&start_hour=${minHour}&duration=${duration}&tier=${selectedTier}&pay=${paymentType}&autolock=1`;
@@ -382,6 +390,26 @@ export function PricingCalculator() {
     <section id="tarif" className="py-8 sm:py-14 bg-[var(--paper-2)] relative overflow-x-clip scroll-mt-24">
       <div id="jadwal" className="scroll-mt-24" />
       <div className="max-w-6xl mx-auto px-3.5 sm:px-6 lg:px-8 space-y-5 sm:space-y-7">
+        {/* Maintenance Mode / Field Closed Banner */}
+        {isMaintenance && (
+          <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+            <div className="flex items-start gap-2.5 text-xs sm:text-sm font-semibold">
+              <CalendarX2 className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <span>
+                Pemesanan online sedang ditutup sementara untuk pemeliharaan sistem atau lapangan. Silakan hubungi pengelola melalui WhatsApp untuk informasi jadwal.
+              </span>
+            </div>
+            <a
+              href={`https://wa.me/${(activeField?.admin_whatsapp || '6285832303702').replace(/\D/g, '').replace(/^0/, '62')}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-[#0F7D55] hover:bg-[#0B6644] text-white font-bold text-xs shrink-0 transition-colors"
+            >
+              Hubungi Pengelola
+            </a>
+          </div>
+        )}
+
         {/* Compact Header + 3-Step Indicator */}
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2.5">
           <div className="min-w-0">
@@ -908,7 +936,13 @@ export function PricingCalculator() {
                       onClick={handleProceedToBooking}
                       className="w-full h-10 sm:h-11 rounded-xl bg-gradient-to-b from-[#18B85C] to-[#0A803E] hover:from-[#1FCA67] hover:to-[#0B9247] text-white font-sans font-bold text-xs uppercase tracking-wide flex items-center justify-center gap-1.5 shadow-sm transition-all cursor-pointer disabled:opacity-40"
                     >
-                      <span>{!user && selectedTier !== 'umum' ? 'Login & Bayar' : 'Lanjut Bayar'}</span>
+                      <span>
+                        {isMaintenance
+                          ? 'Booking Ditutup Sementara'
+                          : !user && selectedTier !== 'umum'
+                            ? 'Login & Bayar'
+                            : 'Lanjut Bayar'}
+                      </span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
 
