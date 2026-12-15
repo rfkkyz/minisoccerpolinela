@@ -179,6 +179,23 @@ async function createAdmin(req, res, next) {
     const full_name = String(req.body.full_name || req.body.name || '').trim();
     const { email, phone, password, role = 'admin', must_change_password = true } = req.body;
 
+    if (role === 'superadmin') {
+      return res.status(403).json({
+        success: false,
+        code: 'FORBIDDEN',
+        message: 'Pembuatan akun Super Admin baru tidak diizinkan.'
+      });
+    }
+
+    const existingAdminCount = await User.count({ where: { role: 'admin', deleted_at: null } });
+    if (existingAdminCount >= 1) {
+      return res.status(409).json({
+        success: false,
+        code: 'SINGLE_ADMIN_LIMIT',
+        message: 'Sistem hanya mengizinkan 1 akun Admin (Pengelola). Gunakan akun Admin yang sudah ada.'
+      });
+    }
+
     if (!full_name || !email) {
       return res.status(400).json({
         success: false,

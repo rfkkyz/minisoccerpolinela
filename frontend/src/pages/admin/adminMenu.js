@@ -9,7 +9,7 @@ export const adminMenuItems = [
   { path: '/admin/reservasi', label: 'Kelola Reservasi', icon: CalendarCheck },
   { path: '/admin/verifikasi-scan', label: 'Scan QR & Pelunasan', icon: QrCode },
   { path: '/admin/jadwal', label: 'Jadwal & Blokir', icon: CalendarRange },
-  { path: '/admin/tarif', label: 'Edit Harga & Diskon', icon: DollarSign },
+  { path: '/admin/tarif', label: 'Lihat Harga & Diskon', icon: DollarSign },
   { path: '/admin/berita', label: 'Berita & Galeri', icon: Newspaper },
   { path: '/admin/pengguna', label: 'Verifikasi Pengguna', icon: Users },
   { path: '/admin/profil', label: 'Profil Admin', icon: UserCog },

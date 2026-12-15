@@ -218,17 +218,23 @@ export function SuperAdmins() {
           { label: 'ADMINISTRATOR' }
         ]}
         actions={
-          <Button
-            variant="accent"
-            size="md"
-            icon={<UserPlus className="w-4 h-4" />}
-            onClick={() => {
-              setForm({ name: '', username: '', email: '', password: '', role: 'admin' });
-              setCreateModalOpen(true);
-            }}
-          >
-            Tambah Admin Baru
-          </Button>
+          admins.filter((a) => a.role === 'admin').length === 0 ? (
+            <Button
+              variant="accent"
+              size="md"
+              icon={<UserPlus className="w-4 h-4" />}
+              onClick={() => {
+                setForm({ name: '', username: '', email: '', password: '', role: 'admin' });
+                setCreateModalOpen(true);
+              }}
+            >
+              Tambah Admin Baru
+            </Button>
+          ) : (
+            <span className="px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
+              Kebijakan Sistem: Maksimal 1 Akun Admin Aktif
+            </span>
+          )
         }
       />
 
@@ -289,12 +295,11 @@ export function SuperAdmins() {
               <div className="space-y-1">
                 <label className="text-slate-500 uppercase font-semibold">Peran Akses</label>
                 <select
-                  value={form.role}
-                  onChange={(e) => setForm({ ...form, role: e.target.value })}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200"
+                  value="admin"
+                  disabled
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-700"
                 >
                   <option value="admin">Admin Operasional</option>
-                  <option value="superadmin">Super Administrator</option>
                 </select>
               </div>
             </div>

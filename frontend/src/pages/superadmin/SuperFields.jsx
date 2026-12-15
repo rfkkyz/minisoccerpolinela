@@ -268,9 +268,11 @@ export function SuperFields() {
       user={user}
     >
       <PageHeader
-        title="Pengaturan Harga, Jam Sesi & QRIS"
+        title={isSuper ? 'Pengaturan Harga, Jam Sesi & QRIS' : 'Informasi Harga, Jam Sesi & QRIS'}
         highlightWord="Harga"
-        subtitle="Kelola jam operasional, tarif Pagi–Siang, tarif Sore–Malam, diskon, dan gambar QRIS"
+        subtitle={isSuper
+          ? 'Kelola jam operasional, tarif Pagi–Siang, tarif Sore–Malam, diskon, dan gambar QRIS'
+          : 'Mode lihat saja: lihat tarif resmi, jam operasional, diskon aktif, dan QRIS (perubahan hanya oleh Super Admin)'}
         breadcrumbs={[
           { label: 'BERANDA', path: '/' },
           { label: isSuper ? 'SUPER ADMIN' : 'ADMIN', path: isSuper ? '/superadmin' : '/admin' },
@@ -279,6 +281,14 @@ export function SuperFields() {
       />
 
       <div className="-mt-6 space-y-5 pb-12">
+        {!isSuper && (
+          <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 text-xs sm:text-sm font-semibold flex items-center gap-2.5 shadow-xs">
+            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>
+              Mode Lihat Saja: Pengaturan nama lapangan, nomor WhatsApp, jam sesi, tarif, diskon, dan QRIS hanya dapat diubah oleh Super Admin.
+            </span>
+          </div>
+        )}
         {successMsg && (
           <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-300 text-emerald-950 text-xs sm:text-sm font-semibold flex items-center gap-2.5 shadow-xs">
             <CheckCircle2 className="w-4 h-4 text-[#12A150] shrink-0" />
@@ -294,6 +304,7 @@ export function SuperFields() {
         )}
 
         <form onSubmit={handleSaveTariff} className="space-y-5">
+          <fieldset disabled={!isSuper} className="space-y-5 disabled:opacity-95">
           
           {/* CARD 1: PENGATURAN JAM SESI & WHATSAPP ADMIN */}
           <div className="bg-white p-5 sm:p-6 rounded-[24px] border border-slate-200/90 shadow-xs space-y-4">
@@ -724,31 +735,33 @@ export function SuperFields() {
                 )}
               </div>
 
-              <div className="flex items-center gap-2">
-                <label className="flex-1 h-10 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#0B7A3B] border border-emerald-200 font-sans font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>{qrisUploading ? 'Mengunggah...' : 'Upload Gambar QRIS'}</span>
-                  <input
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    onChange={handleQrisUpload}
-                    disabled={qrisUploading}
-                    className="hidden"
-                  />
-                </label>
+              {isSuper && (
+                <div className="flex items-center gap-2">
+                  <label className="flex-1 h-10 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#0B7A3B] border border-emerald-200 font-sans font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>{qrisUploading ? 'Mengunggah...' : 'Upload Gambar QRIS'}</span>
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      onChange={handleQrisUpload}
+                      disabled={qrisUploading}
+                      className="hidden"
+                    />
+                  </label>
 
-                {form.qris_image_path && (
-                  <button
-                    type="button"
-                    onClick={handleResetQris}
-                    disabled={qrisUploading}
-                    title="Reset ke QRIS Otomatis"
-                    className="w-10 h-10 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 flex items-center justify-center cursor-pointer transition-colors shrink-0"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
+                  {form.qris_image_path && (
+                    <button
+                      type="button"
+                      onClick={handleResetQris}
+                      disabled={qrisUploading}
+                      title="Reset ke QRIS Otomatis"
+                      className="w-10 h-10 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -806,19 +819,22 @@ export function SuperFields() {
               })}
             </div>
 
-            <div className="flex justify-end pt-2">
-              <Button
-                type="submit"
-                variant="accent"
-                size="lg"
-                loading={saveLoading}
-                icon={<Save className="w-4 h-4" />}
-              >
-                Simpan Perubahan
-              </Button>
-            </div>
+            {isSuper && (
+              <div className="flex justify-end pt-2">
+                <Button
+                  type="submit"
+                  variant="accent"
+                  size="lg"
+                  loading={saveLoading}
+                  icon={<Save className="w-4 h-4" />}
+                >
+                  Simpan Perubahan
+                </Button>
+              </div>
+            )}
           </div>
 
+          </fieldset>
         </form>
       </div>
     </DashboardLayout>

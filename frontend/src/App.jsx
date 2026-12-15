@@ -194,7 +194,7 @@ export default function App() {
               <Route
                 path="/admin/verifikasi-scan"
                 element={
-                  <RoleGuard allowedRoles={['admin', 'superadmin']}>
+                  <RoleGuard allowedRoles={['admin']}>
                     <AdminVerifyScan />
                   </RoleGuard>
                 }
@@ -202,7 +202,7 @@ export default function App() {
               <Route
                 path="/admin/verifikasi-scan/:code"
                 element={
-                  <RoleGuard allowedRoles={['admin', 'superadmin']}>
+                  <RoleGuard allowedRoles={['admin']}>
                     <AdminVerifyScan />
                   </RoleGuard>
                 }
@@ -226,7 +226,7 @@ export default function App() {
               <Route
                 path="/admin/booking-langsung"
                 element={
-                  <RoleGuard allowedRoles={['admin', 'superadmin']}>
+                  <RoleGuard allowedRoles={['admin']}>
                     <AdminWalkinBooking />
                   </RoleGuard>
                 }
@@ -234,7 +234,7 @@ export default function App() {
               <Route
                 path="/admin/jadwal"
                 element={
-                  <RoleGuard allowedRoles={['admin', 'superadmin']}>
+                  <RoleGuard allowedRoles={['admin']}>
                     <AdminSchedule />
                   </RoleGuard>
                 }
