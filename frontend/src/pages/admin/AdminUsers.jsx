@@ -237,8 +237,7 @@ export function AdminUsers() {
               options={[
                 { value: 'all', label: 'Semua Kategori' },
                 { value: 'mahasiswa', label: 'Mahasiswa' },
-                { value: 'karyawan', label: 'Karyawan' },
-                { value: 'umum', label: 'Umum' }
+                { value: 'karyawan', label: 'Karyawan' }
               ]}
               value={categoryFilter}
               onChange={(val) => setCategoryFilter(val)}

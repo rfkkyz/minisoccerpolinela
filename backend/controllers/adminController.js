@@ -1434,6 +1434,22 @@ async function getUsers(req, res, next) {
       offset
     });
 
+    // Pulihkan akun civitas lama yang sempat tersimpan sebagai 'umum'
+    for (const u of rows) {
+      if (u.role === 'user' && u.category === 'umum') {
+        const lowerEmail = String(u.email || '').toLowerCase();
+        const derived = lowerEmail.endsWith('@student.polinela.ac.id')
+          ? 'mahasiswa'
+          : lowerEmail.endsWith('@polinela.ac.id')
+            ? 'karyawan'
+            : null;
+        if (derived) {
+          u.category = derived;
+          await u.save().catch(() => {});
+        }
+      }
+    }
+
     return res.status(200).json({
       success: true,
       data: {
@@ -1473,9 +1489,19 @@ async function verifyUserIdentity(req, res, next) {
 
     const changes = {};
 
-    if (category && ['umum', 'mahasiswa', 'karyawan'].includes(String(category).toLowerCase())) {
-      user.category = String(category).toLowerCase();
-      changes.category = user.category;
+    if (category) {
+      const catLower = String(category).toLowerCase();
+      if (user.role === 'user' && !['mahasiswa', 'karyawan'].includes(catLower)) {
+        return res.status(400).json({
+          success: false,
+          code: 'VALIDATION_ERROR',
+          message: 'Akun terdaftar hanya mendukung kategori Mahasiswa atau Karyawan (Umum tidak memiliki akun).'
+        });
+      }
+      if (['umum', 'mahasiswa', 'karyawan'].includes(catLower)) {
+        user.category = catLower;
+        changes.category = user.category;
+      }
     }
 
     if (toggle_active) {

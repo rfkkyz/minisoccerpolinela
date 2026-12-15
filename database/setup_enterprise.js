@@ -146,6 +146,15 @@ async function main() {
         ('usr-admin-pengelola', 'Pengelola Lapangan Polinela', 'pengelola@minsoc.polinela', '6285832303702', ?, 'admin', 1, 'karyawan', 'verified', 'UNIT-POLINELA')
     `, [superHash, adminHash]);
 
+    await conn.query(`
+      UPDATE \`users\` SET \`category\` = 'mahasiswa'
+      WHERE \`role\` = 'user' AND LOWER(\`email\`) LIKE '%@student.polinela.ac.id' AND \`category\` = 'umum'
+    `);
+    await conn.query(`
+      UPDATE \`users\` SET \`category\` = 'karyawan'
+      WHERE \`role\` = 'user' AND LOWER(\`email\`) LIKE '%@polinela.ac.id' AND \`category\` = 'umum'
+    `);
+
     // Verifikasi jumlah tepat 15 BASE TABLES!
     const [tables] = await conn.query("SHOW FULL TABLES WHERE Table_type = 'BASE TABLE'");
     const [views] = await conn.query("SHOW FULL TABLES WHERE Table_type = 'VIEW'");

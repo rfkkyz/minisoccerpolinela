@@ -171,7 +171,7 @@ export function SuperUsers() {
           <button
             onClick={() => {
               setEditUser(row);
-              setNewCategory(row.category || 'umum');
+              setNewCategory(row.category === 'karyawan' ? 'karyawan' : 'mahasiswa');
             }}
             title="Ubah Kategori"
             className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 cursor-pointer"
@@ -247,8 +247,7 @@ export function SuperUsers() {
               options={[
                 { value: 'all', label: 'Semua Kategori' },
                 { value: 'mahasiswa', label: 'Mahasiswa' },
-                { value: 'karyawan', label: 'Karyawan' },
-                { value: 'umum', label: 'Umum' }
+                { value: 'karyawan', label: 'Karyawan' }
               ]}
               value={categoryFilter}
               onChange={(val) => setCategoryFilter(val)}
@@ -280,7 +279,6 @@ export function SuperUsers() {
                 onChange={(e) => setNewCategory(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200"
               >
-                <option value="umum">Umum (Tarif Standar)</option>
                 <option value="mahasiswa">Mahasiswa (Tarif Mahasiswa)</option>
                 <option value="karyawan">Dosen / Karyawan (Tarif Karyawan)</option>
               </select>
