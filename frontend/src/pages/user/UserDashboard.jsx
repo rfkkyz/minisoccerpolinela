@@ -226,7 +226,7 @@ export function UserDashboard() {
             </div>
 
             {upcomingBooking && (
-              <StatusBadge status={upcomingBooking.payment_status || upcomingBooking.status} />
+              <StatusBadge status={upcomingBooking.payment_status || upcomingBooking.status} hasProof={Boolean(upcomingBooking.proof_of_payment)} />
             )}
           </div>
 

@@ -350,7 +350,7 @@ export function AdminReservations() {
     {
       header: 'STATUS',
       accessor: 'payment_status',
-      render: (row) => <StatusBadge status={row.payment_status} />,
+      render: (row) => <StatusBadge status={row.payment_status} hasProof={Boolean(row.proof_of_payment)} />,
     },
     {
       header: 'AKSI',
@@ -475,7 +475,7 @@ export function AdminReservations() {
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-slate-500 uppercase">STATUS PEMBAYARAN:</span>
-                <StatusBadge status={selectedBooking.payment_status} />
+                <StatusBadge status={selectedBooking.payment_status} hasProof={Boolean(selectedBooking.proof_of_payment)} />
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-500 uppercase">ARENA:</span>

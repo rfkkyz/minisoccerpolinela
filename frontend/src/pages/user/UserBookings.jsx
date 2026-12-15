@@ -170,7 +170,7 @@ export function UserBookings() {
 
   const tabOptions = [
     { id: 'active', label: 'Terkonfirmasi / DP', badge: safeBookings.filter(b => ['confirmed', 'fully_paid', 'dp_paid_50', 'dp_paid'].includes(getBookingStatus(b))).length },
-    { id: 'pending', label: 'Menunggu Bayar', badge: safeBookings.filter(b => ['pending_hold', 'pending'].includes(getBookingStatus(b))).length },
+    { id: 'pending', label: 'Menunggu Verifikasi', badge: safeBookings.filter(b => ['pending_hold', 'pending'].includes(getBookingStatus(b))).length },
     { id: 'completed', label: 'Selesai & Batal', badge: safeBookings.filter(b => ['completed', 'cancelled', 'expired_cancelled', 'rejected'].includes(getBookingStatus(b))).length }
   ];
 
@@ -278,7 +278,7 @@ export function UserBookings() {
                           {b.booking_code}
                         </span>
                       </div>
-                      <StatusBadge status={st} />
+                      <StatusBadge status={st} hasProof={hasProof} />
                     </div>
 
                     {/* Pending Proof Status / Countdown / Rejection Banner */}

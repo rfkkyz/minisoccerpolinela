@@ -10,6 +10,10 @@ const STATUS_CONFIG = {
     label: 'MENUNGGU PEMBAYARAN',
     classes: 'bg-amber-50 text-amber-800 border-amber-200'
   },
+  pending_verification: {
+    label: 'MENUNGGU VERIFIKASI ADMIN',
+    classes: 'bg-indigo-50 text-indigo-800 border-indigo-200'
+  },
   dp_paid: {
     label: 'DP DIBAYAR',
     classes: 'bg-blue-50 text-blue-800 border-blue-200'
@@ -65,8 +69,11 @@ const STATUS_CONFIG = {
   }
 };
 
-export function StatusBadge({ status, className = '' }) {
-  const normStatus = String(status || '').toLowerCase();
+export function StatusBadge({ status, hasProof = false, className = '' }) {
+  const rawNorm = String(status || '').toLowerCase();
+  const normStatus = (rawNorm === 'pending' || rawNorm === 'pending_hold') && hasProof
+    ? 'pending_verification'
+    : rawNorm;
   const config = STATUS_CONFIG[normStatus] || {
     label: status ? String(status).replace(/_/g, ' ').toUpperCase() : 'UNKNOWN',
     classes: 'bg-[var(--paper-2)] text-[var(--ink-2)] border-[var(--line)]'

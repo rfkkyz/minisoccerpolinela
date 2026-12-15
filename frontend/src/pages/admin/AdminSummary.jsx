@@ -96,7 +96,7 @@ export function AdminSummary() {
     {
       key: 'status',
       label: 'STATUS',
-      render: (_, row) => <StatusBadge status={row.payment_status || row.status} />,
+      render: (_, row) => <StatusBadge status={row.payment_status || row.status} hasProof={Boolean(row.proof_of_payment)} />,
     },
   ];
 

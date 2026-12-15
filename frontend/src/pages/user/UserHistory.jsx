@@ -139,7 +139,7 @@ export function UserHistory() {
     {
       key: 'payment_status',
       label: 'STATUS',
-      render: (_, row) => <StatusBadge status={getStatus(row)} />,
+      render: (_, row) => <StatusBadge status={getStatus(row)} hasProof={Boolean(row.proof_of_payment)} />,
     },
     {
       key: 'actions',
@@ -243,7 +243,7 @@ export function UserHistory() {
                 <span className="font-mono text-[10px] text-[var(--ink-3)] uppercase block">STATUS TRANSAKSI</span>
                 <span className="font-mono text-sm font-bold text-[var(--ink)]">#{selectedBooking.booking_code}</span>
               </div>
-              <StatusBadge status={getStatus(selectedBooking)} />
+              <StatusBadge status={getStatus(selectedBooking)} hasProof={Boolean(selectedBooking.proof_of_payment)} />
             </div>
 
             <div className="grid grid-cols-2 gap-3 text-xs">
