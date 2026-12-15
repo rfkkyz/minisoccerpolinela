@@ -1119,11 +1119,11 @@ async function forgotPassword(req, res, next) {
       });
     }
 
-    if (user.role !== 'user') {
+    if (user.role === 'admin') {
       return res.status(403).json({
         success: false,
         code: 'STAFF_RESET_RESTRICTED',
-        message: 'Akun pengelola/admin menggunakan pengaturan sandi melalui Super Admin.'
+        message: 'Akun Admin/Pengelola tidak dapat reset mandiri. Hubungi Super Admin untuk mengatur ulang kata sandi Anda.'
       });
     }
 
@@ -1136,6 +1136,10 @@ async function forgotPassword(req, res, next) {
     }
 
     const cleanEmail = String(user.email).trim().toLowerCase();
+    // Jika Super Admin lupa sandi, kirim OTP ke surel pemulihan resmi pengelola (minsocpolinela@gmail.com)
+    const deliveryEmail = user.role === 'superadmin'
+      ? String(process.env.SUPERADMIN_RECOVERY_EMAIL || process.env.SMTP_USER || 'minsocpolinela@gmail.com').trim().toLowerCase()
+      : cleanEmail;
 
     // Enforce hourly resend cap & progressive cooldown (60s -> 2m -> 3m -> 5m)
     const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
@@ -1170,7 +1174,7 @@ async function forgotPassword(req, res, next) {
           success: false,
           code: 'OTP_COOLDOWN',
           retry_after_seconds: retryAfter,
-          masked_email: maskEmailAddress(cleanEmail),
+          masked_email: maskEmailAddress(deliveryEmail),
           message: `Tunggu ${formatWaitDurationIndo(retryAfter)} untuk kirim ulang kode.`
         });
       }
@@ -1196,7 +1200,7 @@ async function forgotPassword(req, res, next) {
 
     try {
       await sendPasswordResetOtpEmail({
-        to: cleanEmail,
+        to: deliveryEmail,
         code: otpCode,
         expiresMinutes: OTP_EXPIRES_MINUTES
       });
@@ -1215,9 +1219,11 @@ async function forgotPassword(req, res, next) {
 
     return res.status(200).json({
       success: true,
-      message: 'Kode verifikasi telah dikirim ke email kampus Anda.',
+      message: user.role === 'superadmin'
+        ? `Kode verifikasi Super Admin telah dikirim ke surel pemulihan resmi (${maskEmailAddress(deliveryEmail)}).`
+        : 'Kode verifikasi telah dikirim ke email kampus Anda.',
       data: {
-        masked_email: maskEmailAddress(cleanEmail),
+        masked_email: maskEmailAddress(deliveryEmail),
         expires_in_seconds: OTP_EXPIRES_MINUTES * 60,
         expires_at: expiresAt.toISOString(),
         cooldown_seconds: nextCooldown

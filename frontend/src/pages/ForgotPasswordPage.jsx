@@ -318,17 +318,18 @@ export default function ForgotPasswordPage() {
       {step === 1 && (
         <form onSubmit={handleStep1Submit} className="space-y-4 animate-in fade-in duration-200">
           <Input
-            label="Email Kampus atau NPM/NIP"
+            label="Email Kampus, NPM/NIP, atau Email Super Admin"
             type="text"
             required
             autoFocus
-            placeholder="npm@student.polinela.ac.id atau NPM"
+            placeholder="npm@student.polinela.ac.id / ali@minsoc.polinela"
             icon={Mail}
             value={identifier}
             onChange={(e) => {
               setIdentifier(e.target.value);
               setError('');
             }}
+            hint="Civitas: OTP dikirim ke email kampus. Super Admin: OTP dikirim ke email pemulihan resmi. Admin: hubungi Super Admin."
           />
 
           <Button

@@ -172,16 +172,18 @@ export function SuperAdmins() {
       accessor: 'id',
       render: (row) => (
         <div className="flex items-center gap-2">
-          <button
-            onClick={() => {
-              setSelectedAdmin(row);
-              setResetModalOpen(true);
-            }}
-            title="Reset Password"
-            className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 cursor-pointer"
-          >
-            <KeyRound className="w-3.5 h-3.5" />
-          </button>
+          {row.role === 'admin' && (
+            <button
+              onClick={() => {
+                setSelectedAdmin(row);
+                setResetModalOpen(true);
+              }}
+              title="Reset Sandi Sementara Admin"
+              className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 cursor-pointer"
+            >
+              <KeyRound className="w-3.5 h-3.5" />
+            </button>
+          )}
 
           {row.id !== user.id && (
             <button
@@ -355,14 +357,15 @@ export function SuperAdmins() {
         <Modal
           isOpen={resetModalOpen}
           onClose={() => setResetModalOpen(false)}
-          title={`Reset Kata Sandi: ${selectedAdmin.username}`}
+          title={`Reset Kata Sandi Admin: ${selectedAdmin.full_name || selectedAdmin.email}`}
         >
           <form onSubmit={handleResetSubmit} className="space-y-4 font-mono text-xs">
-            <p className="text-slate-600">
-              Masukkan kata sandi baru untuk akun administrator ini.
-            </p>
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] leading-relaxed">
+              Masukkan kata sandi sementara untuk <b>{selectedAdmin.full_name || selectedAdmin.email}</b>.
+              Setelah masuk menggunakan sandi sementara ini, Admin <b>wajib langsung menggantinya</b> dengan kata sandi baru pilihan sendiri.
+            </div>
             <div className="space-y-1">
-              <label className="text-slate-500 uppercase font-semibold">Kata Sandi Baru</label>
+              <label className="text-slate-500 uppercase font-semibold">Kata Sandi Sementara (Min. 8 Karakter, Huruf &amp; Angka)</label>
               <input
                 type="text"
                 required

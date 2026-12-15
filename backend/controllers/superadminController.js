@@ -8,7 +8,8 @@ const path = require('path');
 const bcrypt = require('bcryptjs');
 const { Op } = require('sequelize');
 const { v4: uuidv4 } = require('uuid');
-const { sequelize, User, Booking, BookingSlot, BookingMember, LockTimer, EmailVerification, Field, ActivityLog, Setting } = require('../models');
+const { sequelize, User, Booking, BookingSlot, BookingMember, LockTimer, EmailVerification, Field, ActivityLog, Setting, EnterpriseRecord } = require('../models');
+const { validateEnterprisePassword } = require('../utils/cryptoPrivacy');
 const { logActivity } = require('../services/activity.service');
 const { updateSetting, getSettings } = require('../services/settings.service');
 
@@ -244,20 +245,36 @@ async function resetAdminPassword(req, res, next) {
     const admin = await User.findByPk(req.params.id);
     if (!admin) return res.status(404).json({ success: false, code: 'NOT_FOUND', message: 'Admin tidak ditemukan.' });
 
-    const requestedPass = String(req.body?.newPassword || req.body?.new_password || '').trim();
-    if (requestedPass && requestedPass.length < 8) {
-      return res.status(400).json({
+    if (admin.role === 'superadmin') {
+      return res.status(403).json({
         success: false,
-        code: 'VALIDATION_ERROR',
-        message: 'Kata sandi baru minimal 8 karakter.'
+        code: 'FORBIDDEN',
+        message: 'Akun Super Admin menggunakan menu Profil atau pemulihan OTP surel resmi pada halaman Lupa Kata Sandi.'
       });
     }
 
+    const requestedPass = String(req.body?.newPassword || req.body?.new_password || '').trim();
     const newPassword = requestedPass || (Math.random().toString(36).slice(-8) + 'Poli2#');
+    const pwdPolicyErr = validateEnterprisePassword(newPassword);
+    if (pwdPolicyErr) {
+      return res.status(400).json({
+        success: false,
+        code: 'VALIDATION_ERROR',
+        message: pwdPolicyErr
+      });
+    }
+
     const salt = await bcrypt.genSalt(12);
     admin.password = await bcrypt.hash(newPassword, salt);
-    admin.must_change_password = !requestedPass;
+    // Wajib: setelah direset Super Admin, Admin harus mengganti ke sandi baru saat login berikutnya
+    admin.must_change_password = true;
     await admin.save();
+
+    // Cabut sesi aktif admin agar segera login ulang menggunakan sandi baru
+    await EnterpriseRecord.update(
+      { status: 'revoked' },
+      { where: { domain: 'session', user_id: admin.id, status: 'active' } }
+    ).catch(() => {});
 
     await logActivity({
       actorId: req.user.id,
@@ -265,15 +282,13 @@ async function resetAdminPassword(req, res, next) {
       action: 'RESET_PASSWORD_ADMIN',
       entityType: 'user',
       entityId: admin.id,
-      detail: { email: admin.email },
+      detail: { email: admin.email, must_change_password: true },
       req
     });
 
     return res.status(200).json({
       success: true,
-      message: requestedPass
-        ? `Kata sandi untuk ${admin.full_name || admin.email} berhasil diperbarui.`
-        : 'Password admin berhasil direset. Harap segera catat password baru ini.',
+      message: `Kata sandi sementara untuk ${admin.full_name || admin.email} berhasil diatur. Admin wajib mengganti sandi lagi saat pertama kali masuk.`,
       temporary_password: newPassword
     });
   } catch (err) {
