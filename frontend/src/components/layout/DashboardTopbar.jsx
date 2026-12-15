@@ -45,6 +45,16 @@ export function DashboardTopbar({
 
   const userName = user?.full_name || user?.name || user?.username || 'Pengguna';
   const userCategory = user?.category || role || 'umum';
+  const roleBadgeLabel =
+    role === 'superadmin'
+      ? 'Super Admin'
+      : role === 'admin'
+        ? 'Admin Pengelola'
+        : userCategory === 'mahasiswa'
+          ? 'Mahasiswa'
+          : userCategory === 'karyawan'
+            ? 'Karyawan'
+            : 'Pengguna';
 
   const fallbackNotifications = [
     {
@@ -198,20 +208,22 @@ export function DashboardTopbar({
                   })}
                 </div>
 
-                {/* Footer Action */}
-                <div className="pt-2 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setNotifOpen(false);
-                      navigate('/dashboard/booking');
-                    }}
-                    className="w-full py-2.5 rounded-xl bg-slate-50 hover:bg-emerald-50 text-slate-700 hover:text-[#12A150] text-xs font-sans font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                  >
-                    <Calendar className="w-3.5 h-3.5" />
-                    <span>Pesan Lapangan Sekarang</span>
-                  </button>
-                </div>
+                {/* Footer Action (khusus pengguna penyewa) */}
+                {role === 'user' && (
+                  <div className="pt-2 border-t border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNotifOpen(false);
+                        navigate('/dashboard/booking');
+                      }}
+                      className="w-full py-2.5 rounded-xl bg-slate-50 hover:bg-emerald-50 text-slate-700 hover:text-[#12A150] text-xs font-sans font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <Calendar className="w-3.5 h-3.5" />
+                      <span>Pesan Lapangan Sekarang</span>
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -244,8 +256,8 @@ export function DashboardTopbar({
                 <div className="text-xs font-sans font-bold text-[var(--ink)] leading-tight truncate max-w-[130px]">
                   {userName}
                 </div>
-                <div className="text-[11px] font-sans font-medium text-slate-500 capitalize">
-                  {userCategory}
+                <div className="text-[11px] font-sans font-medium text-slate-500">
+                  {roleBadgeLabel}
                 </div>
               </div>
               <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${userDropdownOpen ? 'rotate-180 text-[#12A150]' : ''}`} />
@@ -273,81 +285,66 @@ export function DashboardTopbar({
                     </div>
                   </div>
                   <div className="mt-2.5 pt-2 border-t border-slate-200/60 flex items-center justify-between">
-                    <span className="text-[10px] font-sans font-bold uppercase text-slate-400">Kategori:</span>
-                    <Chip tier={userCategory} size="sm" />
+                    <span className="text-[10px] font-sans font-bold uppercase text-slate-400">
+                      {role === 'user' ? 'Kategori:' : 'Peran Akun:'}
+                    </span>
+                    {role === 'user' ? (
+                      <Chip tier={userCategory} size="sm" />
+                    ) : (
+                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                        role === 'superadmin'
+                          ? 'bg-purple-100 text-purple-800 border border-purple-200'
+                          : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                      }`}>
+                        {roleBadgeLabel}
+                      </span>
+                    )}
                   </div>
                 </div>
 
-                {/* Navigation Links */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setUserDropdownOpen(false);
-                    if (role === 'superadmin') navigate('/superadmin');
-                    else if (role === 'admin') navigate('/admin');
-                    else navigate('/dashboard');
-                  }}
-                  className="w-full text-left p-2.5 rounded-xl flex items-center gap-3 transition-colors hover:bg-emerald-50 group cursor-pointer"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-slate-100 group-hover:bg-[#12A150] text-slate-700 group-hover:text-white flex items-center justify-center shrink-0 transition-colors">
-                    <LayoutDashboard className="w-4 h-4" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-xs font-sans font-bold text-[var(--ink)]">Dashboard Utama</div>
-                    <div className="text-[10px] font-sans text-slate-400">Ringkasan status akun</div>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setUserDropdownOpen(false);
-                    navigate('/dashboard/booking');
-                  }}
-                  className="w-full text-left p-2.5 rounded-xl flex items-center gap-3 transition-colors hover:bg-emerald-50 group cursor-pointer"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-slate-100 group-hover:bg-[#12A150] text-slate-700 group-hover:text-white flex items-center justify-center shrink-0 transition-colors">
-                    <CalendarPlus className="w-4 h-4" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-xs font-sans font-bold text-[var(--ink)]">Pesan Lapangan Baru</div>
-                    <div className="text-[10px] font-sans text-slate-400">Pilih kalender &amp; reservasi online</div>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setUserDropdownOpen(false);
-                    navigate('/dashboard/bookings');
-                  }}
-                  className="w-full text-left p-2.5 rounded-xl flex items-center gap-3 transition-colors hover:bg-emerald-50 group cursor-pointer"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-slate-100 group-hover:bg-[#12A150] text-slate-700 group-hover:text-white flex items-center justify-center shrink-0 transition-colors">
-                    <CalendarCheck className="w-4 h-4" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-xs font-sans font-bold text-[var(--ink)]">Pesanan &amp; Verifikasi WA</div>
-                    <div className="text-[10px] font-sans text-slate-400">Jadwal aktif &amp; konfirmasi WhatsApp</div>
-                  </div>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setUserDropdownOpen(false);
-                    navigate('/dashboard/profil');
-                  }}
-                  className="w-full text-left p-2.5 rounded-xl flex items-center gap-3 transition-colors hover:bg-emerald-50 group cursor-pointer"
-                >
-                  <div className="w-8 h-8 rounded-lg bg-slate-100 group-hover:bg-[#12A150] text-slate-700 group-hover:text-white flex items-center justify-center shrink-0 transition-colors">
-                    <User className="w-4 h-4" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-xs font-sans font-bold text-[var(--ink)]">Profil &amp; Identitas</div>
-                    <div className="text-[10px] font-sans text-slate-400">KTM / KTA &amp; data kontak</div>
-                  </div>
-                </button>
+                {/* Navigation Links (Menyesuaikan Peran) */}
+                {(role === 'superadmin'
+                  ? [
+                      { path: '/superadmin', icon: LayoutDashboard, title: 'Ringkasan Sistem', desc: 'Statistik & status operasional' },
+                      { path: '/superadmin/lapangan', icon: ShieldCheck, title: 'Edit Harga & Diskon', desc: 'Tarif, jam sesi, diskon & QRIS' },
+                      { path: '/superadmin/laporan', icon: CalendarCheck, title: 'Laporan Keuangan', desc: 'Rekap pendapatan & cetak PDF' },
+                      { path: '/admin/profil', icon: User, title: 'Profil & Kata Sandi', desc: 'Data kontak & ubah sandi' }
+                    ]
+                  : role === 'admin'
+                    ? [
+                        { path: '/admin', icon: LayoutDashboard, title: 'Ringkasan Admin', desc: 'Pantau reservasi harian' },
+                        { path: '/admin/reservasi', icon: CalendarCheck, title: 'Kelola Reservasi', desc: 'Verifikasi bukti bayar & jadwal' },
+                        { path: '/admin/verifikasi-scan', icon: ShieldCheck, title: 'Scan QR & Pelunasan', desc: 'Check-in & pelunasan di lapangan' },
+                        { path: '/admin/profil', icon: User, title: 'Profil Admin', desc: 'Data kontak & ubah sandi' }
+                      ]
+                    : [
+                        { path: '/dashboard', icon: LayoutDashboard, title: 'Dashboard Utama', desc: 'Ringkasan status akun' },
+                        { path: '/dashboard/booking', icon: CalendarPlus, title: 'Pesan Lapangan Baru', desc: 'Pilih kalender & reservasi online' },
+                        { path: '/dashboard/bookings', icon: CalendarCheck, title: 'Pesanan & Verifikasi WA', desc: 'Jadwal aktif & konfirmasi WhatsApp' },
+                        { path: '/dashboard/profil', icon: User, title: 'Profil & Identitas', desc: 'Data akun & kontak' }
+                      ]
+                ).map((item) => {
+                  const ItemIcon = item.icon;
+                  return (
+                    <button
+                      key={item.path}
+                      type="button"
+                      onClick={() => {
+                        setUserDropdownOpen(false);
+                        navigate(item.path);
+                      }}
+                      className="w-full text-left p-2.5 rounded-xl flex items-center gap-3 transition-colors hover:bg-emerald-50 group cursor-pointer"
+                    >
+                      <div className="w-8 h-8 rounded-lg bg-slate-100 group-hover:bg-[#12A150] text-slate-700 group-hover:text-white flex items-center justify-center shrink-0 transition-colors">
+                        <ItemIcon className="w-4 h-4" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="text-xs font-sans font-bold text-[var(--ink)]">{item.title}</div>
+                        <div className="text-[10px] font-sans text-slate-400">{item.desc}</div>
+                      </div>
+                    </button>
+                  );
+                })}
 
                 <div className="border-t border-slate-100 my-1" />
 

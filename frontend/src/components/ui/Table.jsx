@@ -45,10 +45,10 @@ export function Table({
 
   return (
     <div className={`w-full overflow-hidden rounded-2xl border border-emerald-950/10 bg-white shadow-sm ${className}`}>
-      {/* Desktop Table View */}
-      <div className="hidden md:block overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-[#F8FAF9] border-b border-emerald-950/10 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+      {/* Unified Responsive Table View (Sama rapi antara Desktop & Mobile) */}
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[640px] text-left text-xs sm:text-sm">
+          <thead className="bg-[#F8FAF9] border-b border-emerald-950/10 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-500 whitespace-nowrap">
             <tr>
               {columns.map((col, idx) => {
                 const key = getColKey(col, idx);
@@ -57,7 +57,7 @@ export function Table({
                   <th
                     key={key}
                     onClick={() => col.sortable && onSort && onSort(key)}
-                    className={`py-3.5 px-4 select-none ${col.sortable ? 'cursor-pointer hover:text-emerald-700' : ''} ${col.headerClassName || ''}`}
+                    className={`py-3 px-3 sm:py-3.5 sm:px-4 select-none ${col.sortable ? 'cursor-pointer hover:text-emerald-700' : ''} ${col.headerClassName || ''}`}
                   >
                     <div className="flex items-center gap-1.5">
                       <span>{label}</span>
@@ -72,11 +72,10 @@ export function Table({
           </thead>
           <tbody className="divide-y divide-emerald-950/5 text-slate-800">
             {loading ? (
-              // Skeleton loading
               Array.from({ length: 5 }).map((_, i) => (
                 <tr key={i} className="animate-pulse">
                   {columns.map((c, cIdx) => (
-                    <td key={getColKey(c, cIdx)} className="py-4 px-4">
+                    <td key={getColKey(c, cIdx)} className="py-3.5 px-3 sm:py-4 sm:px-4">
                       <div className="h-4 bg-slate-100 rounded-md w-3/4" />
                     </td>
                   ))}
@@ -95,7 +94,7 @@ export function Table({
                   className="hover:bg-emerald-50/40 transition-colors"
                 >
                   {columns.map((col, cIdx) => (
-                    <td key={getColKey(col, cIdx)} className={`py-3.5 px-4 ${col.cellClassName || ''}`}>
+                    <td key={getColKey(col, cIdx)} className={`py-3 px-3 sm:py-3.5 sm:px-4 align-middle ${col.cellClassName || ''}`}>
                       {renderCellContent(col, row, cIdx)}
                     </td>
                   ))}
@@ -104,37 +103,6 @@ export function Table({
             )}
           </tbody>
         </table>
-      </div>
-
-      {/* Mobile Card View */}
-      <div className="block md:hidden divide-y divide-emerald-950/5">
-        {loading ? (
-          Array.from({ length: 3 }).map((_, i) => (
-            <div key={i} className="p-4 space-y-2 animate-pulse">
-              <div className="h-4 bg-slate-100 rounded w-1/2" />
-              <div className="h-3 bg-slate-50 rounded w-3/4" />
-            </div>
-          ))
-        ) : data.length === 0 ? (
-          <div className="p-8 text-center text-slate-400 text-xs font-medium">
-            {emptyMessage}
-          </div>
-        ) : (
-          data.map((row, idx) => (
-            <div key={row.id || idx} className="p-4 space-y-2.5 text-xs">
-              {columns.map((col, cIdx) => (
-                <div key={getColKey(col, cIdx)} className="flex justify-between items-center gap-2">
-                  <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wide">
-                    {getColLabel(col)}
-                  </span>
-                  <div className="text-right font-medium">
-                    {renderCellContent(col, row, cIdx)}
-                  </div>
-                </div>
-              ))}
-            </div>
-          ))
-        )}
       </div>
 
       {/* Pagination Bar */}

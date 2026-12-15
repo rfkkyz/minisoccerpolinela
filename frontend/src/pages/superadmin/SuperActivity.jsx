@@ -37,17 +37,95 @@ export function SuperActivity() {
 
   const safeLogs = Array.isArray(logs) ? logs : [];
 
+  const STATUS_LABEL = {
+    pending_hold: 'Menunggu Verifikasi',
+    dp_paid_50: 'DP 50% Terkonfirmasi',
+    fully_paid: 'Lunas 100%',
+    expired_cancelled: 'Batal / Kedaluwarsa'
+  };
+
+  const ACTION_LABEL = {
+    LOGIN: 'Login Akun',
+    LOGIN_FAILED: 'Login Gagal',
+    SUSPICIOUS_BRUTE_FORCE_LOCKOUT: 'Kunci Akun 5x Gagal',
+    LOGOUT: 'Logout Akun',
+    REGISTER: 'Registrasi Akun',
+    UPDATE_PASSWORD: 'Ganti Kata Sandi',
+    RESET_PASSWORD_SELF: 'Reset Sandi Mandiri',
+    RESET_PASSWORD_ADMIN: 'Reset Sandi Admin',
+    BUAT_AKUN_ADMIN: 'Buat Akun Pengelola',
+    TRG_BOOKING_INSERT: 'Reservasi Baru (Sistem)',
+    TRG_BOOKING_UPDATE: 'Perubahan Reservasi',
+    TRG_FIELD_UPDATE: 'Perubahan Tarif / Lapangan',
+    UPDATE_FIELD_TARIFF: 'Ubah Tarif & Pengaturan',
+    CONFIRM_DP: 'Verifikasi DP 50%',
+    CONFIRM_PAYMENT: 'Verifikasi Lunas',
+    CANCEL_BOOKING: 'Pembatalan Reservasi',
+    MANUAL_BOOKING: 'Booking Langsung (Walk-In)',
+    BLOCK_SLOT: 'Blokir Slot Jadwal',
+    UNBLOCK_SLOT: 'Buka Blokir Slot'
+  };
+
+  const KEY_LABEL = {
+    email: 'Email',
+    role: 'Peran',
+    booking_code: 'Kode Booking',
+    booking_date: 'Tanggal Main',
+    payment_status: 'Status',
+    total_price: 'Total Tarif',
+    paid_amount: 'Nominal Dibayar',
+    reason: 'Alasan',
+    name: 'Nama',
+    failed_attempts: 'Jumlah Gagal',
+    locked_minutes: 'Durasi Kunci (Menit)'
+  };
+
+  const fmtRp = (v) => `Rp${Number(v || 0).toLocaleString('id-ID')}`;
+
   const formatLogDetail = (row) => {
     if (row.description) return row.description;
-    const raw = row.detail;
-    if (!raw) return '-';
-    if (typeof raw === 'string') return raw;
+    const d = (typeof row.detail === 'object' && row.detail) ? row.detail : {};
+    const oldV = (typeof row.old_values === 'object' && row.old_values) ? row.old_values : {};
+    const newV = (typeof row.new_values === 'object' && row.new_values) ? row.new_values : {};
+    const act = String(row.action || '').toUpperCase();
+
+    if (act === 'TRG_BOOKING_INSERT') {
+      return `Reservasi baru ${newV.booking_code || row.entity_id || ''} dicatat untuk tanggal ${newV.booking_date || '-'} dengan status ${STATUS_LABEL[newV.payment_status] || newV.payment_status || '-'} (Total ${fmtRp(newV.total_price)}, dibayar ${fmtRp(newV.paid_amount)}).`;
+    }
+    if (act === 'TRG_BOOKING_UPDATE') {
+      const kode = d.booking_code || row.entity_id || '';
+      const fromSt = STATUS_LABEL[oldV.payment_status] || oldV.payment_status || '-';
+      const toSt = STATUS_LABEL[newV.payment_status] || newV.payment_status || '-';
+      return `Reservasi ${kode} diperbarui: status dari "${fromSt}" menjadi "${toSt}", nominal terbayar ${fmtRp(newV.paid_amount)}.`;
+    }
+    if (act === 'TRG_FIELD_UPDATE' || act === 'UPDATE_FIELD_TARIFF') {
+      return `Pengaturan tarif sewa, jam sesi, atau versi harga lapangan diperbarui menjadi Versi #${newV.version_no || d.version_no || '-'}.`;
+    }
+    if (act === 'RESET_PASSWORD_ADMIN') {
+      return `Super Admin mengatur ulang kata sandi sementara untuk akun ${d.email || 'admin'} (Admin wajib mengganti sandi saat login berikutnya).`;
+    }
+    if (act === 'BUAT_AKUN_ADMIN') {
+      return `Super Admin membuat akun pengelola baru (${d.email || '-'}) dengan peran ${d.role || 'admin'}.`;
+    }
+    if (act === 'SUSPICIOUS_BRUTE_FORCE_LOCKOUT') {
+      return `Keamanan: Akun dikunci sementara selama ${d.locked_minutes || 15} menit karena ${d.failed_attempts || 5} kali percobaan masuk gagal berturut-turut.`;
+    }
+    if (act === 'REGISTER') {
+      return `Pendaftaran akun civitas baru atas nama ${d.name || '-'} (${d.email || '-'}) dengan verifikasi OTP email kampus.`;
+    }
+    if (act === 'UPDATE_PASSWORD' || act === 'RESET_PASSWORD_SELF') {
+      return `Kata sandi akun ${d.email ? `(${d.email}) ` : ''}berhasil diperbarui.`;
+    }
+
+    if (!row.detail) return ACTION_LABEL[act] || '-';
+    if (typeof row.detail === 'string') return row.detail;
     try {
-      return Object.entries(raw)
-        .map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`)
-        .join(' · ');
+      return Object.entries(d)
+        .filter(([k]) => k !== 'source')
+        .map(([k, v]) => `${KEY_LABEL[k] || k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`)
+        .join(' | ');
     } catch {
-      return JSON.stringify(raw);
+      return String(row.action || '-');
     }
   };
 
@@ -98,8 +176,8 @@ export function SuperActivity() {
       header: 'AKSI',
       accessor: 'action',
       render: (row) => (
-        <span className="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold uppercase bg-slate-900 text-[var(--accent)]">
-          {row.action}
+        <span className="px-2.5 py-1 rounded-full text-[10px] font-sans font-bold uppercase bg-slate-900 text-[var(--accent)] whitespace-nowrap">
+          {ACTION_LABEL[row.action] || row.action}
         </span>
       ),
     },
@@ -107,7 +185,7 @@ export function SuperActivity() {
       header: 'ENTITAS',
       accessor: 'entity_type',
       render: (row) => (
-        <span className="text-xs font-mono uppercase text-slate-600">
+        <span className="text-xs font-mono uppercase text-slate-600 whitespace-nowrap">
           {row.entity_type || '-'}
         </span>
       ),
@@ -116,7 +194,7 @@ export function SuperActivity() {
       header: 'DESKRIPSI TINDAKAN',
       accessor: 'detail',
       render: (row) => (
-        <span className="text-xs font-mono text-[var(--text)] break-all line-clamp-2 max-w-md">
+        <span className="text-xs font-sans text-[var(--text)] leading-relaxed block min-w-[260px] max-w-lg">
           {formatLogDetail(row)}
         </span>
       ),
