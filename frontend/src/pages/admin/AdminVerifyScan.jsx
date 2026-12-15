@@ -309,13 +309,13 @@ export function AdminVerifyScan() {
     <DashboardLayout
       role={isSuper ? 'superadmin' : 'admin'}
       menuItems={isSuper ? superMenuItems : adminMenuItems}
-      title="Scan QR & Pelunasan Lapangan"
+      title="Scan QR, Pelunasan & Check-In"
       user={user}
     >
       <PageHeader
-        title="Scan QR & Pelunasan"
-        highlightWord="Pelunasan"
-        subtitle="Scan QR struk untuk cek tim, verifikasi pelunasan, & kirim struk lunas ke WA."
+        title="Scan QR, Pelunasan & Check-In"
+        highlightWord="Check-In"
+        subtitle="Scan QR struk untuk cek keaslian tiket & tim, pelunasan DP 50%, serta Check-In masuk lapangan."
         breadcrumbs={[
           { label: 'BERANDA', path: '/' },
           { label: isSuper ? 'SUPER ADMIN' : 'ADMIN', path: isSuper ? '/superadmin' : '/admin' },
@@ -611,26 +611,31 @@ export function AdminVerifyScan() {
                 )}
 
                 {isLunas && !booking.is_checked_in && (
-                  booking.is_today === false ? (
-                    <div className="p-3.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-600 text-xs font-semibold flex items-center gap-2">
-                      <Clock className="w-4 h-4 text-slate-500 shrink-0" />
-                      <span>
-                        {booking.is_future
-                          ? `Tombol Check-In akan aktif pada hari bermain (${formatDateIndo(booking.booking_date)}).`
-                          : `Jadwal bermain (${formatDateIndo(booking.booking_date)}) telah lewat.`}
-                      </span>
+                  <div className="space-y-2.5">
+                    <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium leading-relaxed">
+                      Pembayaran sudah <strong>Lunas 100%</strong> saat reservasi (tidak ada sisa tagihan). Fungsi QR di sini untuk validasi keaslian struk, pengecekan data tim, dan Check-In masuk lapangan.
                     </div>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={settling}
-                      onClick={() => handleSettleAndCheckIn(false)}
-                      className="w-full py-3 px-4 rounded-xl bg-[#0E3A32] hover:bg-[#092923] text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
-                    >
-                      <ShieldCheck className="w-4 h-4 text-[#34D399]" />
-                      <span>Konfirmasi Check-In Masuk Lapangan</span>
-                    </button>
-                  )
+                    {booking.is_today === false ? (
+                      <div className="p-3.5 rounded-xl bg-slate-100 border border-slate-200 text-slate-600 text-xs font-semibold flex items-center gap-2">
+                        <Clock className="w-4 h-4 text-slate-500 shrink-0" />
+                        <span>
+                          {booking.is_future
+                            ? `Tombol Check-In akan aktif pada hari bermain (${formatDateIndo(booking.booking_date)}).`
+                            : `Jadwal bermain (${formatDateIndo(booking.booking_date)}) telah lewat.`}
+                        </span>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={settling}
+                        onClick={() => handleSettleAndCheckIn(false)}
+                        className="w-full py-3 px-4 rounded-xl bg-[#0E3A32] hover:bg-[#092923] text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        <ShieldCheck className="w-4 h-4 text-[#34D399]" />
+                        <span>Konfirmasi Check-In Masuk Lapangan</span>
+                      </button>
+                    )}
+                  </div>
                 )}
 
                 {booking.is_checked_in && (

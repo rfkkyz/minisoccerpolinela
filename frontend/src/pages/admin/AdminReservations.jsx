@@ -549,7 +549,7 @@ export function AdminReservations() {
                   to={`/admin/verifikasi-scan/${selectedBooking.booking_code}`}
                   className="inline-flex items-center justify-center py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] uppercase tracking-wide transition-colors"
                 >
-                  Scan QR &amp; Pelunasan →
+                  Scan QR &amp; Check-In →
                 </Link>
                 {selectedBooking.payment_status !== 'expired_cancelled' && !selectedBooking.is_checked_in && (
                   <button
@@ -679,64 +679,102 @@ export function AdminReservations() {
                 </div>
               ) : (
                 <>
-                  <span className="text-slate-400 uppercase font-semibold block mb-1">
-                    AKSI VERIFIKASI (OTOMATIS BUKA WA PEMESAN):
-                  </span>
+                  {selectedBooking.payment_status === 'pending_hold' ? (
+                    <>
+                      <span className="text-slate-400 uppercase font-semibold block mb-1">
+                        AKSI VERIFIKASI AWAL (OTOMATIS BUKA WA PEMESAN):
+                      </span>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <button
-                      onClick={handleConfirmDp}
-                      disabled={actionLoading || selectedBooking.payment_status === 'dp_paid_50' || selectedBooking.payment_status === 'fully_paid'}
-                      className="btn-liquid-primary py-2.5 px-3 rounded-xl font-bold uppercase cursor-pointer disabled:opacity-50"
-                    >
-                      Konfirmasi DP 50% &amp; WA
-                    </button>
-
-                    <button
-                      onClick={() => handleConfirmFull()}
-                      disabled={actionLoading || selectedBooking.payment_status === 'fully_paid'}
-                      className="py-2.5 px-3 rounded-xl bg-gradient-to-b from-[#132A20]/95 via-[#0A1A14]/95 to-[#05100C] text-white border border-white/20 shadow-[0_8px_25px_rgba(0,0,0,0.35),inset_0_1.5px_2px_rgba(255,255,255,0.3)] hover:border-emerald-400/40 hover:shadow-[0_12px_32px_rgba(18,161,80,0.25)] font-bold uppercase transition-all cursor-pointer disabled:opacity-50"
-                    >
-                      Konfirmasi Lunas 100% &amp; WA
-                    </button>
-                  </div>
-
-                  {/* Reject Proof Input */}
-                  {showRejectInput ? (
-                    <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-2 mt-2">
-                      <input
-                        type="text"
-                        placeholder="Alasan penolakan bukti pembayaran QRIS..."
-                        value={rejectReason}
-                        onChange={(e) => setRejectReason(e.target.value)}
-                        className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-mono"
-                      />
-                      <div className="flex justify-end gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <button
-                          onClick={() => setShowRejectInput(false)}
-                          className="px-3 py-1 rounded text-xs text-slate-500 cursor-pointer"
-                        >
-                          Batal
-                        </button>
-                        <button
-                          onClick={handleRejectProof}
+                          onClick={handleConfirmDp}
                           disabled={actionLoading}
-                          className="px-3 py-1 rounded bg-amber-600 text-white font-bold cursor-pointer"
+                          className="btn-liquid-primary py-2.5 px-3 rounded-xl font-bold uppercase cursor-pointer disabled:opacity-50"
                         >
-                          Kirim Tolak Bukti
+                          Konfirmasi DP 50% &amp; WA
+                        </button>
+
+                        <button
+                          onClick={() => handleConfirmFull()}
+                          disabled={actionLoading}
+                          className="py-2.5 px-3 rounded-xl bg-gradient-to-b from-[#132A20]/95 via-[#0A1A14]/95 to-[#05100C] text-white border border-white/20 shadow-[0_8px_25px_rgba(0,0,0,0.35),inset_0_1.5px_2px_rgba(255,255,255,0.3)] hover:border-emerald-400/40 hover:shadow-[0_12px_32px_rgba(18,161,80,0.25)] font-bold uppercase transition-all cursor-pointer disabled:opacity-50"
+                        >
+                          Konfirmasi Lunas 100% &amp; WA
                         </button>
                       </div>
+
+                      {/* Reject Proof Input */}
+                      {showRejectInput ? (
+                        <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 space-y-2 mt-2">
+                          <input
+                            type="text"
+                            placeholder="Alasan penolakan bukti pembayaran QRIS..."
+                            value={rejectReason}
+                            onChange={(e) => setRejectReason(e.target.value)}
+                            className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-mono"
+                          />
+                          <div className="flex justify-end gap-2">
+                            <button
+                              onClick={() => setShowRejectInput(false)}
+                              className="px-3 py-1 rounded text-xs text-slate-500 cursor-pointer"
+                            >
+                              Batal
+                            </button>
+                            <button
+                              onClick={handleRejectProof}
+                              disabled={actionLoading}
+                              className="px-3 py-1 rounded bg-amber-600 text-white font-bold cursor-pointer"
+                            >
+                              Kirim Tolak Bukti
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => {
+                            setShowRejectInput(true);
+                            setShowCancelInput(false);
+                          }}
+                          className="w-full py-2 px-3 rounded-xl border border-amber-300 text-amber-700 hover:bg-amber-50 font-bold uppercase cursor-pointer"
+                        >
+                          Tolak Bukti QRIS (Minta Upload Ulang)
+                        </button>
+                      )}
+                    </>
+                  ) : selectedBooking.payment_status === 'dp_paid_50' ? (
+                    <div className="p-3.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 space-y-2">
+                      <div className="font-bold text-xs uppercase tracking-wide">
+                        Pembayaran Awal DP 50% Terkonfirmasi
+                      </div>
+                      <p className="text-[11px] font-sans text-sky-800 leading-relaxed">
+                        Pelunasan sisa 50% (Tunai di lapangan atau QRIS) dan Check-In tim dilakukan melalui menu <strong>Scan QR &amp; Check-In</strong> agar tercatat rapi beserta verifikasi tiket.
+                      </p>
+                      <Link
+                        to={`/admin/verifikasi-scan/${selectedBooking.booking_code}`}
+                        className="inline-flex items-center justify-center w-full py-2.5 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-bold text-[11px] uppercase tracking-wide transition-colors"
+                      >
+                        Buka Scan QR untuk Pelunasan &amp; Check-In →
+                      </Link>
                     </div>
                   ) : (
-                    <button
-                      onClick={() => {
-                        setShowRejectInput(true);
-                        setShowCancelInput(false);
-                      }}
-                      className="w-full py-2 px-3 rounded-xl border border-amber-300 text-amber-700 hover:bg-amber-50 font-bold uppercase cursor-pointer"
-                    >
-                      Tolak Bukti QRIS (Minta Upload Ulang)
-                    </button>
+                    <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 space-y-2">
+                      <div className="font-bold text-xs uppercase tracking-wide">
+                        Pembayaran Sudah Lunas 100%
+                      </div>
+                      <p className="text-[11px] font-sans text-emerald-800 leading-relaxed">
+                        {selectedBooking.is_checked_in
+                          ? 'Penyewa sudah lunas dan telah melakukan Check-In masuk lapangan.'
+                          : 'Tidak ada sisa tagihan. Saat penyewa tiba di hari main, pindai QR struk melalui menu Scan QR untuk validasi tim dan Check-In.'}
+                      </p>
+                      {!selectedBooking.is_checked_in && (
+                        <Link
+                          to={`/admin/verifikasi-scan/${selectedBooking.booking_code}`}
+                          className="inline-flex items-center justify-center w-full py-2.5 px-3 rounded-xl bg-[#0F7D55] hover:bg-[#0B6644] text-white font-bold text-[11px] uppercase tracking-wide transition-colors"
+                        >
+                          Buka Scan QR untuk Check-In Lapangan →
+                        </Link>
+                      )}
+                    </div>
                   )}
 
                   {/* Cancel Booking Input (blocked once ticket has checked in) */}
