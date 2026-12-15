@@ -79,8 +79,8 @@ SELECT
   m.`hours_total`,
   m.`revenue`,
   SUM(m.`revenue`) OVER (PARTITION BY m.`tariff_tier` ORDER BY m.`period_month` ASC) AS running_total_revenue,
-  LAG(m.`revenue`, 1, 0) OVER (PARTITION BY m.`tariff_tier` ORDER BY m.`period_month` ASC) AS prev_month_revenue,
-  m.`revenue` - LAG(m.`revenue`, 1, 0) OVER (PARTITION BY m.`tariff_tier` ORDER BY m.`period_month` ASC) AS revenue_diff,
+  COALESCE(LAG(m.`revenue`, 1) OVER (PARTITION BY m.`tariff_tier` ORDER BY m.`period_month` ASC), 0) AS prev_month_revenue,
+  m.`revenue` - COALESCE(LAG(m.`revenue`, 1) OVER (PARTITION BY m.`tariff_tier` ORDER BY m.`period_month` ASC), 0) AS revenue_diff,
   RANK() OVER (PARTITION BY m.`period_month` ORDER BY m.`revenue` DESC) AS tier_rank_in_month
 FROM (
   SELECT
