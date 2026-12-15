@@ -12,6 +12,11 @@ const aiRoutes = require('./aiRoutes');
 
 const publicController = require('../controllers/publicController');
 const authController = require('../controllers/authController');
+const { openApiSpec, renderApiDocsHtml } = require('../config/openapiSpec');
+
+// OpenAPI 3.0 Docs under /api/docs & /api/docs.json (kompatibel penuh dengan reverse proxy Nginx /api/)
+router.get('/docs.json', (req, res) => res.json(openApiSpec));
+router.get('/docs', (req, res) => res.type('html').send(renderApiDocsHtml()));
 
 // Health Check
 router.get('/health', (req, res) => {

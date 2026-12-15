@@ -203,7 +203,7 @@ export function SuperEnterpriseHub() {
     } catch (e) { flash(e?.response?.data?.message || 'Gagal memproses persetujuan AI.', true); }
   };
 
-  const apiDocsUrl = `${(import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/api\/?$/, '')}/api-docs`;
+  const apiDocsUrl = `${(import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/+$/, '')}/docs`;
 
   return (
     <DashboardLayout role="superadmin" menuItems={superMenuItems}>

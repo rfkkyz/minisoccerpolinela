@@ -56,7 +56,7 @@ function renderApiDocsHtml() {
 <body>
   <div class="wrap">
     <h1>Dokumentasi API Mini Soccer Polinela (OpenAPI 3.0)</h1>
-    <p>Mendukung versi <code>/api/v1</code> dan <code>/api/v2</code> secara berdampingan. Spesifikasi mesin tersedia di <a href="/api-docs.json"><code>/api-docs.json</code></a>.</p>
+    <p>Mendukung versi <code>/api/v1</code> dan <code>/api/v2</code> secara berdampingan. Spesifikasi mesin tersedia di <a href="/api/docs.json"><code>/api/docs.json</code></a>.</p>
     ${Object.entries(openApiSpec.paths).map(([p, methods]) => Object.entries(methods).map(([m, info]) => `
       <div class="ep">
         <span class="badge ${m.toUpperCase()}">${m.toUpperCase()}</span>
