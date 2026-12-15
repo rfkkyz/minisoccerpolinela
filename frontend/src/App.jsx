@@ -56,7 +56,6 @@ const SuperActivity = lazyWithRetry(() => import('./pages/superadmin/SuperActivi
 const SuperFields = lazyWithRetry(() => import('./pages/superadmin/SuperFields'));
 const SuperReports = lazyWithRetry(() => import('./pages/superadmin/SuperReports'));
 const SuperSettings = lazyWithRetry(() => import('./pages/superadmin/SuperSettings'));
-const SuperEnterpriseHub = lazyWithRetry(() => import('./pages/superadmin/SuperEnterpriseHub'));
 
 function PageLoader() {
   return (
@@ -373,14 +372,6 @@ export default function App() {
                 element={
                   <RoleGuard allowedRoles={['superadmin']}>
                     <SuperSettings />
-                  </RoleGuard>
-                }
-              />
-              <Route
-                path="/superadmin/enterprise"
-                element={
-                  <RoleGuard allowedRoles={['superadmin']}>
-                    <SuperEnterpriseHub />
                   </RoleGuard>
                 }
               />

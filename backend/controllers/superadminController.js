@@ -727,6 +727,8 @@ async function getReports(req, res, next) {
 
     const paidBookings = bookings.filter(b => ['dp_paid_50', 'fully_paid'].includes(b.payment_status));
     const revenueTotal = paidBookings.reduce((sum, b) => sum + parseFloat(b.paid_amount || 0), 0);
+    const totalBillable = paidBookings.reduce((sum, b) => sum + parseFloat(b.total_price || 0), 0);
+    const totalReceivable = Math.max(0, totalBillable - revenueTotal);
     const totalHours = paidBookings.reduce((sum, b) => sum + (parseInt(b.hours_count, 10) || Math.max(1, (b.end_hour - b.start_hour) || 1)), 0);
     const avgDuration = paidBookings.length > 0 ? Number((totalHours / paidBookings.length).toFixed(1)) : 0;
 
@@ -734,6 +736,9 @@ async function getReports(req, res, next) {
     const byTariff = { umum: 0, mahasiswa: 0, karyawan: 0 };
     const byField = {};
     const fieldRevenueMap = {};
+    const dailyMap = {};
+    const weeklyMap = {};
+    const monthlyMap = {};
     const catMap = {
       mahasiswa: { category: 'Mahasiswa', count: 0, revenue: 0, hours: 0 },
       karyawan: { category: 'Karyawan', count: 0, revenue: 0, hours: 0 },
@@ -748,6 +753,17 @@ async function getReports(req, res, next) {
       cash: { method: 'Tunai (Cash)', count: 0, revenue: 0 }
     };
 
+    const getWeekBucket = (dateStr) => {
+      const d = new Date(`${dateStr}T00:00:00Z`);
+      if (Number.isNaN(d.getTime())) return { key: String(dateStr).slice(0, 7), label: String(dateStr) };
+      const dayOfMonth = d.getUTCDate();
+      const weekInMonth = Math.ceil(dayOfMonth / 7);
+      const ym = String(dateStr).slice(0, 7);
+      return { key: `${ym}-W${weekInMonth}`, label: `Mg ${weekInMonth} (${ym})` };
+    };
+
+    const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
     bookings.forEach(b => {
       byStatus[b.payment_status] = (byStatus[b.payment_status] || 0) + 1;
       const tier = (b.tariff_tier || 'umum').toLowerCase();
@@ -758,6 +774,27 @@ async function getReports(req, res, next) {
       if (['dp_paid_50', 'fully_paid'].includes(b.payment_status)) {
         const rev = parseFloat(b.paid_amount || 0);
         const hrs = parseInt(b.hours_count, 10) || Math.max(1, (b.end_hour - b.start_hour) || 1);
+        const dateStr = String(b.booking_date || '').slice(0, 10);
+        const ym = dateStr.slice(0, 7);
+        const mIdx = Math.max(0, Math.min(11, parseInt(ym.slice(5, 7), 10) - 1));
+        const mLabel = `${MONTH_SHORT[mIdx]} ${ym.slice(0, 4)}`;
+        const wb = getWeekBucket(dateStr);
+
+        if (!dailyMap[dateStr]) dailyMap[dateStr] = { key: dateStr, label: dateStr.slice(5), revenue: 0, bookings: 0, hours: 0 };
+        dailyMap[dateStr].revenue += rev;
+        dailyMap[dateStr].bookings += 1;
+        dailyMap[dateStr].hours += hrs;
+
+        if (!weeklyMap[wb.key]) weeklyMap[wb.key] = { key: wb.key, label: wb.label, revenue: 0, bookings: 0, hours: 0 };
+        weeklyMap[wb.key].revenue += rev;
+        weeklyMap[wb.key].bookings += 1;
+        weeklyMap[wb.key].hours += hrs;
+
+        if (!monthlyMap[ym]) monthlyMap[ym] = { key: ym, label: mLabel, revenue: 0, bookings: 0, hours: 0 };
+        monthlyMap[ym].revenue += rev;
+        monthlyMap[ym].bookings += 1;
+        monthlyMap[ym].hours += hrs;
+
         fieldRevenueMap[fn] = (fieldRevenueMap[fn] || 0) + rev;
         if (catMap[tier]) {
           catMap[tier].count += 1;
@@ -780,8 +817,31 @@ async function getReports(req, res, next) {
       }
     });
 
+    // Rekap tahunan lintas seluruh data agar diagram per tahun selalu tersedia
+    const allPaidForYears = await Booking.findAll({
+      where: { payment_status: { [Op.in]: ['dp_paid_50', 'fully_paid'] } },
+      attributes: ['booking_date', 'paid_amount', 'hours_count', 'start_hour', 'end_hour']
+    });
+    const yearlyMap = {};
+    allPaidForYears.forEach((b) => {
+      const yr = String(b.booking_date || '').slice(0, 4);
+      if (!yr) return;
+      if (!yearlyMap[yr]) yearlyMap[yr] = { key: yr, label: yr, revenue: 0, bookings: 0, hours: 0 };
+      yearlyMap[yr].revenue += parseFloat(b.paid_amount || 0);
+      yearlyMap[yr].bookings += 1;
+      yearlyMap[yr].hours += parseInt(b.hours_count, 10) || Math.max(1, (b.end_hour - b.start_hour) || 1);
+    });
+
+    const dailySeries = Object.values(dailyMap).sort((a, b) => a.key.localeCompare(b.key));
+    const weeklySeries = Object.values(weeklyMap).sort((a, b) => a.key.localeCompare(b.key));
+    const monthlySeries = Object.values(monthlyMap).sort((a, b) => a.key.localeCompare(b.key));
+    const yearlySeries = Object.values(yearlyMap).sort((a, b) => a.key.localeCompare(b.key));
+
     const breakdownByField = Object.entries(fieldRevenueMap).map(([name, total]) => ({ name, total, value: total }));
-    const breakdownByCategory = [catMap.mahasiswa, catMap.karyawan, catMap.umum];
+    const breakdownByCategory = [catMap.mahasiswa, catMap.karyawan, catMap.umum].map((c) => ({
+      ...c,
+      share_pct: paidBookings.length > 0 ? Number(((c.count / paidBookings.length) * 100).toFixed(1)) : 0
+    }));
     const breakdownByChannel = [channelMap.online, channelMap.walkin];
     const breakdownByMethod = [methodMap.qris, methodMap.cash];
 
@@ -814,9 +874,15 @@ async function getReports(req, res, next) {
       data: {
         period: { from: start, to: end },
         total_revenue: revenueTotal,
+        total_billable: totalBillable,
+        total_receivable: totalReceivable,
         total_bookings: paidBookings.length,
         total_hours: totalHours,
         avg_duration: avgDuration,
+        daily_series: dailySeries,
+        weekly_series: weeklySeries,
+        monthly_series: monthlySeries,
+        yearly_series: yearlySeries,
         breakdown_by_field: breakdownByField,
         breakdown_by_category: breakdownByCategory,
         breakdown_by_channel: breakdownByChannel,

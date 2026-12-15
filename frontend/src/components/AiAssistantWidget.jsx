@@ -53,7 +53,7 @@ export function AiAssistantWidget() {
   };
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 font-sans">
+    <div className="fixed bottom-5 right-5 z-50 font-sans print:hidden">
       {!open ? (
         <button
           type="button"
