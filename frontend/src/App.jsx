@@ -35,7 +35,6 @@ const UserBookingWizard = lazyWithRetry(() => import('./pages/user/UserBookingWi
 const UserBookings = lazyWithRetry(() => import('./pages/user/UserBookings'));
 const UserHistory = lazyWithRetry(() => import('./pages/user/UserHistory'));
 const UserProfile = lazyWithRetry(() => import('./pages/user/UserProfile'));
-const UserSecurityPrivacy = lazyWithRetry(() => import('./pages/user/UserSecurityPrivacy'));
 
 // 3. HALAMAN 3: ADMIN DASHBOARD (Lazy-loaded)
 const AdminSummary = lazyWithRetry(() => import('./pages/admin/AdminSummary'));
@@ -176,14 +175,6 @@ export default function App() {
                 path="/dashboard/profile"
                 element={<Navigate to="/dashboard/profil" replace />}
               />
-              <Route
-                path="/dashboard/keamanan"
-                element={
-                  <RoleGuard allowedRoles={['user']}>
-                    <UserSecurityPrivacy roleMode="user" />
-                  </RoleGuard>
-                }
-              />
 
               {/* ======================================================== */}
               {/* 3. HALAMAN 3: ADMIN DASHBOARD (/admin/*)                 */}
@@ -285,14 +276,6 @@ export default function App() {
               <Route
                 path="/admin/profile"
                 element={<Navigate to="/admin/profil" replace />}
-              />
-              <Route
-                path="/admin/keamanan"
-                element={
-                  <RoleGuard allowedRoles={['admin', 'superadmin']}>
-                    <UserSecurityPrivacy roleMode="admin" />
-                  </RoleGuard>
-                }
               />
 
               {/* ======================================================== */}
