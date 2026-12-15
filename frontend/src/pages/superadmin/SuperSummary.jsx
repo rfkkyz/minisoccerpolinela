@@ -92,8 +92,8 @@ export function SuperSummary() {
                 <Database className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2]" />
               </div>
               <div className="min-w-0">
-                <div className="text-slate-400 font-sans font-bold text-[9px] sm:text-[10px] uppercase tracking-wider truncate">PENYIMPANAN DATA</div>
-                <div className="font-sans font-bold text-xs sm:text-sm text-[var(--ink)] truncate">Terhubung Normal</div>
+                <div className="text-slate-400 font-sans font-bold text-[9px] sm:text-[10px] uppercase tracking-wider leading-tight">PENYIMPANAN DATA</div>
+                <div className="font-sans font-bold text-xs sm:text-sm text-[var(--ink)] leading-snug break-words">Terhubung Normal</div>
               </div>
             </div>
 
@@ -102,8 +102,8 @@ export function SuperSummary() {
                 <ShieldCheck className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2]" />
               </div>
               <div className="min-w-0">
-                <div className="text-slate-400 font-sans font-bold text-[9px] sm:text-[10px] uppercase tracking-wider truncate">SISTEM RESERVASI</div>
-                <div className="font-sans font-bold text-xs sm:text-sm text-[var(--ink)] truncate">Anti-Bentrok Aktif</div>
+                <div className="text-slate-400 font-sans font-bold text-[9px] sm:text-[10px] uppercase tracking-wider leading-tight">SISTEM RESERVASI</div>
+                <div className="font-sans font-bold text-xs sm:text-sm text-[var(--ink)] leading-snug break-words">Anti-Bentrok Aktif</div>
               </div>
             </div>
 
@@ -112,8 +112,8 @@ export function SuperSummary() {
                 <Server className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2]" />
               </div>
               <div className="min-w-0">
-                <div className="text-slate-400 font-sans font-bold text-[9px] sm:text-[10px] uppercase tracking-wider truncate">LAYANAN WEB</div>
-                <div className="font-sans font-bold text-xs sm:text-sm text-[var(--ink)] truncate">Online 24 Jam</div>
+                <div className="text-slate-400 font-sans font-bold text-[9px] sm:text-[10px] uppercase tracking-wider leading-tight">LAYANAN WEB</div>
+                <div className="font-sans font-bold text-xs sm:text-sm text-[var(--ink)] leading-snug break-words">Online 24 Jam</div>
               </div>
             </div>
 
@@ -122,8 +122,8 @@ export function SuperSummary() {
                 <ShieldCheck className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2]" />
               </div>
               <div className="min-w-0">
-                <div className="text-slate-400 font-sans font-bold text-[9px] sm:text-[10px] uppercase tracking-wider truncate">ZONA WAKTU</div>
-                <div className="font-sans font-bold text-xs sm:text-sm text-[var(--ink)] truncate">WIB (Lampung)</div>
+                <div className="text-slate-400 font-sans font-bold text-[9px] sm:text-[10px] uppercase tracking-wider leading-tight">ZONA WAKTU</div>
+                <div className="font-sans font-bold text-xs sm:text-sm text-[var(--ink)] leading-snug break-words">WIB (Lampung)</div>
               </div>
             </div>
 

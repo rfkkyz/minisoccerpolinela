@@ -3,7 +3,6 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { AuthGuard, RoleGuard } from './routes/Guards';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { AiAssistantWidget } from './components/AiAssistantWidget';
 
 // Helper: auto-reload once if a lazy-loaded chunk fails after a fresh deployment
 function lazyWithRetry(factory) {
@@ -379,7 +378,6 @@ export default function App() {
               {/* Catch-all 404 */}
               <Route path="*" element={<NotFoundPage />} />
             </Routes>
-            <AiAssistantWidget />
           </Suspense>
         </BrowserRouter>
       </AuthProvider>

@@ -10,6 +10,7 @@ export function TiltCard({
   className,
   style,
   children,
+  ...props
 }) {
   const cardRef = useRef(null);
   const [transform, setTransform] = useState(
@@ -56,6 +57,7 @@ export function TiltCard({
       onPointerEnter={handlePointerEnter}
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
+      {...props}
       className={cn("will-change-transform relative overflow-hidden", className)}
       style={{
         transform,
