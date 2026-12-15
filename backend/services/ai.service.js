@@ -322,18 +322,18 @@ function validateReadOnlySql(sqlText) {
 function buildSqlFromNaturalLanguage(question) {
   const q = String(question || '').toLowerCase();
   if (/pendapatan|omzet|pemasukan|total.*bayar|uang/.test(q) && /kategori|mahasiswa|karyawan|umum/.test(q)) {
-    return 'SELECT customer_category, COUNT(*) AS jumlah_booking, SUM(paid_amount) AS total_dibayar FROM vw_ai_readonly GROUP BY customer_category ORDER BY total_dibayar DESC LIMIT 20';
+    return 'SELECT kategori_penyewa, COUNT(*) AS jumlah_booking, SUM(nominal_dibayar) AS total_dibayar FROM vw_ai_readonly GROUP BY kategori_penyewa ORDER BY total_dibayar DESC LIMIT 20';
   }
   if (/pendapatan|omzet|pemasukan|bulan|tren/.test(q)) {
-    return 'SELECT booking_month, COUNT(*) AS jumlah_transaksi, SUM(total_hours) AS total_jam, SUM(paid_amount) AS total_pendapatan FROM vw_ai_readonly GROUP BY booking_month ORDER BY booking_month DESC LIMIT 12';
+    return 'SELECT bulan, COUNT(*) AS jumlah_transaksi, SUM(durasi_jam) AS total_jam, SUM(nominal_dibayar) AS total_pendapatan FROM vw_ai_readonly GROUP BY bulan ORDER BY bulan DESC LIMIT 12';
   }
   if (/status|lunas|dp|pending|batal/.test(q)) {
-    return 'SELECT payment_status, COUNT(*) AS jumlah_booking, SUM(total_price) AS nilai_tagihan, SUM(paid_amount) AS nilai_terbayar FROM vw_ai_readonly GROUP BY payment_status ORDER BY jumlah_booking DESC LIMIT 20';
+    return 'SELECT status_bayar, COUNT(*) AS jumlah_booking, SUM(total_harga) AS nilai_tagihan, SUM(nominal_dibayar) AS nilai_terbayar FROM vw_ai_readonly GROUP BY status_bayar ORDER BY jumlah_booking DESC LIMIT 20';
   }
   if (/walk.?in|langsung|manual|online/.test(q)) {
-    return 'SELECT is_manual, COUNT(*) AS jumlah_booking, SUM(paid_amount) AS total_dibayar FROM vw_ai_readonly GROUP BY is_manual LIMIT 10';
+    return 'SELECT apakah_walkin, COUNT(*) AS jumlah_booking, SUM(nominal_dibayar) AS total_dibayar FROM vw_ai_readonly GROUP BY apakah_walkin LIMIT 10';
   }
-  return 'SELECT booking_code, booking_date, start_hour, end_hour, customer_category, total_price, paid_amount, payment_status FROM vw_ai_readonly ORDER BY booking_date DESC LIMIT 20';
+  return 'SELECT booking_code, booking_date, jam_mulai, jam_selesai, kategori_penyewa, total_harga, nominal_dibayar, status_bayar FROM vw_ai_readonly ORDER BY booking_date DESC LIMIT 20';
 }
 
 async function runTextToSql({ question, customSql = null, user }) {
@@ -406,9 +406,9 @@ async function generateReportSummary({ periodMonth = null, user }) {
     const [rows] = await sequelize.query(`
       SELECT
         COUNT(*) AS total_bookings,
-        COALESCE(SUM(CASE WHEN payment_status IN ('dp_verified','lunas') THEN paid_amount ELSE 0 END), 0) AS total_revenue,
-        COALESCE(SUM(CASE WHEN payment_status IN ('dp_verified','lunas') THEN (end_hour - start_hour) ELSE 0 END), 0) AS total_hours,
-        SUM(CASE WHEN payment_status = 'lunas' THEN 1 ELSE 0 END) AS lunas_count
+        COALESCE(SUM(CASE WHEN payment_status IN ('dp_paid_50','fully_paid') THEN paid_amount ELSE 0 END), 0) AS total_revenue,
+        COALESCE(SUM(CASE WHEN payment_status IN ('dp_paid_50','fully_paid') THEN (end_hour - start_hour) ELSE 0 END), 0) AS total_hours,
+        SUM(CASE WHEN payment_status = 'fully_paid' THEN 1 ELSE 0 END) AS lunas_count
       FROM bookings
       WHERE deleted_at IS NULL AND DATE_FORMAT(booking_date, '%Y-%m') = ?
     `, { replacements: [month] });

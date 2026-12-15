@@ -178,7 +178,7 @@ async function main() {
       Number(counts.base_tables) === 15 && Number(counts.sql_views) >= 5,
       `tables=${counts.base_tables}, views=${counts.sql_views}`);
 
-    const [[fnTest]] = await sequelize.query("SELECT fn_validasi_identitas('24781023', 'mahasiswa') AS valid_npm, fn_validasi_identitas('abc', 'mahasiswa') AS invalid_npm");
+    const [[fnTest]] = await sequelize.query("SELECT fn_validasi_identitas('npm', '24781023') AS valid_npm, fn_validasi_identitas('npm', 'abc') AS invalid_npm");
     record('Database', 'Stored Function fn_validasi_identitas lulus uji positif & negatif (Fitur 70 & 163)',
       Number(fnTest.valid_npm) === 1 && Number(fnTest.invalid_npm) === 0);
 

@@ -25,6 +25,8 @@ ALTER TABLE `users`
 
 -- 2. Perluasan kolom pada `fields` (Soft Delete, Riwayat Versi, Promo Berperiode & Berkuota)
 ALTER TABLE `fields`
+  ADD COLUMN IF NOT EXISTS `nama` VARCHAR(100) NULL DEFAULT NULL,
+  ADD COLUMN IF NOT EXISTS `name` VARCHAR(150) NULL DEFAULT NULL,
   ADD COLUMN IF NOT EXISTS `version_no` INT NOT NULL DEFAULT 1,
   ADD COLUMN IF NOT EXISTS `version_history` JSON NULL DEFAULT NULL,
   ADD COLUMN IF NOT EXISTS `promo_start_date` DATE NULL DEFAULT NULL,
@@ -108,8 +110,7 @@ CREATE TABLE IF NOT EXISTS `rbac_access` (
   KEY `idx_rbac_parent` (`parent_code`),
   CONSTRAINT `fk_rbac_target_user` FOREIGN KEY (`target_user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_rbac_requested_by` FOREIGN KEY (`requested_by`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
-  CONSTRAINT `fk_rbac_approved_by` FOREIGN KEY (`approved_by`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
-  CONSTRAINT `chk_rbac_maker_checker` CHECK (`approved_by` IS NULL OR `requested_by` IS NULL OR `approved_by` <> `requested_by`)
+  CONSTRAINT `fk_rbac_approved_by` FOREIGN KEY (`approved_by`) REFERENCES `users` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ============================================================================

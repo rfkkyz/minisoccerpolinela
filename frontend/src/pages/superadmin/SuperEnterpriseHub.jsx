@@ -423,13 +423,13 @@ export function SuperEnterpriseHub() {
                   <tbody>
                     {windowTrend.length === 0 ? (
                       <tr><td colSpan="5" className="p-3 text-slate-500">Belum ada data tren bulanan.</td></tr>
-                    ) : windowTrend.map((r) => (
-                      <tr key={r.periode_bulan} className="border-b border-slate-100">
-                        <td className="p-2 font-mono">{r.periode_bulan}</td>
-                        <td className="p-2">Rp{Number(r.pendapatan_bulanan || 0).toLocaleString('id-ID')}</td>
-                        <td className="p-2 font-semibold text-emerald-700">Rp{Number(r.akumulasi_pendapatan || 0).toLocaleString('id-ID')}</td>
-                        <td className="p-2">Rp{Number(r.selisih_bulan_lalu || 0).toLocaleString('id-ID')}</td>
-                        <td className="p-2 font-bold">#{r.peringkat_pendapatan}</td>
+                    ) : windowTrend.map((r, idx) => (
+                      <tr key={`${r.period_month}-${r.tariff_tier}-${idx}`} className="border-b border-slate-100">
+                        <td className="p-2 font-mono">{r.period_month} ({r.tariff_tier})</td>
+                        <td className="p-2">Rp{Number(r.revenue || 0).toLocaleString('id-ID')}</td>
+                        <td className="p-2 font-semibold text-emerald-700">Rp{Number(r.running_total_revenue || 0).toLocaleString('id-ID')}</td>
+                        <td className="p-2">Rp{Number(r.revenue_diff || 0).toLocaleString('id-ID')}</td>
+                        <td className="p-2 font-bold">#{r.tier_rank_in_month}</td>
                       </tr>
                     ))}
                   </tbody>

@@ -205,7 +205,7 @@ exports.savePrivacyConsent = async (req, res, next) => {
   try {
     const version = String(req.body?.version || 'v1.0-2026').slice(0, 20);
     await User.update(
-      { consent_version: version, consent_accepted_at: new Date() },
+      { consent_version: version, consent_at: new Date() },
       { where: { id: req.user.id } }
     );
     await EnterpriseRecord.create({
@@ -224,7 +224,7 @@ exports.savePrivacyConsent = async (req, res, next) => {
 exports.exportMyPersonalData = async (req, res, next) => {
   try {
     const user = await User.findByPk(req.user.id, {
-      attributes: ['id', 'full_name', 'username', 'email', 'phone', 'role', 'category', 'identity_number', 'consent_version', 'consent_accepted_at', 'created_at']
+      attributes: ['id', 'full_name', 'email', 'phone', 'role', 'category', 'identity_number', 'consent_version', 'consent_at', 'created_at']
     });
     const bookings = await Booking.findAll({
       where: { user_id: req.user.id },
@@ -638,14 +638,14 @@ exports.getCampusUnitsTree = async (req, res, next) => {
   try {
     const [rows] = await sequelize.query(`
       WITH RECURSIVE unit_tree AS (
-        SELECT \`key\`, parent_key, value, category, 0 AS depth, CAST(\`key\` AS CHAR(255)) AS path
+        SELECT \`key\`, parent_key, value, ref_group, label, 0 AS depth, CAST(\`key\` AS CHAR(255)) AS path
         FROM settings
-        WHERE category = 'campus_unit' AND parent_key IS NULL AND is_active = 1
+        WHERE ref_group = 'campus_unit' AND parent_key IS NULL AND is_active = 1
         UNION ALL
-        SELECT s.\`key\`, s.parent_key, s.value, s.category, ut.depth + 1, CONCAT(ut.path, ' / ', s.\`key\`)
+        SELECT s.\`key\`, s.parent_key, s.value, s.ref_group, s.label, ut.depth + 1, CONCAT(ut.path, ' / ', s.\`key\`)
         FROM settings s
         INNER JOIN unit_tree ut ON s.parent_key = ut.\`key\`
-        WHERE s.category = 'campus_unit' AND s.is_active = 1
+        WHERE s.ref_group = 'campus_unit' AND s.is_active = 1
       )
       SELECT * FROM unit_tree ORDER BY path ASC
     `);
@@ -780,7 +780,8 @@ exports.importMasterCsv = async (req, res, next) => {
           defaults: {
             key,
             parent_key: parentKey || null,
-            category: 'campus_unit',
+            ref_group: 'campus_unit',
+            label,
             value: label,
             is_active: true,
             updated_by: req.user.id
@@ -938,7 +939,7 @@ exports.getOverdueBookings = async (req, res, next) => {
     const rows = await Booking.findAll({
       where: {
         deleted_at: null,
-        payment_status: { [Op.in]: ['pending', 'dp_verified'] },
+        payment_status: { [Op.in]: ['pending_hold', 'dp_paid_50'] },
         due_at: { [Op.lt]: new Date() }
       },
       order: [['due_at', 'ASC']],
@@ -1004,8 +1005,8 @@ exports.simulatePaymentWebhook = async (req, res, next) => {
     if (!booking) return res.status(404).json({ success: false, message: 'Booking tidak ditemukan.' });
 
     const newPaid = Math.min(Number(booking.total_price), Number(booking.paid_amount || 0) + Number(amount || booking.total_price));
-    const newStatus = newPaid >= Number(booking.total_price) ? 'lunas' : 'dp_verified';
-    await booking.update({ paid_amount: newPaid, payment_status: newStatus });
+    const newStatus = newPaid >= Number(booking.total_price) ? 'fully_paid' : 'dp_paid_50';
+    await booking.update({ paid_amount: newPaid, payment_status: newStatus, webhook_signature_verified: true });
 
     await FinancialLedger.create({
       entry_type: 'mutation',
@@ -1013,7 +1014,7 @@ exports.simulatePaymentWebhook = async (req, res, next) => {
       booking_code: booking.booking_code,
       period_code: String(booking.booking_date).slice(0, 7),
       payment_channel: 'webhook_sim',
-      tariff_tier: booking.customer_category || 'umum',
+      tariff_tier: booking.tariff_tier || 'umum',
       direction: 'credit',
       amount: Number(amount || booking.total_price),
       running_balance: newPaid,
@@ -1039,7 +1040,7 @@ exports.simulatePaymentWebhook = async (req, res, next) => {
 exports.getViewDashboard = async (req, res, next) => {
   try {
     const [[summary]] = await sequelize.query('SELECT * FROM vw_dashboard_summary LIMIT 1');
-    const [monthly] = await sequelize.query('SELECT * FROM vw_laporan_keuangan ORDER BY periode_bulan DESC LIMIT 12');
+    const [monthly] = await sequelize.query('SELECT * FROM vw_laporan_keuangan ORDER BY period_month DESC LIMIT 12');
     res.json({ success: true, data: { summary: summary || {}, monthly_breakdown: monthly || [] } });
   } catch (err) { next(err); }
 };
@@ -1058,7 +1059,7 @@ exports.getPeriodComparison = async (req, res, next) => {
         DATE_FORMAT(booking_date, '%Y-%m') AS periode,
         COUNT(*) AS jumlah_transaksi,
         COALESCE(SUM(end_hour - start_hour), 0) AS total_jam,
-        COALESCE(SUM(CASE WHEN payment_status IN ('dp_verified','lunas') THEN paid_amount ELSE 0 END), 0) AS total_pendapatan
+        COALESCE(SUM(CASE WHEN payment_status IN ('dp_paid_50','fully_paid') THEN paid_amount ELSE 0 END), 0) AS total_pendapatan
       FROM bookings
       WHERE deleted_at IS NULL AND DATE_FORMAT(booking_date, '%Y-%m') IN (?, ?)
       GROUP BY DATE_FORMAT(booking_date, '%Y-%m')
@@ -1088,10 +1089,10 @@ exports.getPivotReport = async (req, res, next) => {
     const [rows] = await sequelize.query(`
       SELECT
         DATE_FORMAT(booking_date, '%Y-%m') AS bulan,
-        COALESCE(SUM(CASE WHEN customer_category = 'mahasiswa' AND payment_status IN ('dp_verified','lunas') THEN paid_amount ELSE 0 END), 0) AS mahasiswa,
-        COALESCE(SUM(CASE WHEN customer_category = 'karyawan' AND payment_status IN ('dp_verified','lunas') THEN paid_amount ELSE 0 END), 0) AS karyawan,
-        COALESCE(SUM(CASE WHEN customer_category = 'umum' AND payment_status IN ('dp_verified','lunas') THEN paid_amount ELSE 0 END), 0) AS umum,
-        COALESCE(SUM(CASE WHEN payment_status IN ('dp_verified','lunas') THEN paid_amount ELSE 0 END), 0) AS grand_total
+        COALESCE(SUM(CASE WHEN tariff_tier = 'mahasiswa' AND payment_status IN ('dp_paid_50','fully_paid') THEN paid_amount ELSE 0 END), 0) AS mahasiswa,
+        COALESCE(SUM(CASE WHEN tariff_tier = 'karyawan' AND payment_status IN ('dp_paid_50','fully_paid') THEN paid_amount ELSE 0 END), 0) AS karyawan,
+        COALESCE(SUM(CASE WHEN tariff_tier = 'umum' AND payment_status IN ('dp_paid_50','fully_paid') THEN paid_amount ELSE 0 END), 0) AS umum,
+        COALESCE(SUM(CASE WHEN payment_status IN ('dp_paid_50','fully_paid') THEN paid_amount ELSE 0 END), 0) AS grand_total
       FROM bookings
       WHERE deleted_at IS NULL AND YEAR(booking_date) = ?
       GROUP BY DATE_FORMAT(booking_date, '%Y-%m')
@@ -1103,7 +1104,7 @@ exports.getPivotReport = async (req, res, next) => {
 
 exports.getWindowFunctionTrend = async (req, res, next) => {
   try {
-    const [rows] = await sequelize.query('SELECT * FROM vw_laporan_window_tren ORDER BY periode_bulan ASC LIMIT 24');
+    const [rows] = await sequelize.query('SELECT * FROM vw_laporan_window_tren ORDER BY period_month ASC, tariff_tier ASC LIMIT 36');
     res.json({ success: true, data: rows });
   } catch (err) { next(err); }
 };

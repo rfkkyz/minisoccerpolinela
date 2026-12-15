@@ -169,6 +169,30 @@ BEGIN
 END$$
 
 -- ----------------------------------------------------------------------------
+-- TRIGGER 7 & 8 (Fitur 22 & 92): Penjaga Maker-Checker pada `rbac_access`
+-- Pengganti CHECK pada kolom FK (MariaDB melarang CHECK pada kolom ber-ON DELETE SET NULL)
+-- ----------------------------------------------------------------------------
+DROP TRIGGER IF EXISTS `trg_rbac_maker_checker_ins`$$
+CREATE TRIGGER `trg_rbac_maker_checker_ins`
+BEFORE INSERT ON `rbac_access`
+FOR EACH ROW
+BEGIN
+  IF NEW.`approved_by` IS NOT NULL AND NEW.`requested_by` IS NOT NULL AND NEW.`approved_by` = NEW.`requested_by` THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Maker-Checker Guard: Pengaju perubahan hak akses tidak boleh menyetujui permintaannya sendiri.';
+  END IF;
+END$$
+
+DROP TRIGGER IF EXISTS `trg_rbac_maker_checker_upd`$$
+CREATE TRIGGER `trg_rbac_maker_checker_upd`
+BEFORE UPDATE ON `rbac_access`
+FOR EACH ROW
+BEGIN
+  IF NEW.`approved_by` IS NOT NULL AND NEW.`requested_by` IS NOT NULL AND NEW.`approved_by` = NEW.`requested_by` THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Maker-Checker Guard: Pengaju perubahan hak akses tidak boleh menyetujui permintaannya sendiri.';
+  END IF;
+END$$
+
+-- ----------------------------------------------------------------------------
 -- EVENT TERJADWAL (Fitur 50 & 68): Rekap Ringkasan Harian Otomatis (Idempoten)
 -- ----------------------------------------------------------------------------
 DROP EVENT IF EXISTS `ev_rekap_harian_keuangan`$$
