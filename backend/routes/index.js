@@ -7,6 +7,8 @@ const publicRoutes = require('./publicRoutes');
 const userRoutes = require('./userRoutes');
 const adminRoutes = require('./adminRoutes');
 const superadminRoutes = require('./superadminRoutes');
+const enterpriseRoutes = require('./enterpriseRoutes');
+const aiRoutes = require('./aiRoutes');
 
 const publicController = require('../controllers/publicController');
 const authController = require('../controllers/authController');
@@ -37,5 +39,7 @@ router.use('/public', publicRoutes);
 router.use('/me', userRoutes);
 router.use('/admin', adminRoutes);
 router.use('/superadmin', superadminRoutes);
+router.use('/enterprise', enterpriseRoutes);
+router.use('/ai', aiRoutes);
 
 module.exports = router;

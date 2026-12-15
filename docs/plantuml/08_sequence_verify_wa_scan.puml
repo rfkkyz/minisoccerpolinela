@@ -1,0 +1,36 @@
+@startuml
+title Sequence Diagram - Tindak Lanjut WA Admin, Verifikasi Pembayaran, Balasan WA + Struk QR & Kamera Scan QR (Use Case 12, 13 & 15)
+
+skinparam monochrome true
+skinparam shadowing false
+skinparam roundCorner 0
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 11
+autonumber
+
+actor "Admin Pengelola\n(Konsol & WA)" as Admin
+participant "Admin Console\n(React + Scanner)" as Console
+participant "AdminController\n(Express API)" as API
+participant "EmailService &\nWhatsApp Link" as Notify
+database "MariaDB\n(polisoccer_db)" as DB
+
+== Tahap 1: Tindak Lanjut Pesan WA, Cek Mutasi QRIS, Verifikasi & Balas WA (Use Case 12 & 13) ==
+
+Admin -> Console : Terima WA (#POLI-XXXX), buka bukti QRIS privat & cek mutasi + 5 anggota
+Console -> API : PATCH /api/admin/bookings/:id/{confirm-dp | confirm-payment | reject-proof}
+API -> DB : UPDATE bookings, booking_slots & INSERT activity_logs
+API -> Notify : Kirim surel status otomatis (Gmail SMTP non-blocking)
+API --> Console : 200 OK -> Render Struk HD PNG Ber-QR (react-qr-code + Canvas)
+Console -> Notify : Buka otomatis chat WA pelanggan & kirim foto struk PNG (DP / Lunas)
+
+== Tahap 2: Kamera Scan QR / Scan Foto, Check-In & Pelunasan Sisa 50% (Use Case 15) ==
+
+Admin -> Console : Pindai QR (Kamera HTTPS 15 fps / Scan Foto / Manual)
+Console -> API : GET /api/admin/bookings/scan/:code
+API -> DB : SELECT booking + booking_members + validasi hari main WIB
+API --> Console : Tampilkan sisa tagihan 50% & daftar 5 anggota tim
+Admin -> API : POST /api/admin/bookings/check-in {settlement_method}
+API -> DB : UPDATE payment_status=fully_paid, is_checked_in=true & activity_logs
+API --> Admin : 200 OK -> Regenerasi Struk HD PNG LUNAS & Kirim ke WA Pelanggan
+
+@enduml

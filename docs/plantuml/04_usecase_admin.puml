@@ -1,0 +1,129 @@
+@startuml
+title Use Case Rinci Aktor 3: Admin Pengelola Lapangan (Tindak Lanjut WA, Verifikasi & Operasional)
+left to right direction
+
+skinparam monochrome true
+skinparam shadowing false
+skinparam roundCorner 0
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 10.5
+skinparam packageStyle rectangle
+skinparam usecase {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+}
+
+actor "Admin\n(Pengelola Lapangan)" as Admin
+
+rectangle "Subsistem Pengelolaan Lapangan (Admin Pengelola)" {
+  ' --- Base Use Cases (UC 11 - UC 19) ---
+  usecase "11. Memantau Dasbor\nRingkasan & Antrean" as UC11
+  usecase "12. Tindak Lanjut WA, Cek\nMutasi & Verifikasi Bayar" as UC12
+  usecase "13. Balas Konfirmasi WA &\nKirim Foto Struk QR" as UC13
+  usecase "14. Mencatat Pemesanan\nLangsung (Walk-In)" as UC14
+  usecase "15. Memindai Struk QR,\nCheck-In & Pelunasan Sisa" as UC15
+  usecase "16. Mengelola Jadwal &\nPemblokiran Slot Internal" as UC16
+  usecase "17. Mengelola 6 Tarif,\nJam Sesi, Diskon & QRIS" as UC17
+  usecase "18. Mengelola Berita & Galeri" as UC18
+  usecase "19. Mengelola Data Pengguna" as UC19
+
+  ' --- UC 11 ---
+  usecase "Otorisasi JWT & RBAC (Role Admin)" as UC11_I1
+  usecase "Pantau Antrean Verifikasi & Rekap Tunai vs QRIS" as UC11_I2
+  UC11 ..> UC11_I1 : <<include>>
+  UC11 ..> UC11_I2 : <<include>>
+
+  ' --- UC 12 (Tindak Lanjut Pasca-WA & 6 Aksi Verifikasi) ---
+  usecase "Terima Pesan WA & Cari Kode Booking (/admin/reservasi)" as UC12_I1
+  usecase "Tinjau Bukti QRIS Privat, Cocokkan Mutasi & 5 Anggota" as UC12_I2
+  usecase "Catat Audit Log & Kirim Surel Status Otomatis" as UC12_I3
+  usecase "Setujui Pembayaran DP 50% (confirm-dp)" as UC12_E1
+  usecase "Setujui Pembayaran Lunas 100% (confirm-payment)" as UC12_E2
+  usecase "Tolak Bukti (+30 Menit Hold & Alasan Penolakan)" as UC12_E3
+  usecase "Geser Jadwal Reservasi Atomik (Reschedule)" as UC12_E4
+  usecase "Ubah Kategori ke Tarif Umum (change-to-umum)" as UC12_E5
+  usecase "Batalkan Reservasi Administratif & Lepas Slot" as UC12_E6
+  UC12 ..> UC12_I1 : <<include>>
+  UC12 ..> UC12_I2 : <<include>>
+  UC12 ..> UC12_I3 : <<include>>
+  UC12_E1 ..> UC12 : <<extend>>
+  UC12_E2 ..> UC12 : <<extend>>
+  UC12_E3 ..> UC12 : <<extend>>
+  UC12_E4 ..> UC12 : <<extend>>
+  UC12_E5 ..> UC12 : <<extend>>
+  UC12_E6 ..> UC12 : <<extend>>
+
+  ' --- UC 13 (Balas WA Otomatis & Kirim Foto Struk QR) ---
+  usecase "Susun Pesan Resmi (Kode, Jadwal, Status & Sisa Bayar)" as UC13_I1
+  usecase "Buka Otomatis Chat WA Pelanggan Pasca-Persetujuan" as UC13_I2
+  usecase "Unduh & Kirim Foto Struk PNG Ber-QR ke WA Pelanggan" as UC13_E1
+  usecase "Hubungi WA Pelanggan (Info Tolak / Ubah Tarif / Batal)" as UC13_E2
+  UC13 ..> UC13_I1 : <<include>>
+  UC13 ..> UC13_I2 : <<include>>
+  UC13_E1 ..> UC13 : <<extend>>
+  UC13_E2 ..> UC13 : <<extend>>
+
+  ' --- UC 14 (Walk-In Booking) ---
+  usecase "Validasi Slot & Catat Pembukuan (is_manual=true)" as UC14_I1
+  usecase "Terbitkan Foto Struk Digital HD PNG Ber-QR" as UC14_I2
+  usecase "Tandai Langsung Check-In di Lapangan" as UC14_E1
+  usecase "Kirim Foto Struk Walk-In ke WhatsApp Pelanggan" as UC14_E2
+  UC14 ..> UC14_I1 : <<include>>
+  UC14 ..> UC14_I2 : <<include>>
+  UC14_E1 ..> UC14 : <<extend>>
+  UC14_E2 ..> UC14 : <<extend>>
+
+  ' --- UC 15 (Scan QR, Check-In & Pelunasan Sisa 50%) ---
+  usecase "Validasi Kode, Hari Main (WIB) & 5 Anggota Tim" as UC15_I1
+  usecase "Update Check-In, Audit & Regenerasi Struk LUNAS" as UC15_I2
+  usecase "Pemindaian Kamera HTTPS (html5-qrcode 15 fps)" as UC15_E1
+  usecase "Pemindaian Berkas Foto Galeri (Scan Foto)" as UC15_E2
+  usecase "Pencarian Manual Kode Booking" as UC15_E3
+  usecase "Catat Pelunasan Sisa 50% (Tunai/QRIS) & Kirim WA" as UC15_E4
+  UC15 ..> UC15_I1 : <<include>>
+  UC15 ..> UC15_I2 : <<include>>
+  UC15_E1 ..> UC15 : <<extend>>
+  UC15_E2 ..> UC15 : <<extend>>
+  UC15_E3 ..> UC15 : <<extend>>
+  UC15_E4 ..> UC15 : <<extend>>
+
+  ' --- UC 16 (Blokir Jadwal) ---
+  usecase "Cek Bebas Reservasi & Simpan blocked_slots" as UC16_I1
+  usecase "Buka Kembali Slot Terblokir (Unblock)" as UC16_E1
+  UC16 ..> UC16_I1 : <<include>>
+  UC16_E1 ..> UC16 : <<extend>>
+
+  ' --- UC 17 (Tarif, Diskon, WA & QRIS) ---
+  usecase "Validasi Urutan Jam Sesi & Simpan Tabel fields" as UC17_I1
+  usecase "Atur Diskon Promo & Nomor WhatsApp Resmi Admin" as UC17_E1
+  usecase "Unggah Gambar QRIS Resmi Baru (Magic Bytes)" as UC17_E2
+  UC17 ..> UC17_I1 : <<include>>
+  UC17_E1 ..> UC17 : <<extend>>
+  UC17_E2 ..> UC17 : <<extend>>
+
+  ' --- UC 18 (Berita & Galeri) ---
+  usecase "Validasi Konten & Unggah Foto Galeri (Magic Bytes)" as UC18_I1
+  usecase "Simpan sebagai Draf atau Hapus Publikasi" as UC18_E1
+  UC18 ..> UC18_I1 : <<include>>
+  UC18_E1 ..> UC18 : <<extend>>
+
+  ' --- UC 19 (Pengguna Sivitas) ---
+  usecase "Cari & Saring Akun Berdasarkan Kategori / OTP" as UC19_I1
+  usecase "Reset Sandi Pengguna (Aktif Wajib Ganti Sandi)" as UC19_E1
+  usecase "Ubah Kategori / Nonaktifkan Akun Pengguna" as UC19_E2
+  UC19 ..> UC19_I1 : <<include>>
+  UC19_E1 ..> UC19 : <<extend>>
+  UC19_E2 ..> UC19 : <<extend>>
+}
+
+Admin -- UC11
+Admin -- UC12
+Admin -- UC13
+Admin -- UC14
+Admin -- UC15
+Admin -- UC16
+Admin -- UC17
+Admin -- UC18
+Admin -- UC19
+
+@enduml

@@ -6,7 +6,10 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "db:init": "node ../database/init_db.js"
+    "db:init": "node ../database/init_db.js",
+    "db:enterprise": "node ../database/setup_enterprise.js",
+    "db:benchmark": "node ../database/seed_50k_benchmark.js",
+    "test:all": "node tests/run_all_tests.js"
   },
   "keywords": [
     "polisoccer",

@@ -13,7 +13,13 @@ const api = axios.create({
   }
 });
 
-// Request Interceptor: Attach Session ID and Bearer Token from localStorage if present
+function getCookieValue(name) {
+  if (typeof document === 'undefined') return null;
+  const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+// Request Interceptor: Attach Session ID, CSRF Token, and Bearer Token
 api.interceptors.request.use((config) => {
   let sessionId = localStorage.getItem('polisoccer_session_id');
   if (!sessionId) {
@@ -25,6 +31,14 @@ api.interceptors.request.use((config) => {
   const token = localStorage.getItem('polisoccer_token');
   if (token) {
     config.headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  const method = String(config.method || 'get').toUpperCase();
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+    const csrf = getCookieValue('csrf_token');
+    if (csrf) {
+      config.headers['X-CSRF-Token'] = csrf;
+    }
   }
 
   return config;
@@ -94,8 +108,11 @@ export const apiClient = {
     extendLock: (data) => api.post('/bookings/lock/extend', data),
     releaseLock: (data) => api.post('/bookings/lock/release', data),
     quote: (data) => api.post('/bookings/quote', data),
-    reserve: (formData) => api.post('/bookings/reserve', formData, {
-      headers: { 'Content-Type': 'multipart/form-data' }
+    reserve: (formData, idempotencyKey) => api.post('/bookings/reserve', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data',
+        'Idempotency-Key': idempotencyKey || `resv_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
+      }
     }),
     uploadPayment: (formData) => api.post('/bookings/upload-payment', formData, {
       headers: { 'Content-Type': 'multipart/form-data' }
@@ -175,6 +192,86 @@ export const apiClient = {
     getSettings: () => api.get('/superadmin/settings'),
     updateSettings: (data) => api.put('/superadmin/settings', data),
     getReports: (params) => api.get('/superadmin/reports', { params })
+  },
+
+  // 7. ENTERPRISE PBD (15 TABEL)
+  enterprise: {
+    getWeather: () => api.get('/enterprise/weather'),
+    searchNewsFulltext: (q) => api.get('/enterprise/news/fulltext', { params: { q } }),
+    getSessions: () => api.get('/enterprise/sessions'),
+    revokeSession: (id) => api.delete(`/enterprise/sessions/${id}`),
+    revokeAllSessions: () => api.post('/enterprise/sessions/revoke-all'),
+    toggleTrustDevice: (id) => api.patch(`/enterprise/sessions/${id}/trust`),
+    getLoginHistory: () => api.get('/enterprise/login-history'),
+    toggleTwoFactor: (enabled) => api.post('/enterprise/2fa/toggle', { enabled }),
+    getGoogleLinks: () => api.get('/enterprise/oauth/google/links'),
+    linkGoogle: (data) => api.post('/enterprise/oauth/google/link', data),
+    unlinkGoogle: () => api.delete('/enterprise/oauth/google/unlink'),
+    googleLogin: (google_email) => api.post('/enterprise/oauth/google', { google_email }),
+    savePrivacyConsent: (version) => api.post('/enterprise/privacy/consent', { version }),
+    exportMyData: () => api.get('/enterprise/privacy/export'),
+    anonymizeMyAccount: (reason) => api.post('/enterprise/privacy/anonymize', { reason }),
+    getNotifications: () => api.get('/enterprise/notifications'),
+    markNotificationRead: (id) => api.patch(`/enterprise/notifications/${id}/read`),
+    markAllNotificationsRead: () => api.post('/enterprise/notifications/read-all'),
+    updateNotificationPrefs: (prefs) => api.patch('/enterprise/notifications/prefs', prefs),
+    getMyActivities: () => api.get('/enterprise/my-activities'),
+    getBookingComments: (id) => api.get(`/enterprise/bookings/${id}/comments`),
+    addBookingComment: (id, comment) => api.post(`/enterprise/bookings/${id}/comments`, { comment }),
+    getRbac: () => api.get('/enterprise/rbac'),
+    createRbacEntry: (data) => api.post('/enterprise/rbac/entries', data),
+    requestRoleChange: (data) => api.post('/enterprise/rbac/approval-request', data),
+    decideRoleChange: (id, decision) => api.patch(`/enterprise/rbac/approval-request/${id}`, { decision }),
+    getCampusUnits: () => api.get('/enterprise/master/campus-units'),
+    getTrash: () => api.get('/enterprise/master/trash'),
+    restoreTrash: (data) => api.post('/enterprise/master/restore', data),
+    getFieldVersions: (id) => api.get(`/enterprise/master/fields/${id}/versions`),
+    saveOrRestoreFieldVersion: (id, data) => api.post(`/enterprise/master/fields/${id}/versions`, data),
+    importMasterCsv: (data) => api.post('/enterprise/master/import-csv', data),
+    exportMasterData: (params) => api.get('/enterprise/master/export', { params }),
+    getLedger: (params) => api.get('/enterprise/ledger', { params }),
+    closePeriod: (data) => api.post('/enterprise/period/close', data),
+    reopenPeriod: (data) => api.post('/enterprise/period/reopen', data),
+    getOverdueBookings: () => api.get('/enterprise/bookings/overdue'),
+    runOverdueCursor: () => api.post('/enterprise/bookings/run-overdue-cursor'),
+    verifyBookingSp: (id, data) => api.post(`/enterprise/bookings/${id}/verify-sp`, data),
+    signWebhookDemo: (payload) => api.post('/enterprise/webhooks/sign-demo', payload),
+    getViewDashboard: () => api.get('/enterprise/reports/dashboard-view'),
+    getPeriodComparison: (params) => api.get('/enterprise/reports/comparison', { params }),
+    getPivotReport: (params) => api.get('/enterprise/reports/pivot', { params }),
+    getWindowTrend: () => api.get('/enterprise/reports/window-trend'),
+    getSavedFilters: () => api.get('/enterprise/reports/saved-filters'),
+    saveReportFilter: (data) => api.post('/enterprise/reports/saved-filters', data),
+    deleteSavedFilter: (id) => api.delete(`/enterprise/reports/saved-filters/${id}`),
+    verifyAuditChain: () => api.get('/enterprise/audit/verify-chain'),
+    getDocumentTimeline: (type, id) => api.get(`/enterprise/audit/timeline/${type}/${id}`),
+    getErrorLogs: () => api.get('/enterprise/audit/errors'),
+    getSecurityAlerts: () => api.get('/enterprise/audit/security-alerts'),
+    getSystemHealth: () => api.get('/enterprise/health/system'),
+    listApiKeys: () => api.get('/enterprise/api-keys'),
+    createApiKey: (data) => api.post('/enterprise/api-keys', data),
+    revokeApiKey: (id) => api.delete(`/enterprise/api-keys/${id}`),
+    listQueues: () => api.get('/enterprise/queues'),
+    enqueueQueue: (data) => api.post('/enterprise/queues', data),
+    processQueuesNow: () => api.post('/enterprise/queues/process-now')
+  },
+
+  // 8. ENTERPRISE AI ASSISTANT & GOVERNANCE
+  ai: {
+    chat: (question) => api.post('/ai/chat', { question }),
+    getQuota: () => api.get('/ai/quota'),
+    textToSql: (data) => api.post('/ai/text-to-sql', data),
+    listSummaries: () => api.get('/ai/summaries'),
+    generateSummary: (period) => api.post('/ai/summaries/generate', { period }),
+    submitSummaryFeedback: (id, data) => api.post(`/ai/summaries/${id}/feedback`, data),
+    listLabels: () => api.get('/ai/labels'),
+    createLabel: (data) => api.post('/ai/labels', data),
+    correctLabel: (id, data) => api.patch(`/ai/labels/${id}/correct`, data),
+    listApprovals: () => api.get('/ai/approvals'),
+    decideApproval: (id, data) => api.patch(`/ai/approvals/${id}/decide`, data),
+    getLogs: () => api.get('/ai/logs'),
+    listEvaluations: () => api.get('/ai/evaluations'),
+    runEvaluation: () => api.post('/ai/evaluations/run')
   }
 };
 

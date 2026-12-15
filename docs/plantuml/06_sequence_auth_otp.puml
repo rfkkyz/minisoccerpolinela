@@ -1,0 +1,37 @@
+@startuml
+title Sequence Diagram - Registrasi Akun Sivitas 4-Tahap (OTP) & Autentikasi Login JWT (Use Case 6 & 7)
+
+skinparam monochrome true
+skinparam shadowing false
+skinparam roundCorner 0
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 11
+autonumber
+
+actor "Penyewa Civitas\n(Browser)" as User
+participant "Frontend SPA\n(Register / Login)" as SPA
+participant "AuthController\n(Express API)" as API
+participant "EmailService\n(Gmail SMTP)" as Mail
+database "MariaDB\n(polisoccer_db)" as DB
+
+== Tahap 1: Registrasi 4-Tahap & Verifikasi OTP Surel Kampus (Use Case 6) ==
+
+User -> SPA : Input surel @student / @polinela.ac.id
+SPA -> API : POST /api/auth/send-register-otp
+API -> DB : Cek cooldown & INSERT email_verifications (SHA-256)
+API -> Mail : Kirim OTP 6 digit (minsocpolinela@gmail.com)
+API --> SPA : 200 OK {expires_in: 600s, cooldown: 60s}
+
+User -> SPA : Input 6 kotak OTP -> POST /verify-register-otp
+SPA -> API : Verifikasi hash SHA-256 & terbitkan token verifikasi
+User -> API : POST /api/auth/register (Nama, NPM/NIP, WA, Sandi)
+API -> DB : Hash bcrypt (cost 12) + INSERT users + set consumed_at
+API --> User : 201 Created + Set JWT HttpOnly Cookie (8 Jam)
+
+== Tahap 2: Autentikasi Login & Pemulihan Sandi (Use Case 7) ==
+
+User -> API : POST /api/auth/login (Email / Username / NPM & Sandi)
+API -> DB : SELECT users + bcrypt.compare() + INSERT activity_logs
+API --> User : 200 OK {user, role} + JWT HttpOnly Cookie
+
+@enduml

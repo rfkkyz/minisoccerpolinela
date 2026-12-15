@@ -1,0 +1,101 @@
+@startuml
+title Use Case Diagram Utama - Sistem Informasi Pengelolaan dan Reservasi Lapangan Mini Soccer Polinela
+left to right direction
+
+skinparam monochrome true
+skinparam shadowing false
+skinparam roundCorner 0
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 11
+skinparam packageStyle rectangle
+skinparam usecase {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+}
+skinparam actor {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+}
+
+actor "Pengunjung\n(Tamu / Umum)\nTanpa Login" as Guest
+actor "Penyewa Terdaftar\n(Sivitas Polinela)" as Member
+actor "Admin\n(Pengelola Lapangan)" as Admin
+actor "Super Admin\n(Pimpinan Unit)" as SuperAdmin
+
+SuperAdmin --|> Admin : Pewarisan Hak
+
+rectangle "Sistem Informasi Pengelolaan dan Reservasi Lapangan Mini Soccer Polinela" {
+  ' --- Pengunjung / Tamu Tanpa Login (UC 1 - UC 5) ---
+  usecase "1. Melihat Info Lapangan,\nTarif, Galeri & Berita" as UC1
+  usecase "2. Memeriksa Ketersediaan\nJadwal Real-Time (18 Slot)" as UC2
+  usecase "3. Memesan Lapangan Umum\nTanpa Login (/booking)" as UC3
+  usecase "4. Mengirim Konfirmasi\nPembayaran ke WA Admin" as UC4
+  usecase "5. Melacak Status Reservasi\nPublik (/cek-status)" as UC5
+
+  ' --- Penyewa Terdaftar / Sivitas Polinela (UC 6 - UC 10) ---
+  usecase "6. Registrasi Akun Sivitas\n4-Tahap (OTP Kampus)" as UC6
+  usecase "7. Autentikasi Login &\nLogout (JWT HttpOnly)" as UC7
+  usecase "8. Memesan Lapangan Tarif\nSubsidi Sivitas (5 Anggota)" as UC8
+  usecase "9. Mengelola Pesanan Aktif,\nBatal & Riwayat Transaksi" as UC9
+  usecase "10. Mengelola Profil,\nIdentitas & Keamanan Akun" as UC10
+
+  ' --- Admin Pengelola Lapangan (UC 11 - UC 19) ---
+  usecase "11. Memantau Dasbor\nRingkasan & Antrean" as UC11
+  usecase "12. Tindak Lanjut WA, Cek\nMutasi & Verifikasi Bayar" as UC12
+  usecase "13. Balas Konfirmasi WA &\nKirim Foto Struk QR" as UC13
+  usecase "14. Mencatat Pemesanan\nLangsung (Walk-In)" as UC14
+  usecase "15. Memindai Struk QR,\nCheck-In & Pelunasan Sisa" as UC15
+  usecase "16. Mengelola Jadwal &\nPemblokiran Slot Internal" as UC16
+  usecase "17. Mengelola 6 Tarif,\nJam Sesi, Diskon & QRIS" as UC17
+  usecase "18. Mengelola Publikasi\nBerita, Kegiatan & Galeri" as UC18
+  usecase "19. Mengelola Data\nPengguna Sivitas Polinela" as UC19
+
+  ' --- Super Admin / Pimpinan Unit (UC 20 - UC 23) ---
+  usecase "20. Memantau Dasbor\nRingkasan Eksekutif Sistem" as UC20
+  usecase "21. Menyusun Laporan\nKeuangan & Okupansi" as UC21
+  usecase "22. Mengelola Akun Pengelola\n& Penghapusan Pengguna" as UC22
+  usecase "23. Memantau Log Audit &\nParameter Global Sistem" as UC23
+
+  ' --- Alur Konfirmasi WA & Pasca-WA Admin ---
+  UC3 ..> UC4 : <<include>>
+  UC8 ..> UC4 : <<include>>
+  UC4 ..> UC12 : Pesan WA Masuk
+  UC12 ..> UC13 : <<include>>
+}
+
+' --- Asosiasi Aktor Pengunjung (Tanpa Login) ---
+Guest -- UC1
+Guest -- UC2
+Guest -- UC3
+Guest -- UC4
+Guest -- UC5
+
+' --- Asosiasi Aktor Penyewa Sivitas ---
+Member -- UC1
+Member -- UC2
+Member -- UC4
+Member -- UC6
+Member -- UC7
+Member -- UC8
+Member -- UC9
+Member -- UC10
+
+' --- Asosiasi Aktor Admin Pengelola ---
+UC7 -- Admin
+UC11 -- Admin
+UC12 -- Admin
+UC13 -- Admin
+UC14 -- Admin
+UC15 -- Admin
+UC16 -- Admin
+UC17 -- Admin
+UC18 -- Admin
+UC19 -- Admin
+
+' --- Asosiasi Aktor Super Admin (Hak Eksklusif) ---
+UC20 -- SuperAdmin
+UC21 -- SuperAdmin
+UC22 -- SuperAdmin
+UC23 -- SuperAdmin
+
+@enduml

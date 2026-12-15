@@ -70,6 +70,62 @@ const User = sequelize.define('User', {
   created_by: {
     type: DataTypes.STRING(36),
     allowNull: true
+  },
+  failed_login_attempts: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 0
+  },
+  locked_until: {
+    type: DataTypes.DATE,
+    allowNull: true
+  },
+  two_factor_enabled: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false
+  },
+  deactivated_reason: {
+    type: DataTypes.STRING(255),
+    allowNull: true
+  },
+  deactivated_by: {
+    type: DataTypes.STRING(36),
+    allowNull: true
+  },
+  deactivated_at: {
+    type: DataTypes.DATE,
+    allowNull: true
+  },
+  unit_code: {
+    type: DataTypes.STRING(50),
+    allowNull: true,
+    defaultValue: 'UNIT-POLINELA'
+  },
+  consent_version: {
+    type: DataTypes.STRING(20),
+    allowNull: true,
+    defaultValue: 'v1.0'
+  },
+  consent_at: {
+    type: DataTypes.DATE,
+    allowNull: true
+  },
+  encrypted_phone: {
+    type: DataTypes.TEXT,
+    allowNull: true
+  },
+  encrypted_identity: {
+    type: DataTypes.TEXT,
+    allowNull: true
+  },
+  notification_prefs: {
+    type: DataTypes.JSON,
+    allowNull: true
+  },
+  deleted_at: {
+    type: DataTypes.DATE,
+    allowNull: true
   }
 }, {
   tableName: 'users',

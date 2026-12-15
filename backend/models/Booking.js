@@ -146,6 +146,45 @@ const Booking = sequelize.define('Booking', {
   settled_at: {
     type: DataTypes.DATE,
     allowNull: true
+  },
+  idempotency_key: {
+    type: DataTypes.STRING(100),
+    allowNull: true,
+    unique: true
+  },
+  status_code: {
+    type: DataTypes.STRING(50),
+    allowNull: false,
+    defaultValue: 'STATUS_PENDING_HOLD'
+  },
+  period_code: {
+    type: DataTypes.STRING(20),
+    allowNull: true
+  },
+  due_at: {
+    type: DataTypes.DATE,
+    allowNull: true
+  },
+  created_by: {
+    type: DataTypes.STRING(36),
+    allowNull: true
+  },
+  second_approved_by: {
+    type: DataTypes.STRING(36),
+    allowNull: true
+  },
+  second_approved_at: {
+    type: DataTypes.DATE,
+    allowNull: true
+  },
+  webhook_signature_verified: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false
+  },
+  deleted_at: {
+    type: DataTypes.DATE,
+    allowNull: true
   }
 }, {
   tableName: 'bookings',

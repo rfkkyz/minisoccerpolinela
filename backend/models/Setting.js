@@ -17,6 +17,24 @@ const Setting = sequelize.define('Setting', {
       model: 'users',
       key: 'id'
     }
+  },
+  ref_group: {
+    type: DataTypes.STRING(40),
+    allowNull: false,
+    defaultValue: 'config'
+  },
+  parent_key: {
+    type: DataTypes.STRING(50),
+    allowNull: true
+  },
+  label: {
+    type: DataTypes.STRING(150),
+    allowNull: true
+  },
+  is_active: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: true
   }
 }, {
   tableName: 'settings',

@@ -11,6 +11,9 @@ const GalleryImage = require('./GalleryImage');
 const ActivityLog = require('./ActivityLog');
 const Setting = require('./Setting');
 const EmailVerification = require('./EmailVerification');
+const RbacAccess = require('./RbacAccess');
+const FinancialLedger = require('./FinancialLedger');
+const EnterpriseRecord = require('./EnterpriseRecord');
 
 // 1. Users & Bookings
 User.hasMany(Booking, { foreignKey: 'user_id', as: 'bookings' });
@@ -58,8 +61,19 @@ BookingMember.belongsTo(Booking, { foreignKey: 'booking_id', as: 'booking' });
 User.hasMany(BookingMember, { foreignKey: 'user_id', as: 'team_memberships', onDelete: 'CASCADE' });
 BookingMember.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
 
+// 12. Enterprise Relations (Tabel 13, 14, 15)
+User.hasMany(RbacAccess, { foreignKey: 'target_user_id', as: 'rbac_grants', onDelete: 'CASCADE' });
+RbacAccess.belongsTo(User, { foreignKey: 'target_user_id', as: 'target_user' });
+
+Booking.hasMany(FinancialLedger, { foreignKey: 'booking_id', as: 'ledger_entries' });
+FinancialLedger.belongsTo(Booking, { foreignKey: 'booking_id', as: 'booking' });
+
+User.hasMany(EnterpriseRecord, { foreignKey: 'user_id', as: 'enterprise_records', onDelete: 'CASCADE' });
+EnterpriseRecord.belongsTo(User, { foreignKey: 'user_id', as: 'user' });
+
 module.exports = {
   sequelize,
+  readonlySequelize: sequelize.readonlySequelize,
   User,
   Field,
   Booking,
@@ -71,5 +85,8 @@ module.exports = {
   GalleryImage,
   ActivityLog,
   Setting,
-  EmailVerification
+  EmailVerification,
+  RbacAccess,
+  FinancialLedger,
+  EnterpriseRecord
 };

@@ -33,6 +33,24 @@ const GalleryImage = sequelize.define('GalleryImage', {
     allowNull: false,
     defaultValue: 0
   },
+  version_no: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 1
+  },
+  file_size_bytes: {
+    type: DataTypes.BIGINT,
+    allowNull: false,
+    defaultValue: 0
+  },
+  uploaded_by: {
+    type: DataTypes.STRING(36),
+    allowNull: true
+  },
+  deleted_at: {
+    type: DataTypes.DATE,
+    allowNull: true
+  },
   created_at: {
     type: DataTypes.DATE,
     defaultValue: DataTypes.NOW

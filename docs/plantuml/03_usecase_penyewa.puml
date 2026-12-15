@@ -1,0 +1,83 @@
+@startuml
+title Use Case Rinci Aktor 2: Penyewa Terdaftar (Sivitas Akademika Polinela)
+left to right direction
+
+skinparam monochrome true
+skinparam shadowing false
+skinparam roundCorner 0
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 11
+skinparam packageStyle rectangle
+skinparam usecase {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+}
+
+actor "Penyewa Terdaftar\n(Sivitas Polinela)\nMhs & Karyawan" as Member
+
+rectangle "Subsistem Penyewa Terdaftar Sivitas Polinela" {
+  ' --- Base Use Cases ---
+  usecase "6. Registrasi Akun Sivitas\n4-Tahap (OTP Surel Kampus)" as UC6
+  usecase "7. Autentikasi Login &\nLogout (JWT HttpOnly)" as UC7
+  usecase "8. Memesan Lapangan Tarif\nSubsidi Sivitas (5 Anggota)" as UC8
+  usecase "9. Mengelola Pesanan Aktif,\nBatal & Riwayat Transaksi" as UC9
+  usecase "10. Mengelola Profil,\nIdentitas & Keamanan Akun" as UC10
+
+  ' --- Turunan UC 6 ---
+  usecase "Validasi Domain Kampus &\nKirim OTP 6 Digit (Gmail SMTP)" as UC6_I1
+  usecase "Verifikasi Kode OTP 6 Kotak\n(Hash SHA-256, Maks 5x Salah)" as UC6_I2
+  usecase "Isi Identitas (NPM/NIP, WA)\n& Buat Kata Sandi (bcrypt)" as UC6_I3
+  usecase "Kirim Ulang Kode OTP\n(Cooldown 60/120/180/300 dtk)" as UC6_E1
+  UC6 ..> UC6_I1 : <<include>>
+  UC6 ..> UC6_I2 : <<include>>
+  UC6 ..> UC6_I3 : <<include>>
+  UC6_E1 ..> UC6 : <<extend>>
+
+  ' --- Turunan UC 7 ---
+  usecase "Verifikasi Kredensial & Terbit\nToken JWT HttpOnly (8 Jam)" as UC7_I1
+  usecase "Pemulihan Lupa Kata Sandi\n3-Tahap Berbasis OTP Surel" as UC7_E1
+  usecase "Wajib Ganti Sandi Otomatis\n(Pasca-Reset oleh Admin)" as UC7_E2
+  UC7 ..> UC7_I1 : <<include>>
+  UC7_E1 ..> UC7 : <<extend>>
+  UC7_E2 ..> UC7 : <<extend>>
+
+  ' --- Turunan UC 8 (Booking Subsidi + Konfirmasi WA) ---
+  usecase "Penguncian Slot Atomik 5 Menit\n(SELECT ... FOR UPDATE)" as UC8_I1
+  usecase "Pendataan Wajib 5 Anggota Tim\nSivitas (Ketua + 4 NPM/NIP)" as UC8_I2
+  usecase "Kalkulasi Tarif Subsidi & Unggah\nBukti QRIS (Magic Bytes)" as UC8_I3
+  usecase "Konfirmasi Pembayaran ke WA\nAdmin (UC 4: Halaman Sukses)" as UC8_I4
+  usecase "Perpanjang Waktu Kunci Slot\n(+3 Menit, Maksimal 1x)" as UC8_E1
+  usecase "Pencarian Cepat Rekan Sivitas\nTerdaftar (/search-civitas)" as UC8_E2
+  UC8 ..> UC8_I1 : <<include>>
+  UC8 ..> UC8_I2 : <<include>>
+  UC8 ..> UC8_I3 : <<include>>
+  UC8 ..> UC8_I4 : <<include>>
+  UC8_E1 ..> UC8 : <<extend>>
+  UC8_E2 ..> UC8 : <<extend>>
+
+  ' --- Turunan UC 9 ---
+  usecase "Pantau Dasbor Ringkasan &\nDaftar Pesanan Aktif" as UC9_I1
+  usecase "Unduh / Bagikan Foto Struk PNG\nBer-QR & Konfirmasi WA Admin" as UC9_E1
+  usecase "Unggah Ulang Bukti QRIS (+30m)\n& Konfirmasi Ulang via WA" as UC9_E2
+  usecase "Batal Mandiri (>=24 Jam) atau\nHubungi WA Admin (<24 Jam)" as UC9_E3
+  usecase "Ekspor Arsip Riwayat Transaksi\nke Berkas CSV" as UC9_E4
+  UC9 ..> UC9_I1 : <<include>>
+  UC9_E1 ..> UC9 : <<extend>>
+  UC9_E2 ..> UC9 : <<extend>>
+  UC9_E3 ..> UC9 : <<extend>>
+  UC9_E4 ..> UC9 : <<extend>>
+
+  ' --- Turunan UC 10 ---
+  usecase "Perbarui Data Diri (Nama & WA)" as UC10_E1
+  usecase "Ubah Kata Sandi (Cek Sandi Lama)" as UC10_E2
+  UC10_E1 ..> UC10 : <<extend>>
+  UC10_E2 ..> UC10 : <<extend>>
+}
+
+Member -- UC6
+Member -- UC7
+Member -- UC8
+Member -- UC9
+Member -- UC10
+
+@enduml

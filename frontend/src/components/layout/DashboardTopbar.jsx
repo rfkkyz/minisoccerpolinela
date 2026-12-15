@@ -1,5 +1,6 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
+import apiClient from '../../api';
 import { 
   Menu, Bell, ChevronDown, User, LogOut, LayoutDashboard, 
   CalendarPlus, CalendarCheck, History, ShieldCheck, Sparkles, 
@@ -22,8 +23,19 @@ export function DashboardTopbar({
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
 
-  // Unread notifications count
-  const [unreadCount, setUnreadCount] = useState(2);
+  // Unread notifications count + live DB notifications (Fitur 153)
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [liveNotifications, setLiveNotifications] = useState([]);
+
+  useEffect(() => {
+    apiClient.enterprise.getNotifications()
+      .then((res) => {
+        const list = res?.data?.notifications || [];
+        setLiveNotifications(list);
+        setUnreadCount(Number(res?.data?.unread || 0));
+      })
+      .catch(() => {});
+  }, [location.pathname]);
 
   const dropdownRef = useRef(null);
   const notifRef = useRef(null);
@@ -34,39 +46,43 @@ export function DashboardTopbar({
   const userName = user?.full_name || user?.name || user?.username || 'Pengguna';
   const userCategory = user?.category || role || 'umum';
 
-  // Sample real-time notifications
-  const notifications = [
+  const fallbackNotifications = [
     {
-      id: 1,
+      id: 'sys-1',
       title: 'Proteksi Jadwal Aktif',
       desc: 'Sistem anti-bentrok aktif memastikan slot yang Anda pilih terlindungi saat transaksi.',
-      time: 'Baru saja',
-      unread: unreadCount > 0,
+      time: 'Aktif',
+      unread: false,
       icon: Clock,
       color: 'bg-emerald-50 text-[#12A150] border-emerald-200'
     },
     {
-      id: 2,
+      id: 'sys-2',
       title: 'Pembayaran QRIS & Verifikasi WA',
       desc: 'Lakukan pembayaran DP 50% / Lunas via Scan QRIS, lalu konfirmasi langsung ke WhatsApp Admin.',
       time: 'Aktif',
-      unread: unreadCount > 1,
+      unread: false,
       icon: ShieldCheck,
       color: 'bg-emerald-50 text-[#12A150] border-emerald-200'
-    },
-    {
-      id: 3,
-      title: 'Tarif Sesi Pagi–Siang & Sore–Malam',
-      desc: 'Harga bermain otomatis menyesuaikan sesi Pagi–Siang atau Sore–Malam serta diskon promo yang aktif.',
-      time: 'Hari ini',
-      unread: false,
-      icon: Sparkles,
-      color: 'bg-teal-50 text-teal-600 border-teal-200'
     }
   ];
 
+  const notifications = liveNotifications.length > 0
+    ? liveNotifications.slice(0, 8).map((n) => ({
+        id: n.id,
+        title: n.title || 'Notifikasi Sistem',
+        desc: n.payload?.comment || n.payload?.message || `Status: ${n.status}`,
+        time: String(n.created_at || '').slice(0, 16).replace('T', ' '),
+        unread: !n.is_read,
+        icon: Sparkles,
+        color: !n.is_read ? 'bg-emerald-50 text-[#12A150] border-emerald-200' : 'bg-slate-50 text-slate-600 border-slate-200'
+      }))
+    : fallbackNotifications;
+
   const handleMarkAllRead = () => {
     setUnreadCount(0);
+    setLiveNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+    apiClient.enterprise.markAllNotificationsRead().catch(() => {});
   };
 
   return (

@@ -1,6 +1,6 @@
 import { 
   LayoutDashboard, CalendarCheck, CalendarRange, 
-  Newspaper, Users, UserCog, DollarSign, QrCode, PlusCircle 
+  Newspaper, Users, UserCog, DollarSign, QrCode, PlusCircle, ShieldCheck 
 } from 'lucide-react';
 
 export const adminMenuItems = [
@@ -13,5 +13,6 @@ export const adminMenuItems = [
   { path: '/admin/berita', label: 'Berita & Galeri', icon: Newspaper },
   { path: '/admin/pengguna', label: 'Verifikasi Pengguna', icon: Users },
   { path: '/admin/profil', label: 'Profil Admin', icon: UserCog },
+  { path: '/admin/keamanan', label: 'Keamanan Akun', icon: ShieldCheck },
 ];
 

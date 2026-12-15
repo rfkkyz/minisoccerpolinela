@@ -44,6 +44,32 @@ const ActivityLog = sequelize.define('ActivityLog', {
     type: DataTypes.STRING(255),
     allowNull: true
   },
+  log_category: {
+    type: DataTypes.ENUM('activity', 'audit_change', 'status_history', 'decision', 'error', 'security_alert', 'comment'),
+    allowNull: false,
+    defaultValue: 'activity'
+  },
+  severity: {
+    type: DataTypes.ENUM('info', 'warn', 'error', 'critical'),
+    allowNull: false,
+    defaultValue: 'info'
+  },
+  old_values: {
+    type: DataTypes.JSON,
+    allowNull: true
+  },
+  new_values: {
+    type: DataTypes.JSON,
+    allowNull: true
+  },
+  prev_hash: {
+    type: DataTypes.STRING(64),
+    allowNull: true
+  },
+  row_hash: {
+    type: DataTypes.STRING(64),
+    allowNull: true
+  },
   created_at: {
     type: DataTypes.DATE,
     defaultValue: DataTypes.NOW

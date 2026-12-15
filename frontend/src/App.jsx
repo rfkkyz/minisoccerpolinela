@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { AuthGuard, RoleGuard } from './routes/Guards';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { AiAssistantWidget } from './components/AiAssistantWidget';
 
 // Helper: auto-reload once if a lazy-loaded chunk fails after a fresh deployment
 function lazyWithRetry(factory) {
@@ -35,6 +36,7 @@ const UserBookingWizard = lazyWithRetry(() => import('./pages/user/UserBookingWi
 const UserBookings = lazyWithRetry(() => import('./pages/user/UserBookings'));
 const UserHistory = lazyWithRetry(() => import('./pages/user/UserHistory'));
 const UserProfile = lazyWithRetry(() => import('./pages/user/UserProfile'));
+const UserSecurityPrivacy = lazyWithRetry(() => import('./pages/user/UserSecurityPrivacy'));
 
 // 3. HALAMAN 3: ADMIN DASHBOARD (Lazy-loaded)
 const AdminSummary = lazyWithRetry(() => import('./pages/admin/AdminSummary'));
@@ -54,6 +56,7 @@ const SuperActivity = lazyWithRetry(() => import('./pages/superadmin/SuperActivi
 const SuperFields = lazyWithRetry(() => import('./pages/superadmin/SuperFields'));
 const SuperReports = lazyWithRetry(() => import('./pages/superadmin/SuperReports'));
 const SuperSettings = lazyWithRetry(() => import('./pages/superadmin/SuperSettings'));
+const SuperEnterpriseHub = lazyWithRetry(() => import('./pages/superadmin/SuperEnterpriseHub'));
 
 function PageLoader() {
   return (
@@ -175,6 +178,14 @@ export default function App() {
                 path="/dashboard/profile"
                 element={<Navigate to="/dashboard/profil" replace />}
               />
+              <Route
+                path="/dashboard/keamanan"
+                element={
+                  <RoleGuard allowedRoles={['user']}>
+                    <UserSecurityPrivacy roleMode="user" />
+                  </RoleGuard>
+                }
+              />
 
               {/* ======================================================== */}
               {/* 3. HALAMAN 3: ADMIN DASHBOARD (/admin/*)                 */}
@@ -277,6 +288,14 @@ export default function App() {
                 path="/admin/profile"
                 element={<Navigate to="/admin/profil" replace />}
               />
+              <Route
+                path="/admin/keamanan"
+                element={
+                  <RoleGuard allowedRoles={['admin', 'superadmin']}>
+                    <UserSecurityPrivacy roleMode="admin" />
+                  </RoleGuard>
+                }
+              />
 
               {/* ======================================================== */}
               {/* 4. HALAMAN 4: SUPERADMIN DASHBOARD (/superadmin/*)       */}
@@ -357,10 +376,19 @@ export default function App() {
                   </RoleGuard>
                 }
               />
+              <Route
+                path="/superadmin/enterprise"
+                element={
+                  <RoleGuard allowedRoles={['superadmin']}>
+                    <SuperEnterpriseHub />
+                  </RoleGuard>
+                }
+              />
 
               {/* Catch-all 404 */}
               <Route path="*" element={<NotFoundPage />} />
             </Routes>
+            <AiAssistantWidget />
           </Suspense>
         </BrowserRouter>
       </AuthProvider>

@@ -99,6 +99,36 @@ const Field = sequelize.define('Field', {
     allowNull: false,
     defaultValue: 'active'
   },
+  version_no: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 1
+  },
+  version_history: {
+    type: DataTypes.JSON,
+    allowNull: true
+  },
+  promo_start_date: {
+    type: DataTypes.DATEONLY,
+    allowNull: true
+  },
+  promo_end_date: {
+    type: DataTypes.DATEONLY,
+    allowNull: true
+  },
+  promo_quota: {
+    type: DataTypes.INTEGER,
+    allowNull: true
+  },
+  promo_used: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 0
+  },
+  deleted_at: {
+    type: DataTypes.DATE,
+    allowNull: true
+  },
   created_at: {
     type: DataTypes.DATE,
     defaultValue: DataTypes.NOW

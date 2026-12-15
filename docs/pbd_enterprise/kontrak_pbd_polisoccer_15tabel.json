@@ -1,0 +1,1531 @@
+{
+  "plan": {
+    "identitas": {
+      "kelompok": "Kelompok PoliSoccer Enterprise",
+      "kelas": "MI 4A",
+      "dosen": "Muhammad Reza Redo Islami, S.Kom., M.T.I.",
+      "judulWeb": "Sistem Informasi Reservasi dan Pengelolaan Lapangan Mini Soccer Politeknik Negeri Lampung (PoliSoccer Enterprise)",
+      "deskripsiWeb": "Aplikasi web kelas enterprise berbasis React, Express, dan MariaDB tepat 15 tabel dasar untuk reservasi lapangan Mini Soccer Polinela secara real-time anti bentrok, mendukung 3 jenjang tarif resmi (Mahasiswa, Karyawan, Umum), pembayaran QRIS dan pelunasan Scan QR, RBAC hierarkis, buku besar tutup periode, audit rantai hash SHA-256, serta asisten AI baca-saja yang aman.",
+      "tujuanWeb": "Menyediakan platform digital transparan dan terpadu untuk mencegah bentrok jadwal, menertibkan validasi subsidi sivitas lewat OTP surel kampus, menjamin keutuhan pembukuan dan jejak audit tak terubah, serta memudahkan pengambilan keputusan berbasis analitik SQL dan AI.",
+      "pengguna": "Pengunjung Tamu (tanpa login), Penyewa Civitas Polinela (Mahasiswa dan Karyawan), Admin Pengelola Lapangan, dan Super Admin Pimpinan Unit.",
+      "versi": "awal",
+      "tempat": "Bandar Lampung",
+      "tanggal": "2026-12-15",
+      "anggota": [
+        {
+          "nama": "Rifki Rangga Saputra",
+          "nim": "24781023"
+        },
+        {
+          "nama": "Heidy Putri Shafira",
+          "nim": "24781012"
+        },
+        {
+          "nama": "Rendy Dwi Prayoga",
+          "nim": "24781022"
+        }
+      ]
+    },
+    "rancangan": {
+      "halaman": [
+        {
+          "nama": "Beranda Publik & Widget Cuaca",
+          "fungsi": "Menampilkan informasi lapangan, 6 tarif resmi, prakiraan cuaca real-time Open-Meteo bercache, dan asisten AI.",
+          "peran": "Pengunjung, Civitas"
+        },
+        {
+          "nama": "Kalender Jadwal Real-Time 18 Slot",
+          "fungsi": "Memeriksa ketersediaan slot harian (06.00-24.00) dan kalender bulanan secara langsung dari basis data.",
+          "peran": "Semua Peran"
+        },
+        {
+          "nama": "Registrasi 4-Tahap OTP Surel Kampus",
+          "fungsi": "Pendaftaran akun mahasiswa dan karyawan dengan verifikasi kode OTP 6 digit ke surel kampus.",
+          "peran": "Pengunjung (Civitas)"
+        },
+        {
+          "nama": "Login, Lockout 5x, 2FA & Google OAuth",
+          "fungsi": "Autentikasi sesi HttpOnly, penguncian 15 menit saat 5x gagal, opsi 2FA OTP, dan tautan masuk Google.",
+          "peran": "Semua Akun Terdaftar"
+        },
+        {
+          "nama": "Pemulihan Kata Sandi (Token Hash)",
+          "fungsi": "Reset kata sandi melalui kode OTP sekali pakai berbatas waktu yang tersimpan sebagai hash.",
+          "peran": "Semua Akun Terdaftar"
+        },
+        {
+          "nama": "Wizard Reservasi & Kunci Slot 5 Menit",
+          "fungsi": "Pemesanan tamu tanpa login maupun civitas 5 anggota dengan kunci slot atomik, idempotensi, dan QRIS.",
+          "peran": "Tamu, Civitas"
+        },
+        {
+          "nama": "Cek Status & Cetak Struk QR HD",
+          "fungsi": "Pelacakan status reservasi publik serta pengunduhan struk transaksi ber-QR resmi.",
+          "peran": "Tamu, Civitas"
+        },
+        {
+          "nama": "Dasbor, Pesanan Aktif & Riwayat Penyewa",
+          "fungsi": "Ringkasan reservasi, pembatalan mandiri, komentar transaksi @mention, dan riwayat pembayaran civitas.",
+          "peran": "Penyewa Civitas"
+        },
+        {
+          "nama": "Keamanan Akun, Sesi & Hak Privasi",
+          "fungsi": "Kelola sesi perangkat aktif, perangkat tepercaya, 2FA, preferensi notifikasi, ekspor JSON, dan anonimisasi.",
+          "peran": "Civitas, Admin"
+        },
+        {
+          "nama": "Dasbor & Kelola Reservasi Admin",
+          "fungsi": "Verifikasi bukti transfer QRIS (DP 50%/Lunas), penolakan bukti, dan penyesuaian tarif.",
+          "peran": "Admin, Super Admin"
+        },
+        {
+          "nama": "Booking Langsung (Walk-In) & Scan QR",
+          "fungsi": "Pencatatan penyewa datang langsung di lapangan serta pemindaian kamera QR untuk pelunasan sisa bayar.",
+          "peran": "Admin, Super Admin"
+        },
+        {
+          "nama": "Kelola Jadwal, Blokir Slot & Tarif Versi",
+          "fungsi": "Pemblokiran slot internal, pengaturan 6 tarif siang/malam, diskon berkuota, dan riwayat versi tarif.",
+          "peran": "Admin, Super Admin"
+        },
+        {
+          "nama": "Publikasi Berita FULLTEXT & Galeri",
+          "fungsi": "CRUD berita, agenda turnamen, pencarian teks penuh berperingkat relevansi, dan galeri foto.",
+          "peran": "Admin, Super Admin"
+        },
+        {
+          "nama": "Laporan Keuangan, Window Trend & Pivot",
+          "fungsi": "Dashboard SQL View, perbandingan antarperiode, pivot kategori, tren fungsi jendela, dan ekspor CSV.",
+          "peran": "Super Admin"
+        },
+        {
+          "nama": "Pusat Tata Kelola Enterprise & AI",
+          "fungsi": "Verifikasi SHA-256 hash chain, RBAC CTE, Maker-Checker, tutup periode, API Key, outbox, dan Text-to-SQL AI.",
+          "peran": "Super Admin"
+        },
+        {
+          "nama": "Dokumentasi OpenAPI 3.0 (/api-docs)",
+          "fungsi": "Spesifikasi endpoint REST API v1/v2 lengkap dengan contoh pemanggilan dan pemeriksaan kesehatan sistem.",
+          "peran": "Pengembang, Super Admin"
+        }
+      ],
+      "tabel": [
+        {
+          "nama": "users",
+          "deskripsi": "Data akun civitas, admin, dan super admin dilengkapi lockout, 2FA, enkripsi AES-256 PII, consent privasi, dan soft-delete.",
+          "kolom": "id (PK), email (UQ), phone (UQ), password, role, category, identity_encrypted, phone_encrypted, two_factor_enabled, locked_until, deleted_at"
+        },
+        {
+          "nama": "fields",
+          "deskripsi": "Data induk lapangan mini soccer, 6 tarif siang/malam, diskon berperiode/kuota, QRIS, dan riwayat versi tarif JSON.",
+          "kolom": "id (PK), name, price_umum..karyawan_malam, discount_start_date, discount_quota, version_no, version_history, deleted_at"
+        },
+        {
+          "nama": "bookings",
+          "deskripsi": "Kepala transaksi reservasi dengan kunci idempotensi, tenggat bayar, persetujuan 2 lapis, dan status pembayaran.",
+          "kolom": "id (PK), booking_code (UQ), idempotency_key (UQ), user_id (FK), field_id (FK), total_price, paid_amount, payment_status, due_at, approved_by_1, approved_by_2"
+        },
+        {
+          "nama": "booking_slots",
+          "deskripsi": "Rincian slot jam per reservasi (1:N) dengan indeks unik komposit anti jadwal bentrok pada konkurensi tinggi.",
+          "kolom": "id (PK), booking_id (FK), field_id (FK), booking_date, hour, is_active, active_flag, UQ(field_id, booking_date, hour, active_flag)"
+        },
+        {
+          "nama": "booking_members",
+          "deskripsi": "Rincian hingga 5 anggota tim penyewa civitas untuk validasi hak tarif subsidi mahasiswa atau karyawan.",
+          "kolom": "id (PK), booking_id (FK), user_id (FK), member_name, identity_number, role_in_team"
+        },
+        {
+          "nama": "lock_timers",
+          "deskripsi": "Penahanan slot sementara 5 menit selama proses checkout QRIS yang otomatis dilepas bila kedaluwarsa.",
+          "kolom": "id (PK), field_id (FK), booking_date, hour, locked_by_session, user_id (FK), expires_at"
+        },
+        {
+          "nama": "blocked_slots",
+          "deskripsi": "Pemblokiran jam operasional tertentu oleh admin untuk kegiatan resmi kampus atau perawatan lapangan.",
+          "kolom": "id (PK), field_id (FK), booking_date, hour, reason, created_by (FK)"
+        },
+        {
+          "nama": "email_verifications",
+          "deskripsi": "Token OTP 6 digit ter-hash sekali pakai berbatas waktu untuk registrasi surel kampus, lupa sandi, dan 2FA.",
+          "kolom": "id (PK), email, purpose, code_hash, attempts, expires_at, verified_at, consumed_at, ip_address"
+        },
+        {
+          "nama": "news",
+          "deskripsi": "Artikel berita, kegiatan, dan pengumuman dengan indeks FULLTEXT untuk pencarian berperingkat relevansi.",
+          "kolom": "id (PK), title, content, type, event_date, is_published, created_by (FK), deleted_at, FULLTEXT(title, content)"
+        },
+        {
+          "nama": "gallery_images",
+          "deskripsi": "Lampiran berkas gambar dokumentasi berita dan fasilitas dengan validasi jenis, ukuran, dan nama acak.",
+          "kolom": "id (PK), news_id (FK), image_path, caption, is_cover, file_size_bytes, mime_type"
+        },
+        {
+          "nama": "activity_logs",
+          "deskripsi": "Audit perubahan nilai lama/baru, log aktivitas, log galat, peringatan keamanan, serta rantai hash SHA-256 tak terubah.",
+          "kolom": "id (PK), actor_id (FK), log_category, action, entity_type, entity_id, old_values, new_values, prev_hash, row_hash, ip_address"
+        },
+        {
+          "nama": "settings",
+          "deskripsi": "Parameter global, tabel acuan status/tarif/kuota, serta hierarki unit kampus (parent_key) untuk kueri rekursif CTE.",
+          "kolom": "key (PK), parent_key (FK self), category, value, is_active, updated_by (FK)"
+        },
+        {
+          "nama": "rbac_access",
+          "deskripsi": "Peran dinamis berhierarki (parent_code CTE), izin atomik, hak sementara (expires_at), persetujuan Maker-Checker, dan tinjauan akses.",
+          "kolom": "id (PK), record_type, code, parent_code, target_user_id (FK), role_code, permission_code, status, expires_at, requested_by, approved_by"
+        },
+        {
+          "nama": "financial_ledger",
+          "deskripsi": "Buku besar mutasi kas, jurnal pembalik anti-ganda saat batal, rekap harian Event Scheduler, dan kunci tutup periode.",
+          "kolom": "id (PK), entry_type, booking_id (FK), period_code, payment_channel, tariff_tier, direction, amount, running_balance, is_period_locked, reference_ledger_id"
+        },
+        {
+          "nama": "enterprise_records",
+          "deskripsi": "Catatan terindeks sesi perangkat, riwayat login, Google OAuth, API Key ter-hash, log/ringkasan/label/approval/evaluasi AI, outbox email, webhook, job, cache cuaca, notifikasi, filter favorit, dan privasi.",
+          "kolom": "id (PK), domain, user_id (FK), ref_key, title, status, payload (JSON), numeric_metric, retry_count, is_read, is_trusted, expires_at"
+        }
+      ]
+    },
+    "fitur": {
+      "10": {
+        "on": true,
+        "owner": 0,
+        "minggu": 13,
+        "catatan": "Implementasi verifikasi dua langkah dengan kode sekali pakai pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "11": {
+        "on": true,
+        "owner": 0,
+        "minggu": 11,
+        "catatan": "Terintegrasi pada modul login Mini Soccer Polinela."
+      },
+      "12": {
+        "on": true,
+        "owner": 1,
+        "minggu": 11,
+        "catatan": "Terintegrasi pada modul login Mini Soccer Polinela."
+      },
+      "13": {
+        "on": true,
+        "owner": 2,
+        "minggu": 10,
+        "catatan": "Terintegrasi pada modul hak Mini Soccer Polinela."
+      },
+      "14": {
+        "on": true,
+        "owner": 0,
+        "minggu": 10,
+        "catatan": "Terintegrasi pada modul hak Mini Soccer Polinela."
+      },
+      "15": {
+        "on": true,
+        "owner": 1,
+        "minggu": 11,
+        "catatan": "Terintegrasi pada modul hak Mini Soccer Polinela."
+      },
+      "16": {
+        "on": true,
+        "owner": 2,
+        "minggu": 11,
+        "catatan": "Terintegrasi pada modul hak Mini Soccer Polinela."
+      },
+      "17": {
+        "on": true,
+        "owner": 1,
+        "minggu": 12,
+        "catatan": "Implementasi peran bertingkat dengan pewarisan hak pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "18": {
+        "on": true,
+        "owner": 2,
+        "minggu": 12,
+        "catatan": "Implementasi pembatasan data menurut kepemilikan atau unit kerja pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "19": {
+        "on": true,
+        "owner": 0,
+        "minggu": 13,
+        "catatan": "Implementasi akun basis data berlapis menurut peran (hak minimum) pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "20": {
+        "on": true,
+        "owner": 0,
+        "minggu": 13,
+        "catatan": "Terintegrasi pada modul hak Mini Soccer Polinela."
+      },
+      "21": {
+        "on": true,
+        "owner": 1,
+        "minggu": 13,
+        "catatan": "Implementasi pemberian hak sementara dengan tanggal berakhir pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "22": {
+        "on": true,
+        "owner": 1,
+        "minggu": 13,
+        "catatan": "Terintegrasi pada modul hak Mini Soccer Polinela."
+      },
+      "23": {
+        "on": true,
+        "owner": 2,
+        "minggu": 10,
+        "catatan": "Terintegrasi pada modul master Mini Soccer Polinela."
+      },
+      "24": {
+        "on": true,
+        "owner": 0,
+        "minggu": 10,
+        "catatan": "Terintegrasi pada modul master Mini Soccer Polinela."
+      },
+      "25": {
+        "on": true,
+        "owner": 0,
+        "minggu": 10,
+        "catatan": "Terintegrasi pada modul master Mini Soccer Polinela."
+      },
+      "26": {
+        "on": true,
+        "owner": 1,
+        "minggu": 10,
+        "catatan": "Terintegrasi pada modul master Mini Soccer Polinela."
+      },
+      "27": {
+        "on": true,
+        "owner": 2,
+        "minggu": 10,
+        "catatan": "Terintegrasi pada modul master Mini Soccer Polinela."
+      },
+      "28": {
+        "on": true,
+        "owner": 2,
+        "minggu": 10,
+        "catatan": "Implementasi normalisasi sampai bentuk normal ketiga dengan alasan pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "29": {
+        "on": true,
+        "owner": 1,
+        "minggu": 10,
+        "catatan": "Terintegrasi pada modul master Mini Soccer Polinela."
+      },
+      "30": {
+        "on": true,
+        "owner": 0,
+        "minggu": 10,
+        "catatan": "Terintegrasi pada modul master Mini Soccer Polinela."
+      },
+      "31": {
+        "on": true,
+        "owner": 1,
+        "minggu": 11,
+        "catatan": "Terintegrasi pada modul master Mini Soccer Polinela."
+      },
+      "32": {
+        "on": true,
+        "owner": 0,
+        "minggu": 12,
+        "catatan": "Implementasi riwayat versi data induk dengan nilai sebelumnya pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "33": {
+        "on": true,
+        "owner": 1,
+        "minggu": 12,
+        "catatan": "Implementasi impor data massal dengan validasi dan laporan kesalahan per baris pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "34": {
+        "on": true,
+        "owner": 2,
+        "minggu": 11,
+        "catatan": "Implementasi transaksi kepala dan rincian pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "35": {
+        "on": true,
+        "owner": 2,
+        "minggu": 11,
+        "catatan": "Terintegrasi pada modul transaksi Mini Soccer Polinela."
+      },
+      "36": {
+        "on": true,
+        "owner": 0,
+        "minggu": 11,
+        "catatan": "Terintegrasi pada modul transaksi Mini Soccer Polinela."
+      },
+      "37": {
+        "on": true,
+        "owner": 0,
+        "minggu": 12,
+        "catatan": "Implementasi alur status dokumen dengan aturan perpindahan pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "38": {
+        "on": true,
+        "owner": 1,
+        "minggu": 13,
+        "catatan": "Implementasi persetujuan bertingkat berdasarkan nilai transaksi pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "39": {
+        "on": true,
+        "owner": 2,
+        "minggu": 13,
+        "catatan": "Implementasi pembatalan yang membalik stok atau saldo pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "40": {
+        "on": true,
+        "owner": 0,
+        "minggu": 12,
+        "catatan": "Implementasi proses atomik dengan pembatalan otomatis saat gagal pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "41": {
+        "on": true,
+        "owner": 1,
+        "minggu": 13,
+        "catatan": "Implementasi pencegahan pengiriman ganda dengan kunci unik per permintaan (idempotensi) pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "42": {
+        "on": true,
+        "owner": 1,
+        "minggu": 12,
+        "catatan": "Terintegrasi pada modul transaksi Mini Soccer Polinela."
+      },
+      "43": {
+        "on": true,
+        "owner": 2,
+        "minggu": 13,
+        "catatan": "Terintegrasi pada modul transaksi Mini Soccer Polinela."
+      },
+      "44": {
+        "on": true,
+        "owner": 2,
+        "minggu": 15,
+        "catatan": "Implementasi penutupan periode: data periode terkunci tidak bisa diubah pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "45": {
+        "on": true,
+        "owner": 0,
+        "minggu": 12,
+        "catatan": "Terintegrasi pada modul laporan Mini Soccer Polinela."
+      },
+      "46": {
+        "on": true,
+        "owner": 1,
+        "minggu": 12,
+        "catatan": "Terintegrasi pada modul laporan Mini Soccer Polinela."
+      },
+      "47": {
+        "on": true,
+        "owner": 2,
+        "minggu": 13,
+        "catatan": "Terintegrasi pada modul laporan Mini Soccer Polinela."
+      },
+      "48": {
+        "on": true,
+        "owner": 0,
+        "minggu": 14,
+        "catatan": "Implementasi laporan perbandingan antarperiode pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "49": {
+        "on": true,
+        "owner": 1,
+        "minggu": 14,
+        "catatan": "Implementasi tabel silang per periode dan kategori pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "50": {
+        "on": true,
+        "owner": 2,
+        "minggu": 15,
+        "catatan": "Implementasi tabel ringkasan yang diperbarui terjadwal untuk laporan cepat pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "51": {
+        "on": true,
+        "owner": 0,
+        "minggu": 14,
+        "catatan": "Terintegrasi pada modul laporan Mini Soccer Polinela."
+      },
+      "52": {
+        "on": true,
+        "owner": 2,
+        "minggu": 13,
+        "catatan": "Terintegrasi pada modul laporan Mini Soccer Polinela."
+      },
+      "53": {
+        "on": true,
+        "owner": 1,
+        "minggu": 14,
+        "catatan": "Terintegrasi pada modul laporan Mini Soccer Polinela."
+      },
+      "54": {
+        "on": true,
+        "owner": 2,
+        "minggu": 11,
+        "catatan": "Terintegrasi pada modul audit Mini Soccer Polinela."
+      },
+      "55": {
+        "on": true,
+        "owner": 0,
+        "minggu": 12,
+        "catatan": "Implementasi trigger audit otomatis pada tabel penting pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "56": {
+        "on": true,
+        "owner": 0,
+        "minggu": 11,
+        "catatan": "Terintegrasi pada modul audit Mini Soccer Polinela."
+      },
+      "57": {
+        "on": true,
+        "owner": 1,
+        "minggu": 11,
+        "catatan": "Terintegrasi pada modul audit Mini Soccer Polinela."
+      },
+      "58": {
+        "on": true,
+        "owner": 1,
+        "minggu": 15,
+        "catatan": "Implementasi log yang tidak bisa diubah: akun aplikasi hanya boleh menambah pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "59": {
+        "on": true,
+        "owner": 2,
+        "minggu": 14,
+        "catatan": "Terintegrasi pada modul audit Mini Soccer Polinela."
+      },
+      "60": {
+        "on": true,
+        "owner": 2,
+        "minggu": 15,
+        "catatan": "Implementasi deteksi aktivitas mencurigakan pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "62": {
+        "on": true,
+        "owner": 0,
+        "minggu": 14,
+        "catatan": "Terintegrasi pada modul audit Mini Soccer Polinela."
+      },
+      "63": {
+        "on": true,
+        "owner": 1,
+        "minggu": 12,
+        "catatan": "Terintegrasi pada modul logika Mini Soccer Polinela."
+      },
+      "64": {
+        "on": true,
+        "owner": 0,
+        "minggu": 12,
+        "catatan": "Implementasi prosedur tersimpan di basis data (stored procedure) untuk proses utama pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "65": {
+        "on": true,
+        "owner": 1,
+        "minggu": 13,
+        "catatan": "Implementasi parameter keluaran dan penanganan kesalahan terstruktur pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "66": {
+        "on": true,
+        "owner": 2,
+        "minggu": 14,
+        "catatan": "Implementasi trigger validasi dan penjaga stok pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "67": {
+        "on": true,
+        "owner": 2,
+        "minggu": 13,
+        "catatan": "Terintegrasi pada modul logika Mini Soccer Polinela."
+      },
+      "68": {
+        "on": true,
+        "owner": 0,
+        "minggu": 15,
+        "catatan": "Implementasi event terjadwal untuk rekap harian pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "69": {
+        "on": true,
+        "owner": 1,
+        "minggu": 15,
+        "catatan": "Implementasi prosedur batch dengan kursor pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "70": {
+        "on": true,
+        "owner": 0,
+        "minggu": 11,
+        "catatan": "Terintegrasi pada modul logika Mini Soccer Polinela."
+      },
+      "71": {
+        "on": true,
+        "owner": 1,
+        "minggu": 15,
+        "catatan": "Terintegrasi pada modul logika Mini Soccer Polinela."
+      },
+      "72": {
+        "on": true,
+        "owner": 2,
+        "minggu": 12,
+        "catatan": "Terintegrasi pada modul kinerja Mini Soccer Polinela."
+      },
+      "73": {
+        "on": true,
+        "owner": 2,
+        "minggu": 14,
+        "catatan": "Implementasi analisis explain dan indeks dengan bukti sebelum dan sesudah pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "74": {
+        "on": true,
+        "owner": 0,
+        "minggu": 14,
+        "catatan": "Terintegrasi pada modul kinerja Mini Soccer Polinela."
+      },
+      "75": {
+        "on": true,
+        "owner": 0,
+        "minggu": 16,
+        "catatan": "Implementasi backup terjadwal dan restore yang terbukti pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "77": {
+        "on": true,
+        "owner": 1,
+        "minggu": 15,
+        "catatan": "Implementasi pengujian dua sesi serentak (konkurensi) pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "78": {
+        "on": true,
+        "owner": 1,
+        "minggu": 15,
+        "catatan": "Terintegrasi pada modul kinerja Mini Soccer Polinela."
+      },
+      "79": {
+        "on": true,
+        "owner": 2,
+        "minggu": 16,
+        "catatan": "Terintegrasi pada modul kinerja Mini Soccer Polinela."
+      },
+      "80": {
+        "on": true,
+        "owner": 0,
+        "minggu": 16,
+        "catatan": "Terintegrasi pada modul kinerja Mini Soccer Polinela."
+      },
+      "81": {
+        "on": true,
+        "owner": 0,
+        "minggu": 16,
+        "catatan": "Terintegrasi pada modul kinerja Mini Soccer Polinela."
+      },
+      "82": {
+        "on": true,
+        "owner": 1,
+        "minggu": 10,
+        "catatan": "Terintegrasi pada modul login Mini Soccer Polinela."
+      },
+      "83": {
+        "on": true,
+        "owner": 2,
+        "minggu": 11,
+        "catatan": "Implementasi masuk dengan google pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "85": {
+        "on": true,
+        "owner": 2,
+        "minggu": 12,
+        "catatan": "Terintegrasi pada modul login Mini Soccer Polinela."
+      },
+      "88": {
+        "on": true,
+        "owner": 0,
+        "minggu": 13,
+        "catatan": "Terintegrasi pada modul login Mini Soccer Polinela."
+      },
+      "89": {
+        "on": true,
+        "owner": 1,
+        "minggu": 11,
+        "catatan": "Terintegrasi pada modul login Mini Soccer Polinela."
+      },
+      "91": {
+        "on": true,
+        "owner": 2,
+        "minggu": 14,
+        "catatan": "Terintegrasi pada modul hak Mini Soccer Polinela."
+      },
+      "92": {
+        "on": true,
+        "owner": 0,
+        "minggu": 13,
+        "catatan": "Implementasi pemisahan tugas pada dokumen penting pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "94": {
+        "on": true,
+        "owner": 1,
+        "minggu": 12,
+        "catatan": "Implementasi data bertingkat dengan kueri rekursif pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "96": {
+        "on": true,
+        "owner": 1,
+        "minggu": 12,
+        "catatan": "Terintegrasi pada modul master Mini Soccer Polinela."
+      },
+      "97": {
+        "on": true,
+        "owner": 0,
+        "minggu": 13,
+        "catatan": "Terintegrasi pada modul transaksi Mini Soccer Polinela."
+      },
+      "98": {
+        "on": true,
+        "owner": 2,
+        "minggu": 13,
+        "catatan": "Implementasi simulasi pembayaran dengan penyedia pembayaran pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "101": {
+        "on": true,
+        "owner": 0,
+        "minggu": 14,
+        "catatan": "Implementasi penahanan stok sementara dengan batas waktu pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "102": {
+        "on": true,
+        "owner": 1,
+        "minggu": 13,
+        "catatan": "Terintegrasi pada modul transaksi Mini Soccer Polinela."
+      },
+      "103": {
+        "on": true,
+        "owner": 2,
+        "minggu": 14,
+        "catatan": "Terintegrasi pada modul laporan Mini Soccer Polinela."
+      },
+      "105": {
+        "on": true,
+        "owner": 2,
+        "minggu": 14,
+        "catatan": "Terintegrasi pada modul laporan Mini Soccer Polinela."
+      },
+      "106": {
+        "on": true,
+        "owner": 1,
+        "minggu": 14,
+        "catatan": "Implementasi analitik tren dengan fungsi jendela pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "108": {
+        "on": true,
+        "owner": 0,
+        "minggu": 13,
+        "catatan": "Terintegrasi pada modul audit Mini Soccer Polinela."
+      },
+      "109": {
+        "on": true,
+        "owner": 2,
+        "minggu": 15,
+        "catatan": "Implementasi rantai hash pada log untuk membuktikan keutuhan pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "110": {
+        "on": true,
+        "owner": 1,
+        "minggu": 14,
+        "catatan": "Terintegrasi pada modul audit Mini Soccer Polinela."
+      },
+      "111": {
+        "on": true,
+        "owner": 2,
+        "minggu": 14,
+        "catatan": "Terintegrasi pada modul logika Mini Soccer Polinela."
+      },
+      "113": {
+        "on": true,
+        "owner": 0,
+        "minggu": 15,
+        "catatan": "Implementasi prosedur anonimisasi dan penghapusan data pribadi pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "114": {
+        "on": true,
+        "owner": 1,
+        "minggu": 15,
+        "catatan": "Implementasi partisi tabel besar pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "115": {
+        "on": true,
+        "owner": 0,
+        "minggu": 15,
+        "catatan": "Terintegrasi pada modul kinerja Mini Soccer Polinela."
+      },
+      "117": {
+        "on": true,
+        "owner": 1,
+        "minggu": 16,
+        "catatan": "Terintegrasi pada modul kinerja Mini Soccer Polinela."
+      },
+      "118": {
+        "on": true,
+        "owner": 2,
+        "minggu": 10,
+        "catatan": "Terintegrasi pada modul ai Mini Soccer Polinela."
+      },
+      "119": {
+        "on": true,
+        "owner": 2,
+        "minggu": 12,
+        "catatan": "Implementasi asisten tanya jawab dengan konteks data pengguna pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "120": {
+        "on": true,
+        "owner": 0,
+        "minggu": 14,
+        "catatan": "Implementasi pertanyaan bahasa sehari-hari diubah menjadi kueri aman pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "121": {
+        "on": true,
+        "owner": 0,
+        "minggu": 13,
+        "catatan": "Terintegrasi pada modul ai Mini Soccer Polinela."
+      },
+      "122": {
+        "on": true,
+        "owner": 1,
+        "minggu": 14,
+        "catatan": "Implementasi pelabelan otomatis dengan koreksi manusia pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "124": {
+        "on": true,
+        "owner": 1,
+        "minggu": 13,
+        "catatan": "Terintegrasi pada modul ai Mini Soccer Polinela."
+      },
+      "125": {
+        "on": true,
+        "owner": 2,
+        "minggu": 12,
+        "catatan": "Implementasi penyamaran data sensitif sebelum dikirim pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "126": {
+        "on": true,
+        "owner": 0,
+        "minggu": 15,
+        "catatan": "Implementasi persetujuan manusia untuk keluaran berisiko pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "127": {
+        "on": true,
+        "owner": 1,
+        "minggu": 15,
+        "catatan": "Implementasi evaluasi mutu jawaban dengan kumpulan uji pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "128": {
+        "on": true,
+        "owner": 2,
+        "minggu": 15,
+        "catatan": "Implementasi pemanggilan fungsi terdaftar oleh asisten pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "129": {
+        "on": true,
+        "owner": 0,
+        "minggu": 11,
+        "catatan": "Implementasi api rest untuk entitas utama pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "130": {
+        "on": true,
+        "owner": 1,
+        "minggu": 12,
+        "catatan": "Implementasi kunci api per pengguna pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "131": {
+        "on": true,
+        "owner": 0,
+        "minggu": 14,
+        "catatan": "Terintegrasi pada modul api Mini Soccer Polinela."
+      },
+      "132": {
+        "on": true,
+        "owner": 2,
+        "minggu": 14,
+        "catatan": "Implementasi webhook keluar bertanda tangan dengan percobaan ulang pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "133": {
+        "on": true,
+        "owner": 0,
+        "minggu": 12,
+        "catatan": "Implementasi surel keluar lewat antrean tabel pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "134": {
+        "on": true,
+        "owner": 2,
+        "minggu": 13,
+        "catatan": "Terintegrasi pada modul api Mini Soccer Polinela."
+      },
+      "136": {
+        "on": true,
+        "owner": 1,
+        "minggu": 13,
+        "catatan": "Implementasi antrean pekerjaan latar pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "137": {
+        "on": true,
+        "owner": 0,
+        "minggu": 14,
+        "catatan": "Terintegrasi pada modul api Mini Soccer Polinela."
+      },
+      "138": {
+        "on": true,
+        "owner": 1,
+        "minggu": 15,
+        "catatan": "Terintegrasi pada modul api Mini Soccer Polinela."
+      },
+      "139": {
+        "on": true,
+        "owner": 2,
+        "minggu": 15,
+        "catatan": "Implementasi versi api tanpa merusak klien lama pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "140": {
+        "on": true,
+        "owner": 2,
+        "minggu": 10,
+        "catatan": "Terintegrasi pada modul keamanan Mini Soccer Polinela."
+      },
+      "141": {
+        "on": true,
+        "owner": 0,
+        "minggu": 10,
+        "catatan": "Terintegrasi pada modul keamanan Mini Soccer Polinela."
+      },
+      "142": {
+        "on": true,
+        "owner": 1,
+        "minggu": 10,
+        "catatan": "Terintegrasi pada modul keamanan Mini Soccer Polinela."
+      },
+      "143": {
+        "on": true,
+        "owner": 0,
+        "minggu": 13,
+        "catatan": "Implementasi enkripsi kolom data pribadi pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "144": {
+        "on": true,
+        "owner": 2,
+        "minggu": 11,
+        "catatan": "Terintegrasi pada modul keamanan Mini Soccer Polinela."
+      },
+      "145": {
+        "on": true,
+        "owner": 1,
+        "minggu": 10,
+        "catatan": "Terintegrasi pada modul keamanan Mini Soccer Polinela."
+      },
+      "146": {
+        "on": true,
+        "owner": 2,
+        "minggu": 10,
+        "catatan": "Terintegrasi pada modul keamanan Mini Soccer Polinela."
+      },
+      "147": {
+        "on": true,
+        "owner": 1,
+        "minggu": 15,
+        "catatan": "Implementasi pemeriksaan kerentanan mandiri dan perbaikan pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "148": {
+        "on": true,
+        "owner": 0,
+        "minggu": 14,
+        "catatan": "Terintegrasi pada modul keamanan Mini Soccer Polinela."
+      },
+      "149": {
+        "on": true,
+        "owner": 1,
+        "minggu": 14,
+        "catatan": "Terintegrasi pada modul keamanan Mini Soccer Polinela."
+      },
+      "151": {
+        "on": true,
+        "owner": 2,
+        "minggu": 11,
+        "catatan": "Terintegrasi pada modul pengalaman Mini Soccer Polinela."
+      },
+      "152": {
+        "on": true,
+        "owner": 0,
+        "minggu": 13,
+        "catatan": "Terintegrasi pada modul pengalaman Mini Soccer Polinela."
+      },
+      "153": {
+        "on": true,
+        "owner": 0,
+        "minggu": 11,
+        "catatan": "Terintegrasi pada modul pengalaman Mini Soccer Polinela."
+      },
+      "154": {
+        "on": true,
+        "owner": 1,
+        "minggu": 11,
+        "catatan": "Terintegrasi pada modul pengalaman Mini Soccer Polinela."
+      },
+      "155": {
+        "on": true,
+        "owner": 2,
+        "minggu": 14,
+        "catatan": "Implementasi pengelolaan berkas dengan versi dan kuota pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "156": {
+        "on": true,
+        "owner": 2,
+        "minggu": 15,
+        "catatan": "Terintegrasi pada modul pengalaman Mini Soccer Polinela."
+      },
+      "157": {
+        "on": true,
+        "owner": 0,
+        "minggu": 12,
+        "catatan": "Terintegrasi pada modul pengalaman Mini Soccer Polinela."
+      },
+      "159": {
+        "on": true,
+        "owner": 1,
+        "minggu": 14,
+        "catatan": "Terintegrasi pada modul pengalaman Mini Soccer Polinela."
+      },
+      "160": {
+        "on": true,
+        "owner": 2,
+        "minggu": 14,
+        "catatan": "Terintegrasi pada modul pengalaman Mini Soccer Polinela."
+      },
+      "161": {
+        "on": true,
+        "owner": 0,
+        "minggu": 11,
+        "catatan": "Terintegrasi pada modul operasi Mini Soccer Polinela."
+      },
+      "162": {
+        "on": true,
+        "owner": 1,
+        "minggu": 11,
+        "catatan": "Terintegrasi pada modul operasi Mini Soccer Polinela."
+      },
+      "163": {
+        "on": true,
+        "owner": 0,
+        "minggu": 15,
+        "catatan": "Implementasi uji otomatis prosedur dan fungsi basis data pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "164": {
+        "on": true,
+        "owner": 1,
+        "minggu": 15,
+        "catatan": "Implementasi uji otomatis alur utama web pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "165": {
+        "on": true,
+        "owner": 2,
+        "minggu": 16,
+        "catatan": "Implementasi satu perintah untuk seluruh uji pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "166": {
+        "on": true,
+        "owner": 1,
+        "minggu": 16,
+        "catatan": "Terintegrasi pada modul operasi Mini Soccer Polinela."
+      },
+      "167": {
+        "on": true,
+        "owner": 2,
+        "minggu": 16,
+        "catatan": "Terintegrasi pada modul operasi Mini Soccer Polinela."
+      },
+      "168": {
+        "on": true,
+        "owner": 2,
+        "minggu": 16,
+        "catatan": "Terintegrasi pada modul operasi Mini Soccer Polinela."
+      },
+      "170": {
+        "on": true,
+        "owner": 0,
+        "minggu": 16,
+        "catatan": "Terintegrasi pada modul operasi Mini Soccer Polinela."
+      },
+      "01": {
+        "on": true,
+        "owner": 0,
+        "minggu": 10,
+        "catatan": "Terintegrasi pada modul login Mini Soccer Polinela."
+      },
+      "02": {
+        "on": true,
+        "owner": 0,
+        "minggu": 10,
+        "catatan": "Terintegrasi pada modul login Mini Soccer Polinela."
+      },
+      "03": {
+        "on": true,
+        "owner": 1,
+        "minggu": 10,
+        "catatan": "Terintegrasi pada modul login Mini Soccer Polinela."
+      },
+      "04": {
+        "on": true,
+        "owner": 1,
+        "minggu": 10,
+        "catatan": "Terintegrasi pada modul login Mini Soccer Polinela."
+      },
+      "05": {
+        "on": true,
+        "owner": 0,
+        "minggu": 11,
+        "catatan": "Implementasi batas percobaan masuk gagal dan penguncian sementara pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "06": {
+        "on": true,
+        "owner": 2,
+        "minggu": 11,
+        "catatan": "Terintegrasi pada modul login Mini Soccer Polinela."
+      },
+      "07": {
+        "on": true,
+        "owner": 1,
+        "minggu": 12,
+        "catatan": "Implementasi lupa kata sandi dengan token sekali pakai berbatas waktu pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      },
+      "08": {
+        "on": true,
+        "owner": 2,
+        "minggu": 11,
+        "catatan": "Terintegrasi pada modul login Mini Soccer Polinela."
+      },
+      "09": {
+        "on": true,
+        "owner": 2,
+        "minggu": 12,
+        "catatan": "Implementasi pengelolaan sesi: tabel sesi, kedaluwarsa, keluar dari semua perangkat pada skema 15 tabel Mini Soccer Polinela beserta uji penerimaan otomatis."
+      }
+    },
+    "timeline": {
+      "mulai": "2026-10-19",
+      "minggu": {
+        "10": {
+          "target": "Menyelesaikan rancangan skema relasional tepat 15 tabel tervalidasi 3NF, kamus data, migrasi versi awal, autentikasi dasar, dan peran dinamis.",
+          "risiko": "Perubahan kolom berisiko merusak modul reservasi lama; mitigasi memakai migrasi ADD COLUMN IF NOT EXISTS non-breaking dan backup awal.",
+          "bukti": "Diagram relasi 15 tabel, berkas migrasi 001 sampai 003, kamus data lengkap, dan uji akun hash berbumbu.",
+          "kegiatan": [
+            {
+              "fitur": "28",
+              "pj": 2,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 28 (Normalisasi sampai bentuk normal ketiga dengan alasan) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 28 lulus."
+            },
+            {
+              "fitur": "01",
+              "pj": 0,
+              "uraian": "Menyelesaikan implementasi dan pengujian fitur 01 (Tabel pengguna dan pendaftaran akun) beserta dokumentasi hasil verifikasi pada lingkungan uji terpisah.",
+              "keluaran": "Implementasi dan bukti verifikasi Fitur 01 terdokumentasi."
+            },
+            {
+              "fitur": "02",
+              "pj": 0,
+              "uraian": "Menyelesaikan implementasi dan pengujian fitur 02 (Kata sandi disimpan dalam bentuk acak satu arah (hash berbumbu)) beserta dokumentasi hasil verifikasi pada lingkungan uji terpisah.",
+              "keluaran": "Implementasi dan bukti verifikasi Fitur 02 terdokumentasi."
+            }
+          ]
+        },
+        "11": {
+          "target": "Membangun inti transaksi kepala dan rincian reservasi slot, verifikasi OTP surel kampus, pengamanan CSRF, CSP, serta kueri berparameter.",
+          "risiko": "Kegagalan SMTP lokal dapat menghambat uji registrasi OTP; mitigasi memakai fallback mode pengembangan aman dan verifikasi hash token.",
+          "bukti": "Demo pendaftaran 4 tahap OTP, transaksi reservasi multi-slot, pemeriksaan header keamanan HTTP, dan uji daftar larangan sandi.",
+          "kegiatan": [
+            {
+              "fitur": "05",
+              "pj": 0,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 05 (Batas percobaan masuk gagal dan penguncian sementara) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 05 lulus."
+            },
+            {
+              "fitur": "83",
+              "pj": 2,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 83 (Masuk dengan Google) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 83 lulus."
+            },
+            {
+              "fitur": "34",
+              "pj": 2,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 34 (Transaksi kepala dan rincian) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 34 lulus."
+            },
+            {
+              "fitur": "129",
+              "pj": 0,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 129 (API REST untuk entitas utama) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 129 lulus."
+            }
+          ]
+        },
+        "12": {
+          "target": "Mengimplementasikan penguncian akun 5x gagal, pengelolaan sesi perangkat, Google OAuth, CTE hierarki peran, audit awal, dan REST API utama.",
+          "risiko": "Kueri rekursif CTE berpotensi siklus tak berujung; mitigasi membatasi kedalaman dan menolak penetapan induk melingkar.",
+          "bukti": "Demo lockout 5x gagal, pencabutan sesi perangkat, keluaran CTE hierarki peran, pembangkit 50 ribu baris, dan koleksi API.",
+          "kegiatan": [
+            {
+              "fitur": "07",
+              "pj": 1,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 07 (Lupa kata sandi dengan token sekali pakai berbatas waktu) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 07 lulus."
+            },
+            {
+              "fitur": "09",
+              "pj": 2,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 09 (Pengelolaan sesi: tabel sesi, kedaluwarsa, keluar dari semua perangkat) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 09 lulus."
+            },
+            {
+              "fitur": "17",
+              "pj": 1,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 17 (Peran bertingkat dengan pewarisan hak) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 17 lulus."
+            },
+            {
+              "fitur": "18",
+              "pj": 2,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 18 (Pembatasan data menurut kepemilikan atau unit kerja) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 18 lulus."
+            },
+            {
+              "fitur": "32",
+              "pj": 0,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 32 (Riwayat versi data induk dengan nilai sebelumnya) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 32 lulus."
+            },
+            {
+              "fitur": "33",
+              "pj": 1,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 33 (Impor data massal dengan validasi dan laporan kesalahan per baris) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 33 lulus."
+            },
+            {
+              "fitur": "94",
+              "pj": 1,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 94 (Data bertingkat dengan kueri rekursif) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 94 lulus."
+            },
+            {
+              "fitur": "37",
+              "pj": 0,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 37 (Alur status dokumen dengan aturan perpindahan) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 37 lulus."
+            },
+            {
+              "fitur": "40",
+              "pj": 0,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 40 (Proses atomik dengan pembatalan otomatis saat gagal) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 40 lulus."
+            },
+            {
+              "fitur": "55",
+              "pj": 0,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 55 (Trigger audit otomatis pada tabel penting) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 55 lulus."
+            },
+            {
+              "fitur": "64",
+              "pj": 0,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 64 (Prosedur tersimpan di basis data (stored procedure) untuk proses utama) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 64 lulus."
+            },
+            {
+              "fitur": "119",
+              "pj": 2,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 119 (Asisten tanya jawab dengan konteks data pengguna) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 119 lulus."
+            },
+            {
+              "fitur": "125",
+              "pj": 2,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 125 (Penyamaran data sensitif sebelum dikirim) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 125 lulus."
+            },
+            {
+              "fitur": "130",
+              "pj": 1,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 130 (Kunci API per pengguna) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 130 lulus."
+            },
+            {
+              "fitur": "133",
+              "pj": 0,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 133 (Surel keluar lewat antrean tabel) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 133 lulus."
+            }
+          ]
+        },
+        "13": {
+          "target": "Menerapkan transaksi atomik ROLLBACK, stored procedure verifikasi, trigger audit otomatis, enkripsi AES-256 PII, antrean outbox, dan Asisten AI dasar.",
+          "risiko": "Kebocoran data pribadi ke layanan AI luar; mitigasi menerapkan modul penyamaran PII otomatis sebelum prompt dikirim ke model.",
+          "bukti": "Simulasi kegagalan atomik ROLLBACK, isi tabel PII terenkripsi, log pemanggilan AI tersamarkan, dan widget cuaca bercache.",
+          "kegiatan": [
+            {
+              "fitur": "10",
+              "pj": 0,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 10 (Verifikasi dua langkah dengan kode sekali pakai) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 10 lulus."
+            },
+            {
+              "fitur": "19",
+              "pj": 0,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 19 (Akun basis data berlapis menurut peran (hak minimum)) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 19 lulus."
+            },
+            {
+              "fitur": "21",
+              "pj": 1,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 21 (Pemberian hak sementara dengan tanggal berakhir) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 21 lulus."
+            },
+            {
+              "fitur": "92",
+              "pj": 0,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 92 (Pemisahan tugas pada dokumen penting) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 92 lulus."
+            },
+            {
+              "fitur": "38",
+              "pj": 1,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 38 (Persetujuan bertingkat berdasarkan nilai transaksi) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 38 lulus."
+            },
+            {
+              "fitur": "39",
+              "pj": 2,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 39 (Pembatalan yang membalik stok atau saldo) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 39 lulus."
+            },
+            {
+              "fitur": "41",
+              "pj": 1,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 41 (Pencegahan pengiriman ganda dengan kunci unik per permintaan (idempotensi)) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 41 lulus."
+            },
+            {
+              "fitur": "98",
+              "pj": 2,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 98 (Simulasi pembayaran dengan penyedia pembayaran) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 98 lulus."
+            },
+            {
+              "fitur": "65",
+              "pj": 1,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 65 (Parameter keluaran dan penanganan kesalahan terstruktur) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 65 lulus."
+            },
+            {
+              "fitur": "136",
+              "pj": 1,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 136 (Antrean pekerjaan latar) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 136 lulus."
+            },
+            {
+              "fitur": "143",
+              "pj": 0,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 143 (Enkripsi kolom data pribadi) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 143 lulus."
+            }
+          ]
+        },
+        "14": {
+          "target": "Menyelesaikan akun DB hak minimum, persetujuan bertingkat dan pemisahan tugas, idempotensi, webhook HMAC, analitik Window Function, dan Text-to-SQL baca-saja.",
+          "risiko": "Kueri AI Text-to-SQL berpotensi memanipulasi data; mitigasi memaksa koneksi polisoccer_readonly dan daftar putih SELECT pada vw_ai_readonly.",
+          "bukti": "Penolakan DELETE oleh polisoccer_app, laporan EXPLAIN sebelum dan sesudah indeks, uji webhook HMAC, dan hasil Text-to-SQL.",
+          "kegiatan": [
+            {
+              "fitur": "101",
+              "pj": 0,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 101 (Penahanan stok sementara dengan batas waktu) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 101 lulus."
+            },
+            {
+              "fitur": "48",
+              "pj": 0,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 48 (Laporan perbandingan antarperiode) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 48 lulus."
+            },
+            {
+              "fitur": "49",
+              "pj": 1,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 49 (Tabel silang per periode dan kategori) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 49 lulus."
+            },
+            {
+              "fitur": "106",
+              "pj": 1,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 106 (Analitik tren dengan fungsi jendela) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 106 lulus."
+            },
+            {
+              "fitur": "66",
+              "pj": 2,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 66 (Trigger validasi dan penjaga stok) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 66 lulus."
+            },
+            {
+              "fitur": "73",
+              "pj": 2,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 73 (Analisis EXPLAIN dan indeks dengan bukti sebelum dan sesudah) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 73 lulus."
+            },
+            {
+              "fitur": "120",
+              "pj": 0,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 120 (Pertanyaan bahasa sehari-hari diubah menjadi kueri aman) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 120 lulus."
+            },
+            {
+              "fitur": "122",
+              "pj": 1,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 122 (Pelabelan otomatis dengan koreksi manusia) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 122 lulus."
+            },
+            {
+              "fitur": "132",
+              "pj": 2,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 132 (Webhook keluar bertanda tangan dengan percobaan ulang) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 132 lulus."
+            },
+            {
+              "fitur": "155",
+              "pj": 2,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 155 (Pengelolaan berkas dengan versi dan kuota) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 155 lulus."
+            }
+          ]
+        },
+        "15": {
+          "target": "Menuntaskan tutup periode akuntansi, rantai hash SHA-256 log audit, Event Scheduler harian, prosedur kursor keterlambatan, anonimisasi, uji konkurensi, dan evaluasi 20 pertanyaan AI.",
+          "risiko": "Uji konkurensi dua sesi dapat mengalami deadlock tak tertangani; mitigasi memakai SELECT FOR UPDATE terurut dan pengulangan terkontrol.",
+          "bukti": "Verifikasi rantai hash SHA-256 utuh, penolakan ubah periode terkunci, skor evaluasi 20 pertanyaan AI, dan simulasi backup restore.",
+          "kegiatan": [
+            {
+              "fitur": "44",
+              "pj": 2,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 44 (Penutupan periode: data periode terkunci tidak bisa diubah) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 44 lulus."
+            },
+            {
+              "fitur": "50",
+              "pj": 2,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 50 (Tabel ringkasan yang diperbarui terjadwal untuk laporan cepat) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 50 lulus."
+            },
+            {
+              "fitur": "58",
+              "pj": 1,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 58 (Log yang tidak bisa diubah: akun aplikasi hanya boleh menambah) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 58 lulus."
+            },
+            {
+              "fitur": "60",
+              "pj": 2,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 60 (Deteksi aktivitas mencurigakan) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 60 lulus."
+            },
+            {
+              "fitur": "109",
+              "pj": 2,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 109 (Rantai hash pada log untuk membuktikan keutuhan) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 109 lulus."
+            },
+            {
+              "fitur": "68",
+              "pj": 0,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 68 (Event terjadwal untuk rekap harian) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 68 lulus."
+            },
+            {
+              "fitur": "69",
+              "pj": 1,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 69 (Prosedur batch dengan kursor) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 69 lulus."
+            },
+            {
+              "fitur": "113",
+              "pj": 0,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 113 (Prosedur anonimisasi dan penghapusan data pribadi) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 113 lulus."
+            },
+            {
+              "fitur": "77",
+              "pj": 1,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 77 (Pengujian dua sesi serentak (konkurensi)) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 77 lulus."
+            },
+            {
+              "fitur": "114",
+              "pj": 1,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 114 (Partisi tabel besar) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 114 lulus."
+            },
+            {
+              "fitur": "126",
+              "pj": 0,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 126 (Persetujuan manusia untuk keluaran berisiko) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 126 lulus."
+            },
+            {
+              "fitur": "127",
+              "pj": 1,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 127 (Evaluasi mutu jawaban dengan kumpulan uji) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 127 lulus."
+            },
+            {
+              "fitur": "128",
+              "pj": 2,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 128 (Pemanggilan fungsi terdaftar oleh asisten) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 128 lulus."
+            },
+            {
+              "fitur": "139",
+              "pj": 2,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 139 (Versi API tanpa merusak klien lama) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 139 lulus."
+            },
+            {
+              "fitur": "147",
+              "pj": 1,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 147 (Pemeriksaan kerentanan mandiri dan perbaikan) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 147 lulus."
+            },
+            {
+              "fitur": "163",
+              "pj": 0,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 163 (Uji otomatis prosedur dan fungsi basis data) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 163 lulus."
+            },
+            {
+              "fitur": "164",
+              "pj": 1,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 164 (Uji otomatis alur utama web) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 164 lulus."
+            }
+          ]
+        },
+        "16": {
+          "target": "Menjalankan skrip uji otomatis satu perintah untuk seluruh modul, menyelesaikan dokumentasi pemasangan dan panduan peran, serta melatih demonstrasi akhir sistem 15 menit.",
+          "risiko": "Kendala jaringan atau layanan saat demonstrasi langsung; mitigasi menyiapkan basis data lokal teruji, mode offline AI, dan naskah cadangan.",
+          "bukti": "Laporan hasil uji satu perintah lulus penuh, dokumen DRP dan instalasi dari nol, serta rekaman gladi bersih demo.",
+          "kegiatan": [
+            {
+              "fitur": "75",
+              "pj": 0,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 75 (Backup terjadwal dan restore yang terbukti) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 75 lulus."
+            },
+            {
+              "fitur": "165",
+              "pj": 2,
+              "uraian": "Merancang, mengimplementasikan, dan menguji fitur kompleks 165 (Satu perintah untuk seluruh uji) pada skema 15 tabel serta memverifikasi skenario gagal dan berhasil.",
+              "keluaran": "Kode, skrip SQL, dan bukti uji Fitur 165 lulus."
+            }
+          ]
+        }
+      }
+    },
+    "unggulan": {
+      "fitur": "109",
+      "deskripsi": "Rantai hash SHA-256 pada tabel audit dipadukan akun basis data hak minimum (polisoccer_app hanya boleh INSERT pada activity_logs) membuktikan keutuhan jejak seluruh reservasi, verifikasi pembayaran, dan perubahan tarif secara kriptografis. Bila satu baris log lama dimodifikasi langsung di MariaDB, halaman Pusat Enterprise langsung mendeteksi baris anomali dan memutus rantai hash secara otomatis."
+    },
+    "deklarasi": true
+  },
+  "activeTab": "ringkasan"
+}

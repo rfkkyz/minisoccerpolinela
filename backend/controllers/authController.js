@@ -6,9 +6,11 @@ const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const { Op } = require('sequelize');
-const { User, EmailVerification } = require('../models');
+const { User, EmailVerification, EnterpriseRecord, ActivityLog } = require('../models');
 const { logActivity } = require('../services/activity.service');
 const { sendRegistrationOtpEmail, sendPasswordResetOtpEmail, DEFAULT_SENDER_EMAIL } = require('../services/email.service');
+const { validateEnterprisePassword, encryptPii, sha256Hex } = require('../utils/cryptoPrivacy');
+const { issueCsrfToken } = require('../middlewares/securityEnterprise');
 
 const OTP_EXPIRES_MINUTES = 10;
 const OTP_MAX_ATTEMPTS = 5;
@@ -127,15 +129,9 @@ function validateIdentityNumber(category, identityNumber) {
   return null;
 }
 
-// Password validation: min 8 characters, at least 1 letter and 1 digit
+// Password validation: min 8 characters, letters + digits, not in common password blacklist (Fitur 04)
 function validatePasswordStrength(password) {
-  if (!password || password.length < 8) {
-    return 'Password minimal 8 karakter.';
-  }
-  if (!/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
-    return 'Password harus mengandung kombinasi huruf dan angka.';
-  }
-  return null;
+  return validateEnterprisePassword(password);
 }
 
 /**
@@ -618,6 +614,10 @@ async function register(req, res, next) {
       full_name: full_name.trim(),
       email: cleanEmail,
       phone: cleanPhone,
+      encrypted_phone: encryptPii(cleanPhone),
+      encrypted_identity: encryptPii(identity_number ? String(identity_number).trim() : null),
+      consent_version: String(req.body.consent_version || 'v1.0').slice(0, 20),
+      consent_at: new Date(),
       password: hashedPassword,
       role: 'user',
       is_active: true,
@@ -724,7 +724,7 @@ async function login(req, res, next) {
         actorId: user.id,
         actorRole: user.role,
         action: 'LOGIN_GAGAL',
-        detail: { reason: 'Akun nonaktif' },
+        detail: { reason: user.deactivated_reason || 'Akun nonaktif' },
         req
       });
       return res.status(401).json({
@@ -734,13 +734,65 @@ async function login(req, res, next) {
       });
     }
 
+    // Fitur 05: Cek penguncian akun sementara akibat 5x percobaan gagal beruntun
+    if (user.locked_until && new Date(user.locked_until) > new Date()) {
+      const remMins = Math.max(1, Math.ceil((new Date(user.locked_until) - Date.now()) / 60000));
+      await EnterpriseRecord.create({
+        domain: 'login_history',
+        user_id: user.id,
+        status: 'locked',
+        title: 'Login ditolak (akun terkunci sementara)',
+        ip_address: req.ip || null,
+        device_info: String(req.headers['user-agent'] || '').slice(0, 255),
+        payload: { identifier, remaining_minutes: remMins }
+      }).catch(() => {});
+      return res.status(423).json({
+        success: false,
+        code: 'ACCOUNT_LOCKED',
+        message: `Akun dikunci sementara karena terlalu banyak percobaan gagal. Coba lagi dalam ${remMins} menit.`
+      });
+    }
+
     const isMatch = await bcrypt.compare(password, user.password);
     if (!isMatch) {
+      const nextFails = Number(user.failed_login_attempts || 0) + 1;
+      const shouldLock = nextFails >= 5;
+      user.failed_login_attempts = nextFails;
+      if (shouldLock) {
+        user.locked_until = new Date(Date.now() + 15 * 60 * 1000);
+      }
+      await user.save().catch(() => {});
+
+      await EnterpriseRecord.create({
+        domain: 'login_history',
+        user_id: user.id,
+        status: shouldLock ? 'locked' : 'failed',
+        title: shouldLock ? 'Login gagal (akun dikunci 15 menit)' : `Login gagal ke-${nextFails}`,
+        ip_address: req.ip || null,
+        device_info: String(req.headers['user-agent'] || '').slice(0, 255),
+        payload: { identifier, attempt: nextFails }
+      }).catch(() => {});
+
+      if (shouldLock) {
+        await ActivityLog.create({
+          actor_id: user.id,
+          actor_role: user.role,
+          log_category: 'security_alert',
+          severity: 'critical',
+          action: 'SUSPICIOUS_BRUTE_FORCE_LOCKOUT',
+          entity_type: 'user',
+          entity_id: user.id,
+          detail: { failed_attempts: nextFails, locked_minutes: 15 },
+          ip_address: req.ip || null,
+          user_agent: String(req.headers['user-agent'] || '').slice(0, 255)
+        }).catch(() => {});
+      }
+
       await logActivity({
         actorId: user.id,
         actorRole: user.role,
         action: 'LOGIN_GAGAL',
-        detail: { reason: 'Password salah' },
+        detail: { reason: 'Password salah', attempts: nextFails, locked: shouldLock },
         req
       });
       return res.status(401).json({
@@ -750,11 +802,50 @@ async function login(req, res, next) {
       });
     }
 
-    // Update last login
+    // Fitur 10: Verifikasi dua langkah (2FA OTP sekali pakai saat login jika diaktifkan pengguna)
+    if (user.two_factor_enabled) {
+      const provided2fa = String(req.body.otp_code || req.body.two_factor_code || '').trim();
+      if (!provided2fa) {
+        const otp6 = String(crypto.randomInt(100000, 999999));
+        await EmailVerification.create({
+          email: user.email,
+          purpose: 'login_2fa',
+          code_hash: hashOtpCode(user.email, otp6),
+          expires_at: new Date(Date.now() + 5 * 60 * 1000),
+          ip_address: req.ip || null
+        }).catch(() => {});
+        sendPasswordResetOtpEmail({ to: user.email, otpCode: otp6, expiresMinutes: 5 }).catch(() => {});
+        return res.status(200).json({
+          success: true,
+          requires_2fa: true,
+          message: 'Kode verifikasi 2FA (6 digit) telah dikirim ke surel Anda. Masukkan kode untuk menyelesaikan login.',
+          ...(process.env.NODE_ENV !== 'production' ? { dev_2fa_code: otp6 } : {})
+        });
+      }
+      const verif2fa = await EmailVerification.findOne({
+        where: { email: user.email, purpose: 'login_2fa', consumed_at: null },
+        order: [['created_at', 'DESC']]
+      });
+      if (!verif2fa || new Date(verif2fa.expires_at) < new Date() || !timingSafeCompareHex(verif2fa.code_hash, hashOtpCode(user.email, provided2fa))) {
+        return res.status(401).json({
+          success: false,
+          code: 'INVALID_2FA_CODE',
+          message: 'Kode verifikasi dua langkah tidak valid atau sudah kedaluwarsa.'
+        });
+      }
+      verif2fa.verified_at = new Date();
+      verif2fa.consumed_at = new Date();
+      await verif2fa.save();
+    }
+
+    // Reset lockout & update last login
+    user.failed_login_attempts = 0;
+    user.locked_until = null;
     user.last_login_at = new Date();
     await user.save();
 
     const token = generateToken(user);
+    const csrfToken = issueCsrfToken(req, res);
 
     // Set httpOnly cookie
     res.cookie('token', token, {
@@ -763,6 +854,44 @@ async function login(req, res, next) {
       sameSite: 'strict',
       maxAge: 8 * 3600 * 1000 // 8 hours
     });
+
+    // Fitur 06, 09, 88, 108: Catat sesi aktif, riwayat login & deteksi perangkat baru
+    const ua = String(req.headers['user-agent'] || 'Unknown Device').slice(0, 255);
+    const knownDevice = await EnterpriseRecord.findOne({
+      where: { domain: 'session', user_id: user.id, device_info: ua }
+    }).catch(() => null);
+
+    await EnterpriseRecord.create({
+      domain: 'session',
+      user_id: user.id,
+      ref_key: sha256Hex(token),
+      title: ua.slice(0, 80),
+      status: 'active',
+      is_trusted: Boolean(knownDevice?.is_trusted),
+      ip_address: req.ip || null,
+      device_info: ua,
+      expires_at: new Date(Date.now() + 8 * 3600 * 1000)
+    }).catch(() => {});
+
+    await EnterpriseRecord.create({
+      domain: 'login_history',
+      user_id: user.id,
+      status: 'success',
+      title: 'Login berhasil',
+      ip_address: req.ip || null,
+      device_info: ua,
+      payload: { role: user.role, two_factor: Boolean(user.two_factor_enabled) }
+    }).catch(() => {});
+
+    if (!knownDevice) {
+      await EnterpriseRecord.create({
+        domain: 'notification',
+        user_id: user.id,
+        title: 'Pemberitahuan Keamanan: Login dari Perangkat Baru',
+        status: 'unread',
+        payload: { type: 'security_new_device', ip: req.ip || '-', device: ua.slice(0, 120) }
+      }).catch(() => {});
+    }
 
     await logActivity({
       actorId: user.id,
@@ -779,6 +908,7 @@ async function login(req, res, next) {
       success: true,
       message: 'Login berhasil.',
       token,
+      csrf_token: csrfToken,
       user: userObj,
       must_change_password: user.must_change_password
     });

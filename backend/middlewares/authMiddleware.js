@@ -3,10 +3,14 @@
  * Unified JWT verification via cookie or Authorization header for all roles ('user', 'admin', 'superadmin').
  */
 const jwt = require('jsonwebtoken');
-const { User } = require('../models');
+const { User, EnterpriseRecord } = require('../models');
+const { sha256Hex } = require('../utils/cryptoPrivacy');
 
 async function requireAuth(req, res, next) {
   try {
+    // Allow authenticated API Key machine requests (Fitur 130)
+    if (req.user && req.apiKeyRecord) return next();
+
     let token = null;
 
     // 1. Check Authorization header
@@ -29,6 +33,23 @@ async function requireAuth(req, res, next) {
     }
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET || 'polisoccer_secret_fallback');
+
+    // Fitur 09 & 88: Cek apakah sesi telah dicabut (keluar semua perangkat / cabut perangkat tertentu)
+    try {
+      const sessionRec = await EnterpriseRecord.findOne({
+        where: { domain: 'session', ref_key: sha256Hex(token) }
+      });
+      if (sessionRec && (sessionRec.status !== 'active' || (sessionRec.expires_at && new Date(sessionRec.expires_at) < new Date()))) {
+        return res.status(401).json({
+          success: false,
+          code: 'SESSION_REVOKED',
+          message: 'Sesi ini telah diakhiri atau kedaluwarsa. Silakan login kembali.'
+        });
+      }
+    } catch {
+      // Abaikan bila tabel enterprise_records belum dimigrasikan
+    }
+
     const user = await User.findByPk(decoded.id);
 
     if (!user) {

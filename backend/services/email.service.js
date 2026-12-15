@@ -431,10 +431,30 @@ async function sendBookingStatusEmail({
   return { sent: true, messageId: info.messageId };
 }
 
+async function sendGenericEmail({ to, subject, text, html }) {
+  const cfg = getSmtpConfig();
+  const cleanTo = String(to || '').trim().toLowerCase();
+  if (!cleanTo) return { sent: false, skipped: true };
+  if (!cfg.pass) {
+    console.warn(`[DEV EMAIL OUTBOX] Kepada: ${cleanTo} | Subjek: ${subject}`);
+    return { sent: false, devMode: true };
+  }
+  const { transporter } = getTransporter();
+  const info = await transporter.sendMail({
+    from: `"${cfg.fromName}" <${cfg.user}>`,
+    to: cleanTo,
+    subject: String(subject || 'Notifikasi Mini Soccer Polinela'),
+    text: String(text || ''),
+    html: html || `<p>${escapeHtml(text || '')}</p>`
+  });
+  return { sent: true, messageId: info.messageId };
+}
+
 module.exports = {
   DEFAULT_SENDER_EMAIL,
   getSmtpConfig,
   sendRegistrationOtpEmail,
   sendPasswordResetOtpEmail,
-  sendBookingStatusEmail
+  sendBookingStatusEmail,
+  sendGenericEmail
 };

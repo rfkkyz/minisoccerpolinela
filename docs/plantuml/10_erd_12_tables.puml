@@ -1,0 +1,185 @@
+@startuml
+title Entity Relationship Diagram (ERD) - Basis Data polisoccer_db (12 Tabel Aktif MariaDB)
+
+skinparam monochrome true
+skinparam shadowing false
+skinparam roundCorner 0
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 10.5
+skinparam linetype ortho
+
+entity "users" as users {
+  * id : VARCHAR(36) <<PK>>
+  --
+  * full_name : VARCHAR(150)
+  * email : VARCHAR(191) <<UQ>>
+  * phone : VARCHAR(30) <<UQ>>
+  * password : VARCHAR(255)
+  * role : ENUM(user,admin,superadmin)
+  * category : ENUM(umum,mahasiswa,karyawan)
+  identity_number : VARCHAR(50)
+  identity_status : ENUM
+  is_active : TINYINT(1)
+  must_change_password : TINYINT(1)
+  created_by : VARCHAR(36) <<FK>>
+  created_at : DATETIME
+}
+
+entity "fields" as fields {
+  * id : INT <<PK>>
+  --
+  * name : VARCHAR(150)
+  jenis_rumput : VARCHAR(100)
+  price_umum : DECIMAL(12,2)
+  price_mahasiswa : DECIMAL(12,2)
+  price_karyawan : DECIMAL(12,2)
+  price_umum_malam : DECIMAL(12,2)
+  price_mahasiswa_malam : DECIMAL(12,2)
+  price_karyawan_malam : DECIMAL(12,2)
+  day_start_hour : INT
+  night_start_hour : INT
+  close_hour : INT
+  discount_active : TINYINT(1)
+  discount_percent : DECIMAL(5,2)
+  discount_amount : DECIMAL(12,2)
+  qris_image_path : VARCHAR(255)
+  admin_whatsapp : VARCHAR(30)
+  status : VARCHAR(30)
+}
+
+entity "bookings" as bookings {
+  * id : VARCHAR(36) <<PK>>
+  --
+  * booking_code : VARCHAR(50) <<UQ>>
+  user_id : VARCHAR(36) <<FK>>
+  * field_id : INT <<FK>>
+  * customer_name : VARCHAR(150)
+  * whatsapp : VARCHAR(30)
+  * tariff_tier : ENUM
+  * booking_date : DATE
+  * start_hour : INT
+  * end_hour : INT
+  * total_price : DECIMAL(12,2)
+  * paid_amount : DECIMAL(12,2)
+  * payment_status : ENUM
+  * payment_type : ENUM
+  payment_proof_path : VARCHAR(255)
+  is_manual : TINYINT(1)
+  is_checked_in : TINYINT(1)
+  hold_expires_at : DATETIME
+  created_at : DATETIME
+}
+
+entity "booking_slots" as booking_slots {
+  * id : INT <<PK>>
+  --
+  * booking_id : VARCHAR(36) <<FK>>
+  * field_id : INT <<FK>>
+  * booking_date : DATE <<UQ>>
+  * hour : INT <<UQ>>
+  * is_active : TINYINT(1)
+  active_flag : INT <<UQ>>
+  * status : ENUM
+}
+
+entity "booking_members" as booking_members {
+  * id : VARCHAR(36) <<PK>>
+  --
+  * booking_id : VARCHAR(36) <<FK>>
+  user_id : VARCHAR(36) <<FK>>
+  * member_name : VARCHAR(150)
+  * identity_number : VARCHAR(50)
+  * role_in_team : ENUM
+}
+
+entity "lock_timers" as lock_timers {
+  * id : INT <<PK>>
+  --
+  * field_id : INT <<FK>>
+  user_id : VARCHAR(36) <<FK>>
+  * booking_date : DATE
+  * hour : INT
+  locked_by_session : VARCHAR(100)
+  * expires_at : DATETIME
+}
+
+entity "blocked_slots" as blocked_slots {
+  * id : INT <<PK>>
+  --
+  * field_id : INT <<FK>>
+  * created_by : VARCHAR(36) <<FK>>
+  * booking_date : DATE
+  * hour : INT
+  reason : VARCHAR(255)
+  created_at : DATETIME
+}
+
+entity "email_verifications" as email_verifications {
+  * id : VARCHAR(36) <<PK>>
+  --
+  * email : VARCHAR(191)
+  * purpose : ENUM
+  * code_hash : VARCHAR(64)
+  attempts : INT
+  * expires_at : DATETIME
+  verified_at : DATETIME
+  consumed_at : DATETIME
+  ip_address : VARCHAR(45)
+}
+
+entity "news" as news {
+  * id : INT <<PK>>
+  --
+  * created_by : VARCHAR(36) <<FK>>
+  * title : VARCHAR(255)
+  * content : TEXT
+  * type : ENUM
+  is_published : TINYINT(1)
+  event_date : DATE
+  created_at : DATETIME
+}
+
+entity "gallery_images" as gallery_images {
+  * id : INT <<PK>>
+  --
+  * news_id : INT <<FK>>
+  * image_path : VARCHAR(255)
+  is_cover : TINYINT(1)
+}
+
+entity "activity_logs" as activity_logs {
+  * id : INT <<PK>>
+  --
+  actor_id : VARCHAR(36) <<FK>>
+  * actor_role : ENUM
+  * action : VARCHAR(100)
+  entity_type : VARCHAR(50)
+  entity_id : VARCHAR(50)
+  detail : JSON
+  ip_address : VARCHAR(45)
+  created_at : DATETIME
+}
+
+entity "settings" as settings {
+  * key : VARCHAR(50) <<PK>>
+  --
+  value : TEXT
+  updated_by : VARCHAR(36) <<FK>>
+  updated_at : DATETIME
+}
+
+users ||--o{ bookings
+fields ||--o{ bookings
+bookings ||--|{ booking_slots
+bookings ||--o{ booking_members
+users ||--o{ booking_members
+fields ||--o{ lock_timers
+users ||--o{ lock_timers
+fields ||--o{ blocked_slots
+users ||--o{ blocked_slots
+users ||--o{ news
+news ||--o{ gallery_images
+users ||--o{ activity_logs
+users ||--o{ settings
+
+@enduml

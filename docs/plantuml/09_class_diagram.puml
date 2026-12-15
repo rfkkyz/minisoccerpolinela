@@ -1,0 +1,218 @@
+@startuml
+title Class Diagram - Sistem Informasi Pengelolaan dan Reservasi Lapangan Mini Soccer Polinela
+
+skinparam monochrome true
+skinparam shadowing false
+skinparam roundCorner 0
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 10.5
+skinparam classAttributeIconSize 0
+
+class User {
+  - id : UUID {PK}
+  - full_name : String(150)
+  - email : String(191) {UQ}
+  - phone : String(30) {UQ}
+  - password : String (bcrypt)
+  - role : ENUM(user|admin|superadmin)
+  - category : ENUM(umum|mahasiswa|karyawan)
+  - identity_number : String(50)
+  - is_active : Boolean
+  - must_change_password : Boolean
+  --
+  + register() : User
+  + login() : JWT
+  + resetPassword() : Void
+  + updateProfile() : User
+  + changePassword() : Void
+  + toggleStatus() : Void
+  + deleteUser() : Void
+}
+
+class Booking {
+  - id : UUID {PK}
+  - booking_code : String(50) {UQ}
+  - user_id : UUID {FK, nullable}
+  - field_id : Int {FK}
+  - customer_name : String(150)
+  - whatsapp : String(30)
+  - tariff_tier : ENUM(umum|mahasiswa|karyawan)
+  - booking_date : DateOnly
+  - start_hour : Int
+  - end_hour : Int
+  - total_price : Decimal(12,2)
+  - paid_amount : Decimal(12,2)
+  - payment_status : ENUM(pending_hold|dp_paid_50|fully_paid|expired_cancelled)
+  - payment_type : ENUM(dp|full)
+  - is_manual : Boolean
+  - is_checked_in : Boolean
+  --
+  + reserve() : Booking
+  + manualBooking() : Booking
+  + confirmDp() : Booking
+  + confirmPayment() : Booking
+  + rejectProof(reason) : Booking
+  + reschedule(date, hours) : Booking
+  + changeToUmum() : Booking
+  + scanTicket(code) : Booking
+  + checkInSettle(method) : Booking
+  + cancel(reason) : Void
+}
+
+class Field {
+  - id : Int {PK}
+  - name : String(150)
+  - jenis_rumput : String(100)
+  - price_umum : Decimal(12,2)
+  - price_mahasiswa : Decimal(12,2)
+  - price_karyawan : Decimal(12,2)
+  - price_umum_malam : Decimal(12,2)
+  - price_mahasiswa_malam : Decimal(12,2)
+  - price_karyawan_malam : Decimal(12,2)
+  - day_start_hour : Int
+  - night_start_hour : Int
+  - close_hour : Int
+  - discount_active : Boolean
+  - discount_percent : Decimal(5,2)
+  - discount_amount : Decimal(12,2)
+  - qris_image_path : String(255)
+  - admin_whatsapp : String(30)
+  - status : String(active|maintenance)
+  --
+  + getAvailability(date) : Slot[]
+  + calculateQuote(hours, tier) : Quote
+  + updateTariff() : Field
+  + uploadQris(file) : String
+}
+
+class BookingSlot {
+  - id : Int {PK}
+  - booking_id : UUID {FK}
+  - field_id : Int {FK}
+  - booking_date : DateOnly
+  - hour : Int
+  - is_active : Boolean
+  - active_flag : Int (1|NULL)
+  - status : ENUM
+  --
+  + releaseSlots() : Void
+}
+
+class BookingMember {
+  - id : UUID {PK}
+  - booking_id : UUID {FK}
+  - user_id : UUID {FK}
+  - member_name : String(150)
+  - identity_number : String(50)
+  - role_in_team : ENUM(leader|member)
+  --
+  + searchCivitas(query) : User[]
+  + validate5Civitas() : Boolean
+}
+
+class LockTimer {
+  - id : Int {PK}
+  - field_id : Int {FK}
+  - booking_date : DateOnly
+  - hour : Int
+  - user_id : UUID {FK, nullable}
+  - locked_by_session : String(100)
+  - expires_at : DateTime
+  --
+  + lockSlot() : LockTimer[]
+  + extendLock() : DateTime
+  + cleanupExpired() : Int
+}
+
+class BlockedSlot {
+  - id : Int {PK}
+  - field_id : Int {FK}
+  - booking_date : DateOnly
+  - hour : Int
+  - reason : String(255)
+  - created_by : UUID {FK}
+  --
+  + blockRange(start, end) : BlockedSlot[]
+  + unblock(id) : Void
+}
+
+class EmailVerification {
+  - id : UUID {PK}
+  - email : String(191)
+  - purpose : ENUM(register|reset_password)
+  - code_hash : String(64)
+  - attempts : Int (max 5)
+  - expires_at : DateTime
+  - verified_at : DateTime
+  - consumed_at : DateTime
+  --
+  + sendOtp() : Void
+  + resendOtp() : Void
+  + verifyOtp(code) : Boolean
+}
+
+class News {
+  - id : Int {PK}
+  - title : String(255)
+  - content : Text
+  - type : ENUM(berita|kegiatan|promo)
+  - is_published : Boolean
+  - event_date : DateOnly
+  - created_by : UUID {FK}
+  --
+  + publish() : News
+  + saveDraft() : News
+  + update() : News
+  + deleteNews() : Void
+}
+
+class GalleryImage {
+  - id : Int {PK}
+  - news_id : Int {FK}
+  - image_path : String(255)
+  - is_cover : Boolean
+  --
+  + uploadImages(files) : GalleryImage[]
+}
+
+class ActivityLog {
+  - id : Int {PK}
+  - actor_id : UUID {FK}
+  - actor_role : ENUM(user|admin|superadmin|system)
+  - action : String(100)
+  - entity_type : String(50)
+  - entity_id : String(50)
+  - detail : JSON
+  - ip_address : String(45)
+  --
+  + logActivity() : ActivityLog
+  + exportCsv() : String
+}
+
+class Setting {
+  - key : String(50) {PK}
+  - value : Text
+  - updated_by : UUID {FK}
+  - updated_at : DateTime
+  --
+  + getSetting(key) : String
+  + updateSetting(key, val) : Setting
+  + toggleMaintenance() : Boolean
+}
+
+' --- Relasi Antarkelas ---
+User "0..1" -- "0..*" Booking : memesan
+Field "1" -- "0..*" Booking : ditempati
+Booking "1" *-- "1..3" BookingSlot : memiliki slot
+Booking "1" *-- "0..5" BookingMember : mendata anggota
+Field "1" -- "0..*" LockTimer : dikunci sementara
+Field "1" -- "0..*" BlockedSlot : diblokir internal
+User "0..1" -- "0..*" LockTimer : mengunci
+User "1" -- "0..*" BlockedSlot : memblokir
+User "1" -- "0..*" ActivityLog : terekam audit
+User "1" -- "0..*" News : menulis
+News "1" *-- "0..*" GalleryImage : memiliki foto
+User "1" -- "0..*" Setting : memperbarui
+User "0..1" -- "0..*" EmailVerification : memverifikasi OTP
+
+@enduml

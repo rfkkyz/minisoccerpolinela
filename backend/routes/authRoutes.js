@@ -2,9 +2,15 @@ const express = require('express');
 const router = express.Router();
 const authController = require('../controllers/authController');
 const { requireAuth } = require('../middlewares/authMiddleware');
+const { issueCsrfToken } = require('../middlewares/securityEnterprise');
 const { loginLimiter, registerLimiter, otpLimiter } = require('../middlewares/rateLimiter');
 const upload = require('../middlewares/uploadMiddleware');
 const { magicBytesGuard } = upload;
+
+router.get('/csrf-token', (req, res) => {
+  const token = issueCsrfToken(req, res);
+  res.json({ success: true, csrf_token: token });
+});
 
 router.post('/send-register-otp', otpLimiter, authController.sendRegisterOtp);
 router.post('/verify-register-otp', loginLimiter, authController.verifyRegisterOtp);

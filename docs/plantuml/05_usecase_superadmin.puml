@@ -1,0 +1,67 @@
+@startuml
+title Use Case Rinci Aktor 4: Super Admin (Pimpinan Unit Pengelola - Hak Eksklusif)
+left to right direction
+
+skinparam monochrome true
+skinparam shadowing false
+skinparam roundCorner 0
+skinparam defaultFontName "Times New Roman"
+skinparam defaultFontSize 11
+skinparam packageStyle rectangle
+skinparam usecase {
+  BackgroundColor #FFFFFF
+  BorderColor #000000
+}
+
+actor "Admin\n(Pengelola)" as Admin
+actor "Super Admin\n(Pimpinan Unit)" as SuperAdmin
+
+SuperAdmin --|> Admin : Mewarisi UC 11-19
+
+rectangle "Subsistem Eksklusif Super Admin (Pimpinan Unit Pengelola)" {
+  usecase "20. Memantau Dasbor\nRingkasan Eksekutif Sistem" as UC20
+  usecase "21. Menyusun Laporan\nKeuangan & Okupansi" as UC21
+  usecase "22. Mengelola Akun Pengelola\n& Penghapusan Pengguna" as UC22
+  usecase "23. Memantau Log Audit &\nParameter Global Sistem" as UC23
+
+  ' --- UC 20 ---
+  usecase "Otorisasi Khusus Peran Super\nAdmin (requireRole superadmin)" as UC20_I1
+  usecase "Tampilkan Agregasi Lintas Akun,\nTransaksi & Status Peladen" as UC20_I2
+  UC20 ..> UC20_I1 : <<include>>
+  UC20 ..> UC20_I2 : <<include>>
+
+  ' --- UC 21 ---
+  usecase "Agregasi Omzet, Jam Terpakai &\nPemisahan Kas Tunai vs QRIS" as UC21_I1
+  usecase "Visualisasi Grafik Kontribusi\nper Kategori (Recharts)" as UC21_I2
+  usecase "Cetak Laporan Keuangan\n& Okupansi Siap Cetak" as UC21_E1
+  usecase "Ekspor Laporan Keuangan\nke Berkas CSV / Excel" as UC21_E2
+  UC21 ..> UC21_I1 : <<include>>
+  UC21 ..> UC21_I2 : <<include>>
+  UC21_E1 ..> UC21 : <<extend>>
+  UC21_E2 ..> UC21 : <<extend>>
+
+  ' --- UC 22 ---
+  usecase "Tambah Akun Admin Pengelola\nBaru (@minsoc.polinela) & Audit" as UC22_I1
+  usecase "Reset Sandi, Nonaktifkan, atau\nHapus Akun Pengelola" as UC22_E1
+  usecase "Hapus Permanen Akun Pengguna\n(/superadmin/pengguna)" as UC22_E2
+  UC22 ..> UC22_I1 : <<include>>
+  UC22_E1 ..> UC22 : <<extend>>
+  UC22_E2 ..> UC22 : <<extend>>
+
+  ' --- UC 23 ---
+  usecase "Pantau Jejak Audit Aktivitas\n(activity_logs) & Filter Aksi" as UC23_I1
+  usecase "Ekspor Jejak Audit Aktivitas\nke Berkas CSV" as UC23_E1
+  usecase "Ubah Parameter Global (settings:\nDurasi Lock, Hold, Batas Batal)" as UC23_E2
+  usecase "Aktifkan / Nonaktifkan Mode\nPemeliharaan (Maintenance Mode)" as UC23_E3
+  UC23 ..> UC23_I1 : <<include>>
+  UC23_E1 ..> UC23 : <<extend>>
+  UC23_E2 ..> UC23 : <<extend>>
+  UC23_E3 ..> UC23 : <<extend>>
+}
+
+SuperAdmin -- UC20
+SuperAdmin -- UC21
+SuperAdmin -- UC22
+SuperAdmin -- UC23
+
+@enduml

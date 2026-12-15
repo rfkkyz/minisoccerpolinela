@@ -40,6 +40,10 @@ const News = sequelize.define('News', {
       model: 'users',
       key: 'id'
     }
+  },
+  deleted_at: {
+    type: DataTypes.DATE,
+    allowNull: true
   }
 }, {
   tableName: 'news',
