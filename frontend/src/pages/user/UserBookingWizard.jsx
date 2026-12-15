@@ -959,7 +959,7 @@ export function UserBookingWizard({ guestMode = false }) {
                   {/* Card Header */}
                   <div className="pb-2.5 border-b border-slate-100 flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <h3 className="font-sans font-bold text-sm sm:text-base text-[var(--ink)] truncate">
+                      <h3 className="font-sans font-bold text-sm sm:text-base text-[var(--ink)] leading-snug break-words">
                         {activeField.name}
                       </h3>
                       <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
@@ -1293,27 +1293,13 @@ export function UserBookingWizard({ guestMode = false }) {
                           </div>
                         )}
 
-                        {/* Bottom Action Button */}
+                        {/* Selected Hours Summary */}
                         <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
                           <div className="text-xs font-semibold text-slate-600">
                             {selectedHours.length > 0
                               ? `${Math.min(...selectedHours)}:00 - ${Math.max(...selectedHours) + 1}:00 WIB (${selectedHours.length} jam)`
                               : 'Klik jam untuk memilih'}
                           </div>
-
-                          <button
-                            type="button"
-                            onClick={handleProceedToPayment}
-                            disabled={selectedHours.length === 0 || loading || Boolean(activeField?.maintenance_mode) || (activeField?.status && activeField.status !== 'active')}
-                            className="h-10 px-4 sm:px-6 rounded-xl bg-[#12A150] hover:bg-[#0D8741] text-white font-sans font-bold text-xs uppercase tracking-wide flex items-center gap-1.5 shadow-sm transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
-                          >
-                            <span>
-                              {(activeField?.maintenance_mode || (activeField?.status && activeField.status !== 'active'))
-                                ? 'Ditutup'
-                                : loading ? 'Proses...' : 'Lanjut Bayar'}
-                            </span>
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </button>
                         </div>
                       </div>
                     )}
@@ -1327,7 +1313,7 @@ export function UserBookingWizard({ guestMode = false }) {
                 <form onSubmit={handleFinalSubmit} className="bg-white/95 backdrop-blur-md p-4 sm:p-6 rounded-2xl border border-emerald-500/20 shadow-xs space-y-4 sm:space-y-5">
                   <div className="border-b border-slate-100 pb-3 flex items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <h3 className="font-sans font-bold text-sm sm:text-lg text-[var(--ink)] truncate">
+                      <h3 className="font-sans font-bold text-sm sm:text-lg text-[var(--ink)] leading-snug break-words">
                         {activeField.name}
                       </h3>
                       <p className="text-[11px] text-slate-500">
