@@ -4,33 +4,34 @@
 -- ============================================================================
 
 -- 1. Tabel Acuan Status, Kategori, Metode Bayar, dan Pengaturan Global pada `settings`
-INSERT INTO `settings` (`key`, `value`, `ref_group`, `parent_key`, `label`, `is_active`) VALUES
-  ('STATUS_PENDING_HOLD', 'pending_hold', 'booking_status', NULL, 'Menunggu Verifikasi / Hold', 1),
-  ('STATUS_DP_PAID_50', 'dp_paid_50', 'booking_status', NULL, 'Terkonfirmasi DP 50%', 1),
-  ('STATUS_FULLY_PAID', 'fully_paid', 'booking_status', NULL, 'Lunas 100%', 1),
-  ('STATUS_EXPIRED_CANCELLED', 'expired_cancelled', 'booking_status', NULL, 'Batal / Kedaluwarsa', 1),
-  ('TIER_UMUM', 'umum', 'tariff_tier', NULL, 'Masyarakat Umum', 1),
-  ('TIER_MAHASISWA', 'mahasiswa', 'tariff_tier', NULL, 'Mahasiswa Polinela', 1),
-  ('TIER_KARYAWAN', 'karyawan', 'tariff_tier', NULL, 'Karyawan / Dosen Polinela', 1),
-  ('PAY_QRIS', 'qris', 'payment_method', NULL, 'QRIS Resmi Polinela', 1),
-  ('PAY_TUNAI', 'tunai', 'payment_method', NULL, 'Tunai di Lapangan', 1),
-  ('APPROVAL_HIGH_VALUE_THRESHOLD', '500000', 'approval_rule', NULL, 'Batas Nominal Wajib Persetujuan 2 Tingkat (Rp)', 1),
-  ('AI_DAILY_QUOTA_USER', '20', 'ai_quota', NULL, 'Kuota Harian AI per Pengguna Sivitas', 1),
-  ('AI_DAILY_QUOTA_ADMIN', '100', 'ai_quota', NULL, 'Kuota Harian AI per Admin/Super Admin', 1),
-  ('UPLOAD_QUOTA_BYTES_USER', '26214400', 'file_quota', NULL, 'Kuota Unggah Berkas per Pengguna (25 MB)', 1),
+INSERT INTO `settings` (`key`, `value`, `ref_group`, `parent_key`, `label`, `is_active`, `updated_at`) VALUES
+  ('STATUS_PENDING_HOLD', 'pending_hold', 'booking_status', NULL, 'Menunggu Verifikasi / Hold', 1, NOW()),
+  ('STATUS_DP_PAID_50', 'dp_paid_50', 'booking_status', NULL, 'Terkonfirmasi DP 50%', 1, NOW()),
+  ('STATUS_FULLY_PAID', 'fully_paid', 'booking_status', NULL, 'Lunas 100%', 1, NOW()),
+  ('STATUS_EXPIRED_CANCELLED', 'expired_cancelled', 'booking_status', NULL, 'Batal / Kedaluwarsa', 1, NOW()),
+  ('TIER_UMUM', 'umum', 'tariff_tier', NULL, 'Masyarakat Umum', 1, NOW()),
+  ('TIER_MAHASISWA', 'mahasiswa', 'tariff_tier', NULL, 'Mahasiswa Polinela', 1, NOW()),
+  ('TIER_KARYAWAN', 'karyawan', 'tariff_tier', NULL, 'Karyawan / Dosen Polinela', 1, NOW()),
+  ('PAY_QRIS', 'qris', 'payment_method', NULL, 'QRIS Resmi Polinela', 1, NOW()),
+  ('PAY_TUNAI', 'tunai', 'payment_method', NULL, 'Tunai di Lapangan', 1, NOW()),
+  ('APPROVAL_HIGH_VALUE_THRESHOLD', '500000', 'approval_rule', NULL, 'Batas Nominal Wajib Persetujuan 2 Tingkat (Rp)', 1, NOW()),
+  ('AI_DAILY_QUOTA_USER', '20', 'ai_quota', NULL, 'Kuota Harian AI per Pengguna Sivitas', 1, NOW()),
+  ('AI_DAILY_QUOTA_ADMIN', '100', 'ai_quota', NULL, 'Kuota Harian AI per Admin/Super Admin', 1, NOW()),
+  ('UPLOAD_QUOTA_BYTES_USER', '26214400', 'file_quota', NULL, 'Kuota Unggah Berkas per Pengguna (25 MB)', 1, NOW()),
   -- Hierarki Unit Polinela untuk CTE Rekursif (Fitur 94)
-  ('UNIT-POLINELA', 'Politeknik Negeri Lampung', 'campus_unit', NULL, 'Politeknik Negeri Lampung', 1),
-  ('UNIT-JTI', 'Jurusan Teknologi Informasi', 'campus_unit', 'UNIT-POLINELA', 'Jurusan Teknologi Informasi', 1),
-  ('UNIT-JEB', 'Jurusan Ekonomi dan Bisnis', 'campus_unit', 'UNIT-POLINELA', 'Jurusan Ekonomi dan Bisnis', 1),
-  ('UNIT-MI', 'D3 Manajemen Informatika', 'campus_unit', 'UNIT-JTI', 'Program Studi D3 Manajemen Informatika', 1),
-  ('UNIT-TRPL', 'D4 Teknologi Rekayasa Perangkat Lunak', 'campus_unit', 'UNIT-JTI', 'Program Studi D4 TRPL', 1),
-  ('UNIT-TRIK', 'D4 Teknologi Rekayasa Internet', 'campus_unit', 'UNIT-JTI', 'Program Studi D4 TRIK', 1),
-  ('UNIT-UKM-BOLA', 'UKM Sepak Bola Polinela', 'campus_unit', 'UNIT-POLINELA', 'Unit Kegiatan Mahasiswa Olahraga', 1)
+  ('UNIT-POLINELA', 'Politeknik Negeri Lampung', 'campus_unit', NULL, 'Politeknik Negeri Lampung', 1, NOW()),
+  ('UNIT-JTI', 'Jurusan Teknologi Informasi', 'campus_unit', 'UNIT-POLINELA', 'Jurusan Teknologi Informasi', 1, NOW()),
+  ('UNIT-JEB', 'Jurusan Ekonomi dan Bisnis', 'campus_unit', 'UNIT-POLINELA', 'Jurusan Ekonomi dan Bisnis', 1, NOW()),
+  ('UNIT-MI', 'D3 Manajemen Informatika', 'campus_unit', 'UNIT-JTI', 'Program Studi D3 Manajemen Informatika', 1, NOW()),
+  ('UNIT-TRPL', 'D4 Teknologi Rekayasa Perangkat Lunak', 'campus_unit', 'UNIT-JTI', 'Program Studi D4 TRPL', 1, NOW()),
+  ('UNIT-TRIK', 'D4 Teknologi Rekayasa Internet', 'campus_unit', 'UNIT-JTI', 'Program Studi D4 TRIK', 1, NOW()),
+  ('UNIT-UKM-BOLA', 'UKM Sepak Bola Polinela', 'campus_unit', 'UNIT-POLINELA', 'Unit Kegiatan Mahasiswa Olahraga', 1, NOW())
 ON DUPLICATE KEY UPDATE
   `value` = VALUES(`value`),
   `ref_group` = VALUES(`ref_group`),
   `parent_key` = VALUES(`parent_key`),
-  `label` = VALUES(`label`);
+  `label` = VALUES(`label`),
+  `updated_at` = NOW();
 
 -- 2. Peran Bertingkat (Role Hierarchy: guest -> user -> admin -> superadmin) - Fitur 13 & 17
 INSERT INTO `rbac_access` (`id`, `record_type`, `code`, `parent_code`, `name`, `description`, `status`) VALUES
