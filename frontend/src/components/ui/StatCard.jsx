@@ -37,7 +37,7 @@ export function StatCard({
       <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-[#12A150] to-[#0A803E] opacity-75 pointer-events-none" />
 
       <div className="flex items-center justify-between gap-2 sm:gap-4 mb-2 sm:mb-3 relative z-10">
-        <span className="text-[10px] sm:text-xs font-sans font-bold uppercase tracking-wider text-slate-500 line-clamp-1">
+        <span className="text-[10px] sm:text-xs font-sans font-bold uppercase tracking-wider text-slate-500 leading-tight break-words">
           {title}
         </span>
         {Icon && (
@@ -47,7 +47,7 @@ export function StatCard({
         )}
       </div>
 
-      <div className="font-sans text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-tight relative z-10 text-[var(--ink)] truncate">
+      <div className="font-sans text-xl sm:text-2xl lg:text-3xl font-extrabold tracking-tight relative z-10 text-[var(--ink)] break-words">
         {displayValue}
       </div>
 
@@ -65,7 +65,7 @@ export function StatCard({
             </span>
           )}
           {subtitle && (
-            <span className="text-[10px] sm:text-xs text-slate-400 line-clamp-1">
+            <span className="text-[10px] sm:text-xs text-slate-400 leading-snug break-words">
               {subtitle}
             </span>
           )}
