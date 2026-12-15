@@ -412,11 +412,11 @@ export function SuperReports() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
             <StatCard
               variant="dark"
-              title="TOTAL OMSET MASUK"
+              title="TOTAL PENDAPATAN RESMI"
               value={report?.total_revenue ?? 0}
               isCurrency
               icon={DollarSign}
-              subtitle={`Tagihan bruto ${formatRupiah(totalBillable)}`}
+              subtitle="Pendapatan bersih periode terpilih"
             />
             <StatCard
               variant="light"
@@ -431,7 +431,7 @@ export function SuperReports() {
               title="TOTAL RESERVASI"
               value={report?.total_bookings ?? 0}
               icon={Calendar}
-              subtitle={`Sisa piutang DP ${formatRupiah(totalRemaining)}`}
+              subtitle="Transaksi terkonfirmasi"
             />
             <StatCard
               variant="light"
@@ -549,7 +549,7 @@ export function SuperReports() {
                   Rincian Transaksi Pembukuan
                 </h3>
                 <p className="text-xs text-[var(--ink-3)]">
-                  Menampilkan {transactions.length} transaksi terkonfirmasi (DP 50% &amp; Lunas) periode {startDate} s/d {endDate}.
+                  Menampilkan {transactions.length} transaksi terkonfirmasi periode {startDate} s/d {endDate}.
                 </p>
               </div>
               <Button variant="secondary" size="sm" icon={<Download className="w-3.5 h-3.5" />} onClick={handleExportCsv} disabled={loading}>
@@ -567,7 +567,7 @@ export function SuperReports() {
                     <th className="py-2.5 px-3">Kategori</th>
                     <th className="py-2.5 px-3">Sumber / Metode</th>
                     <th className="py-2.5 px-3">Status</th>
-                    <th className="py-2.5 pl-3 text-right">Uang Masuk</th>
+                    <th className="py-2.5 pl-3 text-right">Pendapatan Resmi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--line)]">
@@ -598,7 +598,6 @@ export function SuperReports() {
                       <td className="py-3 px-3 whitespace-nowrap"><StatusBadge status={t.payment_status} /></td>
                       <td className="py-3 pl-3 text-right font-mono whitespace-nowrap">
                         <div className="font-bold text-[#0F7D55]">{formatRupiah(t.paid_amount)}</div>
-                        {t.remaining > 0 && <div className="text-[10px] text-amber-600">Sisa {formatRupiah(t.remaining)}</div>}
                       </td>
                     </tr>
                   ))}
@@ -654,7 +653,7 @@ export function SuperReports() {
               <td style={{ padding: '3px 6px', color: '#475569' }}>Dicetak Oleh</td>
               <td style={{ padding: '3px 6px', fontWeight: 700 }}>{user?.full_name || 'Super Admin'} ({user?.email || 'ali@minsoc.polinela'})</td>
               <td style={{ padding: '3px 6px', color: '#475569' }}>Cakupan Status</td>
-              <td style={{ padding: '3px 6px', fontWeight: 700 }}>Transaksi Terkonfirmasi (DP 50% &amp; Lunas)</td>
+              <td style={{ padding: '3px 6px', fontWeight: 700 }}>Transaksi Terkonfirmasi (Pendapatan Resmi)</td>
             </tr>
           </tbody>
         </table>
@@ -665,23 +664,23 @@ export function SuperReports() {
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px', marginBottom: '14px' }}>
           <div style={{ border: '1px solid #94a3b8', borderRadius: '4px', padding: '8px' }}>
-            <div style={{ fontSize: '9px', color: '#475569', textTransform: 'uppercase' }}>Total Uang Masuk</div>
+            <div style={{ fontSize: '9px', color: '#475569', textTransform: 'uppercase' }}>Total Pendapatan Resmi</div>
             <div style={{ fontSize: '13px', fontWeight: 800, color: '#166534', marginTop: '2px' }}>{formatRupiah(totalPaid)}</div>
           </div>
           <div style={{ border: '1px solid #94a3b8', borderRadius: '4px', padding: '8px' }}>
-            <div style={{ fontSize: '9px', color: '#475569', textTransform: 'uppercase' }}>Nilai Tagihan Bruto</div>
-            <div style={{ fontSize: '13px', fontWeight: 800, marginTop: '2px' }}>{formatRupiah(totalBillable)}</div>
+            <div style={{ fontSize: '9px', color: '#475569', textTransform: 'uppercase' }}>Total Reservasi</div>
+            <div style={{ fontSize: '13px', fontWeight: 800, marginTop: '2px' }}>{transactions.length} Transaksi</div>
           </div>
           <div style={{ border: '1px solid #94a3b8', borderRadius: '4px', padding: '8px' }}>
-            <div style={{ fontSize: '9px', color: '#475569', textTransform: 'uppercase' }}>Sisa Piutang (DP 50%)</div>
-            <div style={{ fontSize: '13px', fontWeight: 800, color: '#b45309', marginTop: '2px' }}>{formatRupiah(totalRemaining)}</div>
+            <div style={{ fontSize: '9px', color: '#475569', textTransform: 'uppercase' }}>Total Jam Terpakai</div>
+            <div style={{ fontSize: '13px', fontWeight: 800, marginTop: '2px' }}>{report?.total_hours ?? 0} Jam</div>
           </div>
           <div style={{ border: '1px solid #94a3b8', borderRadius: '4px', padding: '8px' }}>
-            <div style={{ fontSize: '9px', color: '#475569', textTransform: 'uppercase' }}>Okupansi &amp; Kategori Teraktif</div>
+            <div style={{ fontSize: '9px', color: '#475569', textTransform: 'uppercase' }}>Kategori Teraktif</div>
             <div style={{ fontSize: '12px', fontWeight: 800, marginTop: '2px' }}>
-              {transactions.length} Pesanan / {report?.total_hours ?? 0} Jam
+              {topCategory?.category || '-'} ({topCategory?.count || 0}x)
             </div>
-            <div style={{ fontSize: '9px', color: '#334155' }}>Terbanyak: {topCategory?.category || '-'} ({topCategory?.count || 0}x)</div>
+            <div style={{ fontSize: '9px', color: '#334155' }}>Rata-rata {report?.avg_duration ?? 0} jam/pesanan</div>
           </div>
         </div>
 
@@ -785,15 +784,13 @@ export function SuperReports() {
               <th style={{ border: '1px solid #334155', padding: '5px 5px', textAlign: 'center' }}>Kategori</th>
               <th style={{ border: '1px solid #334155', padding: '5px 5px', textAlign: 'center' }}>Metode</th>
               <th style={{ border: '1px solid #334155', padding: '5px 5px', textAlign: 'center' }}>Status</th>
-              <th style={{ border: '1px solid #334155', padding: '5px 5px', textAlign: 'right' }}>Tagihan</th>
-              <th style={{ border: '1px solid #334155', padding: '5px 5px', textAlign: 'right' }}>Uang Masuk</th>
-              <th style={{ border: '1px solid #334155', padding: '5px 5px', textAlign: 'right' }}>Sisa</th>
+              <th style={{ border: '1px solid #334155', padding: '5px 5px', textAlign: 'right' }}>Pendapatan Resmi</th>
             </tr>
           </thead>
           <tbody>
             {transactions.length === 0 ? (
               <tr>
-                <td colSpan={10} style={{ border: '1px solid #cbd5e1', padding: '12px', textAlign: 'center', color: '#64748b' }}>
+                <td colSpan={8} style={{ border: '1px solid #cbd5e1', padding: '12px', textAlign: 'center', color: '#64748b' }}>
                   Tidak ada transaksi terkonfirmasi pada periode ini.
                 </td>
               </tr>
@@ -810,18 +807,14 @@ export function SuperReports() {
                 <td style={{ border: '1px solid #cbd5e1', padding: '4px 5px', textAlign: 'center' }}>
                   {t.payment_status === 'fully_paid' ? 'Lunas' : t.payment_status === 'dp_paid_50' ? 'DP 50%' : t.payment_status}
                 </td>
-                <td style={{ border: '1px solid #cbd5e1', padding: '4px 5px', textAlign: 'right' }}>{formatRupiah(t.total_price)}</td>
                 <td style={{ border: '1px solid #cbd5e1', padding: '4px 5px', textAlign: 'right', fontWeight: 700 }}>{formatRupiah(t.paid_amount)}</td>
-                <td style={{ border: '1px solid #cbd5e1', padding: '4px 5px', textAlign: 'right' }}>{formatRupiah(t.remaining)}</td>
               </tr>
             ))}
             <tr style={{ background: '#e2e8f0', fontWeight: 800 }}>
               <td colSpan={7} style={{ border: '1px solid #94a3b8', padding: '5px 6px', textAlign: 'right' }}>
-                TOTAL KESELURUHAN ({transactions.length} TRANSAKSI / {report?.total_hours ?? 0} JAM)
+                TOTAL PENDAPATAN RESMI ({transactions.length} TRANSAKSI / {report?.total_hours ?? 0} JAM)
               </td>
-              <td style={{ border: '1px solid #94a3b8', padding: '5px 5px', textAlign: 'right' }}>{formatRupiah(totalBillable)}</td>
               <td style={{ border: '1px solid #94a3b8', padding: '5px 5px', textAlign: 'right' }}>{formatRupiah(totalPaid)}</td>
-              <td style={{ border: '1px solid #94a3b8', padding: '5px 5px', textAlign: 'right' }}>{formatRupiah(totalRemaining)}</td>
             </tr>
           </tbody>
         </table>
